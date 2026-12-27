@@ -60,6 +60,7 @@ func main() {
 * #### [扫呗支付](https://github.com/go-pay/gopay/blob/main/doc/saobei.md)
 * #### [易宝支付](doc/yeepay.md)
 * #### [汇聚支付](doc/huiju.md)
+* #### [汇聚支付协议矩阵](doc/huiju_protocols.md)
 * #### [汇付支付](https://github.com/go-pay/gopay/blob/main/doc/huifu.md)
 * #### [首信易支付](https://github.com/go-pay/gopay/blob/main/doc/shouxinyi.md)
 * #### [支付 Provider 规划与能力矩阵](doc/provider_plan.md)
