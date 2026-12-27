@@ -77,6 +77,7 @@ type RefundNotifyResponse struct {
 	RbCode               string      `json:"rb_Code" form:"rb_Code"`
 	RcCodeMsg            string      `json:"rc_CodeMsg" form:"rc_CodeMsg"`
 	RDMarketRefAmount    string      `json:"rd_MarketRefAmount" form:"rd_MarketRefAmount"`
+	RefundDiscountAmount string      `json:"rf_RefundDiscountAmount" form:"rf_RefundDiscountAmount"`
 	REFundsAccount       string      `json:"re_FundsAccount" form:"re_FundsAccount"`
 	Common
 }
@@ -97,6 +98,7 @@ func (self *RefundNotifyResponse) BuildVerifyString() string {
 	sb.WriteString(self.RcCodeMsg)
 	sb.WriteString(self.RDMarketRefAmount)
 	sb.WriteString(self.REFundsAccount)
+	sb.WriteString(self.RefundDiscountAmount)
 	return sb.String()
 }
 

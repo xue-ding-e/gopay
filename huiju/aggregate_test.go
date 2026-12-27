@@ -28,7 +28,7 @@ func TestAggregatePrepayAndQueryUseCurrentTradeRTContract(t *testing.T) {
 			if req.PostForm.Get("q1_FrpCode") != TradeType_Unionpay_Cashier {
 				t.Fatal("aggregate prepay lost product")
 			}
-			if !strings.EqualFold(req.PostForm.Get("hmac"), unionFixtureSign("2.6merchantORDER0.501商品描述https://callback.invalid/payUNIONPAY_SYT")) {
+			if !strings.EqualFold(req.PostForm.Get("hmac"), unionFixtureSign("2.6merchantORDER0.501商品描述https://callback.invalid/payUNIONPAY_SYTregistered")) {
 				t.Fatalf("aggregate prepay signature mismatch: got=%s", req.PostForm.Get("hmac"))
 			}
 			signed = "2.6merchantORDER0.501" + TradeType_Unionpay_Cashier + "JP123100000123456789"
@@ -60,7 +60,7 @@ func TestAggregatePrepayAndQueryUseCurrentTradeRTContract(t *testing.T) {
 
 	prepay, err := client.AggregatePrepay(context.Background(), BodyMap{
 		"p2_OrderNo": "ORDER", "p3_Amount": "0.50", "p4_Cur": "1", "p5_ProductName": "商品",
-		"p6_ProductDesc": "描述", "p8_ReturnUrl": "https://callback.invalid/pay", "q1_FrpCode": TradeType_Unionpay_Cashier,
+		"p6_ProductDesc": "描述", "p9_NotifyUrl": "https://callback.invalid/pay", "q1_FrpCode": TradeType_Unionpay_Cashier, "qa_TradeMerchantNo": "registered",
 	})
 	if err != nil || prepay["r2_OrderNo"] != "ORDER" {
 		t.Fatalf("aggregate prepay failed: %v", err)

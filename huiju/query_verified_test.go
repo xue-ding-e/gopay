@@ -42,7 +42,7 @@ func TestOrderQueryVerifiedFixtures(t *testing.T) {
 					}
 				}
 			}
-			signed.WriteString(cli.ApiKey)
+			signed.WriteString(cli.apiKey)
 			if !tc.unsigned {
 				fields["hmac"] = strings.ToUpper(orderQueryDigest(signed.String()))
 			}

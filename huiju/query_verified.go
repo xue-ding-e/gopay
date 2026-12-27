@@ -2,15 +2,18 @@ package huiju
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/md5"
+	"crypto/rsa"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
+	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -29,6 +32,8 @@ var orderQuerySignFields = []string{
 	"rj_BankCode", "rl_ContractId", "rm_SpecialInfo", "ro_SettleAmount",
 }
 
+var defaultTradeTransport = newOrderQueryHTTPClient()
+
 func newOrderQueryHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout:   30 * time.Second,
@@ -38,109 +43,190 @@ func newOrderQueryHTTPClient() *http.Client {
 	}
 }
 
-// QueryOrderVerified uses a query-only TLS-verified transport and checks the mandatory response HMAC.
-// Existing payment/refund transport and signature behavior are deliberately independent.
+// AggregateSecurity signs the ordered values without disclosing the shared
+// secret. Remote implementations must authenticate the caller and restrict
+// merchant, operation, direction and key generation before processing.
+type AggregateSecurity interface {
+	SignAggregate(ctx context.Context, merchant, operation, values string) (string, error)
+	VerifyAggregate(ctx context.Context, merchant, operation, values, signature string) error
+}
+
+type md5Security struct{ key string }
+
+func orderQueryDigest(s string) string {
+	sum := md5.Sum([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s md5Security) SignAggregate(ctx context.Context, merchant, op, v string) (string, error) {
+	if s.key == "" {
+		return "", ErrInput
+	}
+	return orderQueryDigest(v + s.key), nil
+}
+func (s md5Security) VerifyAggregate(ctx context.Context, merchant, op, v, signature string) error {
+	if s.key == "" || !hmac.Equal([]byte(strings.ToLower(signature)), []byte(orderQueryDigest(v+s.key))) {
+		return gopay.VerifySignatureErr
+	}
+	return nil
+}
+
+// NewAggregateClient configures a keyless tradeRt client. Legacy methods
+// requiring a local apiKey are disabled on this client.
+func NewAggregateClient(merchant string, keys AggregateSecurity, client *http.Client) (*JoinClient, error) {
+	if keys == nil || strings.TrimSpace(merchant) != merchant || merchant == "" {
+		return nil, ErrInput
+	}
+	return &JoinClient{MerchantNo: merchant, aggregate: keys, isProd: true, httpClient: paywire.Client(client)}, nil
+}
+
+// NewAggregateMD5 binds the merchant's configured legacy MD5 protocol.
+func NewAggregateMD5(key string) (AggregateSecurity, error) {
+	if key == "" || strings.TrimSpace(key) != key {
+		return nil, ErrInput
+	}
+	return md5Security{key: key}, nil
+}
+
+// NewAggregateRSA uses the explicitly negotiated aggregate RSA profile.
+// It must never silently replace a failed MD5 verification or vice versa.
+func NewAggregateRSA(private, platform string) (AggregateSecurity, error) {
+	priv, err := ParseRsaPrivateKey(private)
+	if err != nil {
+		return nil, err
+	}
+	pub, err := ParseRsaPublicKey(platform)
+	if err != nil {
+		return nil, err
+	}
+	return &rsaAggregate{priv, pub}, nil
+}
+
+type rsaAggregate struct {
+	private  *rsa.PrivateKey
+	platform *rsa.PublicKey
+}
+
+func (s *rsaAggregate) SignAggregate(ctx context.Context, merchant, op, v string) (string, error) {
+	return RsaSignMD5(v, s.private)
+}
+func (s *rsaAggregate) VerifyAggregate(ctx context.Context, merchant, op, v, sig string) error {
+	if !RsaVerifyMD5(v, sig, s.platform) {
+		return gopay.VerifySignatureErr
+	}
+	return nil
+}
+
 func (c *JoinClient) QueryOrderVerified(orderNo string) (OrderQueryEvidence, error) {
-	return c.QueryOrderVerifiedContext(c.context(), orderNo)
+	return c.AggregateQuery(c.context(), orderNo)
 }
-
-// QueryOrderVerifiedContext queries with caller cancellation and verifies the response HMAC.
 func (c *JoinClient) QueryOrderVerifiedContext(ctx context.Context, orderNo string) (OrderQueryEvidence, error) {
-	var cli = newOrderQueryHTTPClient()
-	defer cli.CloseIdleConnections()
-	return c.queryOrderVerifiedWithClientContext(ctx, cli, orderNo)
+	return c.AggregateQuery(ctx, orderNo)
+}
+func (c *JoinClient) queryOrderVerifiedWithClient(h *http.Client, orderNo string) (OrderQueryEvidence, error) {
+	v, err := c.WithHTTPClient(h)
+	if err != nil {
+		return nil, err
+	}
+	return v.QueryOrderVerified(orderNo)
 }
 
-func (c *JoinClient) queryOrderVerifiedWithClient(cli *http.Client, orderNo string) (OrderQueryEvidence, error) {
-	return c.queryOrderVerifiedWithClientContext(context.Background(), cli, orderNo)
-}
-
-func (c *JoinClient) queryOrderVerifiedWithClientContext(ctx context.Context, cli *http.Client, orderNo string) (OrderQueryEvidence, error) {
-	if ctx == nil {
-		return nil, errors.New("汇聚查单context为空")
+func (c *JoinClient) verifiedTradeRt(ctx context.Context, op string, form url.Values, fields []string) (OrderQueryEvidence, error) {
+	if c == nil || ctx == nil || c.aggregate == nil || c.MerchantNo == "" || form.Get("p1_MerchantNo") != c.MerchantNo {
+		return nil, ErrInput
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c == nil || strings.TrimSpace(c.MerchantNo) == "" || c.ApiKey == "" || strings.TrimSpace(orderNo) == "" {
-		return nil, errors.New("汇聚验签查单缺少商户、密钥或原订单号")
+	base := "https://trade.joinpay.com"
+	if c.BaseURL != "" {
+		u, e := url.Parse(c.BaseURL)
+		if e != nil || !paywire.BaseURL(c.BaseURL) || strings.Trim(u.Path, "/") != "" {
+			return nil, paywire.ErrEndpoint
+		}
+		base = strings.TrimSuffix(c.BaseURL, "/")
+	} else if !c.isProd {
+		return nil, paywire.ErrEndpoint
 	}
-	var form = url.Values{"p0_Version": {"2.6"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {orderNo}}
-	form.Set("hmac", orderQueryDigest("2.6"+c.MerchantNo+orderNo+c.ApiKey))
-	result, err := c.postSignedAggregate(ctx, cli, verifiedOrderQueryURL, form, orderQuerySignFields)
+	keys := make([]string, 0, len(form))
+	for key := range form {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	if op == "uniPay" {
+		keys = prepayRequestFields
+	}
+	var buf strings.Builder
+	for _, k := range keys {
+		buf.WriteString(form.Get(k))
+	}
+	sig, err := c.aggregate.SignAggregate(ctx, c.MerchantNo, op, buf.String())
+	if err != nil || sig == "" {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, gopay.SignatureErr
+	}
+	form.Set("hmac", sig)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/tradeRt/"+op, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, err
-	}
-	if result["r0_Version"] != "2.6" || result["r1_MerchantNo"] != c.MerchantNo || result["r2_OrderNo"] != orderNo {
-		return nil, errors.New("汇聚查单返回版本、商户或订单身份不一致")
-	}
-	return result, nil
-}
-
-// postSignedAggregate authenticates exactly the fields and lexical amounts sent by the gateway.
-func (c *JoinClient) postSignedAggregate(ctx context.Context, cli *http.Client, endpoint string, form url.Values, fields []string) (OrderQueryEvidence, error) {
-	var req, err = http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
-	if err != nil {
-		return nil, err
+		return nil, paywire.ErrEndpoint
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	var resp, requestErr = cli.Do(req)
-	if requestErr != nil {
-		return nil, requestErr
+	h := c.httpClient
+	if h == nil {
+		h = defaultTradeTransport
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("汇聚聚合网关HTTP状态异常: %d", resp.StatusCode)
-	}
-	const maxQueryBody = 2 << 20
-	var body, readErr = io.ReadAll(io.LimitReader(resp.Body, maxQueryBody+1))
-	if readErr != nil {
-		return nil, readErr
-	}
-	if len(body) > maxQueryBody {
-		return nil, errors.New("汇聚查单响应过大")
-	}
-	var values map[string]interface{}
-	var decoder = json.NewDecoder(strings.NewReader(string(body)))
-	decoder.UseNumber() // Preserve 1.00 exactly: signed numeric lexical values must not round-trip through float64.
-	if err := decoder.Decode(&values); err != nil {
+	status, _, data, err := paywire.Do(h, req, 2<<20)
+	if err != nil {
 		return nil, err
 	}
-	var extra interface{}
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return nil, errors.New("汇聚查单响应含多余数据")
+	if status != http.StatusOK {
+		return nil, &GatewayHTTPError{StatusCode: status}
 	}
-	var result = make(OrderQueryEvidence, len(fields))
-	var signed strings.Builder
-	for _, field := range fields {
-		var value string
-		switch raw := values[field].(type) {
-		case nil:
-		case string:
-			value = raw
-		case json.Number:
-			if field == "rc_Result" {
-				return nil, errors.New("汇聚控件流水号必须为字符串")
-			}
-			value = raw.String()
-		default:
-			return nil, fmt.Errorf("汇聚查单签名字段类型无效: %s", field)
-		}
-		result[field] = value
-		signed.WriteString(value)
-	}
-	signed.WriteString(c.ApiKey)
-	var signature, ok = values["hmac"].(string)
-	if !ok || signature == "" || !strings.EqualFold(signature, orderQueryDigest(signed.String())) {
-		return nil, errors.New("汇聚查单平台签名缺失或无效")
-	}
-	if result["r1_MerchantNo"] == "" || result["r1_MerchantNo"] != c.MerchantNo {
-		return nil, errors.New("汇聚聚合网关返回商户不匹配")
-	}
-	return result, nil
+	return c.verifyAggregate(ctx, op, data, fields)
 }
 
-func orderQueryDigest(value string) string {
-	var sum = md5.Sum([]byte(value)) // Provider-mandated protocol; do not substitute the notification algorithm.
-	return hex.EncodeToString(sum[:])
+func (c *JoinClient) verifyAggregate(ctx context.Context, op string, body []byte, fields []string) (OrderQueryEvidence, error) {
+	if ctx == nil || c == nil || c.aggregate == nil || c.MerchantNo == "" {
+		return nil, ErrInput
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := paywire.DecodeObject(body, 2<<20, &m); err != nil {
+		return nil, err
+	}
+	signature, ok := m["hmac"].(string)
+	if !ok || signature == "" {
+		return nil, gopay.VerifySignatureErr
+	}
+	out := OrderQueryEvidence{}
+	var values strings.Builder
+	for _, name := range fields {
+		switch v := m[name].(type) {
+		case nil:
+		case string:
+			out[name] = v
+		case json.Number:
+			if name == "rc_Result" {
+				return nil, paywire.ErrMessage
+			}
+			out[name] = v.String()
+		default:
+			return nil, paywire.ErrMessage
+		}
+		values.WriteString(out[name])
+	}
+	if out["r1_MerchantNo"] != c.MerchantNo {
+		return nil, ErrIdentity
+	}
+	if err := c.aggregate.VerifyAggregate(ctx, c.MerchantNo, op, values.String(), signature); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, gopay.VerifySignatureErr
+	}
+	return out, nil
 }

@@ -22,7 +22,8 @@ var (
 
 type JoinClient struct {
 	MerchantNo string
-	ApiKey     string
+	apiKey     string
+	aggregate  AggregateSecurity
 	isProd     bool
 	BaseURL    string // 可选：覆盖默认基地址，实现环境切换
 	logger     Logger
@@ -91,8 +92,11 @@ MerchantNo	汇聚商户编号
 func New(MerchantNo string, Apikey string, isProd bool) (client *joinClient) {
 	client = new(joinClient)
 	client.MerchantNo = MerchantNo
-	client.ApiKey = Apikey
+	client.apiKey = Apikey
 	client.isProd = isProd
+	if Apikey != "" {
+		client.aggregate = md5Security{key: Apikey}
+	}
 	return client
 }
 
@@ -105,11 +109,10 @@ func NewClient(merchantNo, apiKey string, isProd bool) (*JoinClient, error) {
 	if strings.TrimSpace(apiKey) == "" {
 		return nil, errors.New("汇聚商户密钥不能为空")
 	}
-	return &JoinClient{
-		MerchantNo: strings.TrimSpace(merchantNo),
-		ApiKey:     strings.TrimSpace(apiKey),
-		isProd:     isProd,
-	}, nil
+	if strings.TrimSpace(apiKey) != apiKey || strings.TrimSpace(merchantNo) != merchantNo {
+		return nil, ErrInput
+	}
+	return New(merchantNo, apiKey, isProd), nil
 }
 
 /*
@@ -127,7 +130,7 @@ func (this *joinClient) UniPayApi(body BodyMap) (joinRsp *UniPayApiResponse, err
 	}
 
 	// 按 API 文档固定顺序计算签名（聚合支付签名规则: menuId=56）
-	hmacSign := buildUniPayReqSign(body, this.ApiKey)
+	hmacSign := buildUniPayReqSign(body, this.apiKey)
 	body.Set("hmac", hmacSign)
 
 	// 不记录签名串、密钥或支付参数。
@@ -177,7 +180,7 @@ func (this *joinClient) doJoin(body BodyMap, reqURL string, tlsConfig ...*tls.Co
 		v := strings.Join(strings.Fields(body.Get(k)), "")
 		body.Set(k, v)
 	}
-	sign = getLocalSign(this.ApiKey, SignType_MD5, body)
+	sign = getLocalSign(this.apiKey, SignType_MD5, body)
 	body.Set("hmac", sign)
 
 	// 使用表单方式发送（application/x-www-form-urlencoded）
@@ -376,7 +379,7 @@ func (this *joinClient) SinglePay(body BodyMap) (bytes []byte, err error) {
 	req := BuildSinglePayReq(body, this.MerchantNo)
 	reqSign := req.SignString()
 	sendBody := req.ToBodyMap()
-	sendBody.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	sendBody.Set("hmac", md5Upper(reqSign+this.apiKey))
 	// 仅记录关联单号与状态码，不记录签名、密钥、银行卡号或响应原文。
 	this.logf("huiju singlepay requestID=%s", body.Get("merchantOrderNo"))
 	tlsConfig := new(tls.Config)
@@ -400,7 +403,7 @@ func (this *joinClient) SinglePayQuery(body BodyMap) (bytes []byte, err error) {
 	req := BuildSinglePayQueryReq(body, this.MerchantNo)
 	reqSign := req.SignString()
 	sendBody := req.ToBodyMap()
-	sendBody.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	sendBody.Set("hmac", md5Upper(reqSign+this.apiKey))
 	tlsConfig := new(tls.Config)
 	return this.postJSON(this.url(joinURL_SinglePayQuery), sendBody, tlsConfig)
 }
@@ -419,7 +422,7 @@ func (this *joinClient) BatchPay(body BodyMap) (bytes []byte, err error) {
 	}
 	body = PruneEmpty(body)
 	reqSign := buildBatchPayReqSign(body)
-	body.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	body.Set("hmac", md5Upper(reqSign+this.apiKey))
 	tlsConfig := new(tls.Config)
 	return this.postJSON(this.url(joinURL_BatchPay), body, tlsConfig)
 }
@@ -434,7 +437,7 @@ func (this *joinClient) BatchPayQuery(body BodyMap) (bytes []byte, err error) {
 	}
 	body = PruneEmpty(body)
 	reqSign := buildBatchPayQueryReqSign(body)
-	body.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	body.Set("hmac", md5Upper(reqSign+this.apiKey))
 	tlsConfig := new(tls.Config)
 	return this.postJSON(this.url(joinURL_BatchPayQuery), body, tlsConfig)
 }
@@ -449,7 +452,7 @@ func (this *joinClient) AccountBalanceQuery(body BodyMap) (bytes []byte, err err
 	}
 	body = PruneEmpty(body)
 	reqSign := buildAccountBalanceReqSign(body)
-	body.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	body.Set("hmac", md5Upper(reqSign+this.apiKey))
 	tlsConfig := new(tls.Config)
 	return this.postJSON(this.url(joinURL_AccountBalanceQuery), body, tlsConfig)
 }
@@ -464,7 +467,7 @@ func (this *joinClient) AdvanceQuery(body BodyMap) (bytes []byte, err error) {
 	}
 	body = PruneEmpty(body)
 	reqSign := buildAdvanceReqSign(body)
-	body.Set("hmac", md5Upper(reqSign+this.ApiKey))
+	body.Set("hmac", md5Upper(reqSign+this.apiKey))
 	tlsConfig := new(tls.Config)
 	return this.postJSON(this.url(joinURL_AdvanceQuery), body, tlsConfig)
 }
@@ -478,7 +481,7 @@ func (this *joinClient) OnlinePay(body BodyMap) (bytes []byte, err error) {
 		body.Set("p1_MerchantNo", this.MerchantNo)
 	}
 	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildOnlinePayReqSign(body, this.ApiKey)
+	signStr := buildOnlinePayReqSign(body, this.apiKey)
 	body.Set("hmac", md5Upper(signStr))
 	tlsConfig := new(tls.Config)
 	return this.postForm(this.url(joinURL_OnlinePay), body, tlsConfig)
@@ -493,7 +496,7 @@ func (this *joinClient) QueryOrder(body BodyMap) (bytes []byte, err error) {
 		body.Set("p1_MerchantNo", this.MerchantNo)
 	}
 	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildQueryOrderReqSign(body, this.ApiKey)
+	signStr := buildQueryOrderReqSign(body, this.apiKey)
 	body.Set("hmac", md5Upper(signStr))
 	tlsConfig := new(tls.Config)
 	return this.postForm(this.url(joinURL_QueryOrder), body, tlsConfig)
@@ -508,7 +511,7 @@ func (this *joinClient) QueryRefund(body BodyMap) (bytes []byte, err error) {
 		body.Set("p1_MerchantNo", this.MerchantNo)
 	}
 	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildQueryRefundReqSign(body, this.ApiKey)
+	signStr := buildQueryRefundReqSign(body, this.apiKey)
 	body.Set("hmac", md5Upper(signStr))
 	tlsConfig := new(tls.Config)
 	return this.postForm(this.url(joinURL_QueryRefund), body, tlsConfig)
@@ -700,17 +703,17 @@ func format(obj interface{}) string {
 func (this *joinClient) VerifyPaymentResponse(respBytes []byte, respType string) (bool, string, error) {
 	switch respType {
 	case "single":
-		return VerifySinglePay(respBytes, this.ApiKey)
+		return VerifySinglePay(respBytes, this.apiKey)
 	case "single_query":
-		return VerifySinglePayQuery(respBytes, this.ApiKey)
+		return VerifySinglePayQuery(respBytes, this.apiKey)
 	case "batch":
-		return VerifyBatchPay(respBytes, this.ApiKey)
+		return VerifyBatchPay(respBytes, this.apiKey)
 	case "batch_query":
-		return VerifyBatchPayQuery(respBytes, this.ApiKey)
+		return VerifyBatchPayQuery(respBytes, this.apiKey)
 	case "account":
-		return VerifyAccountBalance(respBytes, this.ApiKey)
+		return VerifyAccountBalance(respBytes, this.apiKey)
 	case "advance":
-		return VerifyAdvance(respBytes, this.ApiKey)
+		return VerifyAdvance(respBytes, this.apiKey)
 	default:
 		return false, "", fmt.Errorf("unknown respType: %s", respType)
 	}
@@ -722,7 +725,7 @@ func (this *joinClient) SetBaseURL(base string) { this.BaseURL = base }
 // 计算最终URL：若设置了 BaseURL，则替换默认前缀
 func (this *joinClient) url(u string) string {
 	if this.BaseURL != "" {
-		return strings.Replace(u, wx_base_url, this.BaseURL, 1)
+		return strings.Replace(u, wx_base_url, strings.TrimRight(this.BaseURL, "/")+"/", 1)
 	}
 	return u
 }
@@ -732,19 +735,23 @@ func (this *joinClient) url(u string) string {
 // http.HandleFunc("/joinpay/notify", client.NotifyHandler(SignType_MD5, func(n *JoinNotifyRequest) error { /* 处理业务 */ return nil }))
 func (this *joinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequest) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		notify, err := ParseJoinNotifyResult(r)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+		if this == nil || this.apiKey == "" || onOK == nil {
+			http.Error(w, "fail", http.StatusServiceUnavailable)
 			return
 		}
-		ok, _ := VerifyPayResultSign(this.ApiKey, signType, notify)
-		if !ok {
+		notify, err := ParseJoinNotifyResult(r)
+		if err != nil {
+			http.Error(w, "fail", http.StatusBadRequest)
+			return
+		}
+		ok, _ := VerifyPayResultSign(this.apiKey, signType, notify)
+		if !ok || notify.R1MerchantNo != this.MerchantNo || notify.R2OrderNo == "" {
 			http.Error(w, "invalid signature", http.StatusBadRequest)
 			return
 		}
 		if onOK != nil {
 			if err := onOK(notify); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				http.Error(w, "fail", http.StatusInternalServerError)
 				return
 			}
 		}

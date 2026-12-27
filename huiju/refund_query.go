@@ -44,7 +44,7 @@ func (this *joinClient) QueryRefundStatus(refundOrderNo string) (*RefundQueryRes
 	body.Set("p0_Version", "2.3")
 	body.Set("p1_MerchantNo", this.MerchantNo)
 	body.Set("p2_RefundOrderNo", refundOrderNo)
-	body.Set("hmac", md5Upper(SortJoinSignParams(this.ApiKey, body)))
+	body.Set("hmac", md5Upper(SortJoinSignParams(this.apiKey, body)))
 
 	respBytes, err := this.postForm(joinURL_QueryRefundV2, body)
 	if err != nil {

@@ -3,7 +3,6 @@ package huiju
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -73,30 +72,6 @@ func aggregateCents(s string) string {
 	return strings.TrimLeft(whole+(frac + "00")[:2], "0")
 }
 
-func (c *JoinClient) verifiedTradeRt(ctx context.Context, method string, form url.Values, responseFields []string) (OrderQueryEvidence, error) {
-	if c == nil || c.MerchantNo == "" || c.ApiKey == "" {
-		return nil, errors.New("汇聚聚合商户未配置")
-	}
-	base := "https://trade.joinpay.com"
-	if c.BaseURL != "" {
-		u, err := url.Parse(c.BaseURL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
-			return nil, errors.New("汇聚聚合网关基址无效")
-		}
-		base = "https://" + u.Host
-	}
-	client := c.httpClient
-	if client == nil {
-		client = newOrderQueryHTTPClient()
-		defer client.CloseIdleConnections()
-	} else {
-		scoped := *client
-		scoped.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client = &scoped
-	}
-	return c.postSignedAggregate(ctx, client, base+"/tradeRt/"+method, form, responseFields)
-}
-
 // IsUnionAppProduct identifies the JoinPay products served by the UnionPay mobile control.
 func IsUnionAppProduct(product string) bool {
 	return product == TradeType_Unionpay_App || product == TradeType_Unionpay_Cashier
@@ -105,17 +80,13 @@ func IsUnionAppProduct(product string) bool {
 // UnionAppPrepay returns a TN only from a signed response for the original order, amount and product.
 func (c *JoinClient) UnionAppPrepay(ctx context.Context, b BodyMap) (OrderQueryEvidence, error) {
 	product := b.Get("q1_FrpCode")
-	if c == nil || !IsUnionAppProduct(product) || b.Get("qa_TradeMerchantNo") == "" ||
-		b.Get("p2_OrderNo") == "" || b.Get("p4_Cur") != "1" || aggregateCents(b.Get("p3_Amount")) == "" {
-		return nil, errors.New("汇聚银联App原单信息不完整")
+	if !IsUnionAppProduct(product) {
+		return nil, ErrInput
 	}
-	b.Set("p0_Version", "2.6")
-	b.Set("p1_MerchantNo", c.MerchantNo)
-	form := url.Values{}
-	for k := range b {
-		form.Set(k, b.Get(k))
+	form, err := c.prepayForm(b)
+	if err != nil {
+		return nil, err
 	}
-	form.Set("hmac", buildUniPayReqSign(b, c.ApiKey))
 	r, err := c.verifiedTradeRt(ctx, "uniPay", form, unionPrepayFields)
 	if err != nil {
 		return nil, err
@@ -145,9 +116,7 @@ func (c *JoinClient) UnionAppQueryForProduct(ctx context.Context, order, product
 	if c == nil || order == "" || !IsUnionAppProduct(product) {
 		return nil, errors.New("缺少有效的云闪付原订单或产品")
 	}
-	form := url.Values{"p0_Version": {"2.6"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {order}}
-	form.Set("hmac", orderQueryDigest("2.6"+c.MerchantNo+order+c.ApiKey))
-	r, err := c.verifiedTradeRt(ctx, "queryOrder", form, orderQuerySignFields)
+	r, err := c.AggregateQuery(ctx, order)
 	if err != nil {
 		return nil, err
 	}
@@ -159,34 +128,19 @@ func (c *JoinClient) UnionAppQueryForProduct(ctx context.Context, order, product
 
 // AggregateRefund submits a single merchant refund request. Query its final state separately.
 func (c *JoinClient) AggregateRefund(ctx context.Context, order, refund, amount, reason string) (OrderQueryEvidence, error) {
-	if c == nil || order == "" || refund == "" || len(refund) > 30 || aggregateCents(amount) == "" {
-		return nil, errors.New("汇聚退款原单信息不完整")
-	}
-	form := url.Values{"p0_Version": {"2.4"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {order},
-		"p3_RefundOrderNo": {refund}, "p4_RefundAmount": {amount}, "p5_RefundReason": {reason}}
-	form.Set("hmac", orderQueryDigest("2.4"+c.MerchantNo+order+refund+amount+reason+c.ApiKey))
-	r, err := c.verifiedTradeRt(ctx, "refund", form, aggregateRefundFields)
-	if err != nil {
-		return nil, err
-	}
-	if (r["r0_Version"] != "2.3" && r["r0_Version"] != "2.4") || r["r2_OrderNo"] != order || r["r3_RefundOrderNo"] != refund ||
-		aggregateCents(r["r4_RefundAmount"]) != aggregateCents(amount) {
-		return nil, errors.New("汇聚退款响应与原请求不符")
-	}
-	return r, nil
+	return c.SubmitRefund(ctx, RefundRequest{OrderNo: order, RefundNo: refund, Amount: amount, Reason: reason})
 }
 
 func (c *JoinClient) AggregateRefundQuery(ctx context.Context, refund string) (OrderQueryEvidence, error) {
-	if c == nil || refund == "" {
+	if c == nil || !aggregateOrder.MatchString(refund) || len(refund) > 30 {
 		return nil, errors.New("汇聚退款查询缺少原退款号")
 	}
 	form := url.Values{"p0_Version": {"2.4"}, "p1_MerchantNo": {c.MerchantNo}, "p2_RefundOrderNo": {refund}}
-	form.Set("hmac", orderQueryDigest("2.4"+c.MerchantNo+refund+c.ApiKey))
 	r, err := c.verifiedTradeRt(ctx, "queryRefund", form, aggregateRefundQueryFields)
 	if err != nil {
 		return nil, err
 	}
-	if r["r0_Version"] != "2.4" || r["r2_RefundOrderNo"] != refund {
+	if r["r0_Version"] != "2.4" || r["r2_RefundOrderNo"] != refund || r["rb_Code"] == "" || r["rb_Code"] == "100" && (r["ra_Status"] == "" || aggregateCents(r["r3_RefundAmount"]) == "") {
 		return nil, errors.New("汇聚退款查询与原请求不符")
 	}
 	return r, nil

@@ -12,14 +12,13 @@ import (
 // The merchant must query the original order even after an acknowledgement.
 // Reference: Joinpay-Official/hj-payment-skills, aggregation-query, closeOrder.
 func (c *JoinClient) AggregateClose(ctx context.Context, order, product string) error {
-	if ctx == nil || c == nil || strings.TrimSpace(c.MerchantNo) == "" || c.ApiKey == "" || order == "" || strings.TrimSpace(order) != order || product == "" || strings.TrimSpace(product) != product {
+	if ctx == nil || c == nil || strings.TrimSpace(c.MerchantNo) == "" || !aggregateOrder.MatchString(order) || !aggregateOrder.MatchString(product) {
 		return errors.New("汇聚关单缺少原订单或支付产品")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	form := url.Values{"p0_Version": {"1.0"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {order}, "p3_FrpCode": {product}}
-	form.Set("hmac", orderQueryDigest("1.0"+c.MerchantNo+order+product+c.ApiKey))
 	r, err := c.verifiedTradeRt(ctx, "closeOrder", form, []string{"r0_Version", "r1_MerchantNo", "r2_OrderNo", "r3_FrpCode", "ra_Code", "rb_CodeMsg"})
 	if err != nil {
 		return err
