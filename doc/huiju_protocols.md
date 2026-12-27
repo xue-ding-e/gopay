@@ -227,6 +227,7 @@ flowchart TD
 | 单笔查询 | `pay.singlePayQuery` | `2.0` | 原商户订单查询 |
 | 批量提交 | `pay.batchPay` | `2.0` | `SubmitBatchRemit`，`details` 最多 200 条 |
 | 批量查询 | `pay.batchPayQuery` | `2.0` | `QueryBatchRemit`，返回批次汇总和明细 |
+| 批量通知 | `pay.batchPay` callback | `2.0` | `VerifyBatchRemitNotify`，绑定原批次号 |
 
 批量明细包含 `merchant_order_no`、加密后的收款账户和收款人、账户类型、联行号、`paid_amount`、`is_checked`、`paid_desc` 和 `paid_use`。批量受理状态不代表每一笔已经到账，必须查询批次明细或核对异步通知。
 

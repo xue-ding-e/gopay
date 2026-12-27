@@ -107,3 +107,30 @@ func TestBatchRemitRejectsInvalidInputBeforeIO(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyBatchRemitNotifyBindsBatchAndRejectsForeignData(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &FastpayClient{MchNo: "SYNTHETIC_MERCHANT", priv: key, platformPub: &key.PublicKey, baseURL: "https://gateway.invalid"}
+	data := `{"merchant_batch_no":"BATCH_1","batch_status":"203","details":[]}`
+	fields := map[string]string{"method": MethodBatchRemit, "resp_code": "", "biz_code": "JS000000", "biz_msg": "", "mch_no": "SYNTHETIC_MERCHANT", "sign_type": "2", "data": data, "rand_str": strings.Repeat("r", 32)}
+	hash := md5.Sum([]byte(FastpaySignString(fields)))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.MD5, hash[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields["sign"] = base64.StdEncoding.EncodeToString(sig)
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := client.VerifyBatchRemitNotify(t.Context(), raw, "BATCH_1")
+	if err != nil || result == nil || result.Status != "203" {
+		t.Fatalf("batch callback failed: %+v %v", result, err)
+	}
+	if result, err := client.VerifyBatchRemitNotify(t.Context(), raw, "OTHER"); result != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("foreign batch callback accepted")
+	}
+}

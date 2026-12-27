@@ -160,6 +160,22 @@ func (c *FastpayClient) QueryBatchRemit(ctx context.Context, batchNo string) (*B
 	return parseBatchRemitResult(resp, batchNo)
 }
 
+// VerifyBatchRemitNotify verifies an asynchronous batch notification and
+// binds it to the persisted original batch number.
+func (c *FastpayClient) VerifyBatchRemitNotify(ctx context.Context, raw []byte, batchNo string) (*BatchRemitResult, error) {
+	if c == nil || !batchRemitOrder.MatchString(batchNo) || len(batchNo) > 30 {
+		return nil, ErrInput
+	}
+	resp, err := c.verified(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	if resp.Method != "" && resp.Method != MethodBatchRemit || resp.RespCode != "" {
+		return nil, ErrIdentity
+	}
+	return parseBatchRemitResult(resp, batchNo)
+}
+
 func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[string]any, error) {
 	details := make([]map[string]any, 0, len(req.Details))
 	for _, d := range req.Details {
