@@ -7,7 +7,7 @@ const (
 	OK       = "OK"
 	DebugOff = 0
 	DebugOn  = 1
-	Version  = "v1.5.130"
+	Version  = "v1.5.131"
 )
 
 type DebugSwitch int8
