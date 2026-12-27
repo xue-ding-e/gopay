@@ -1,0 +1,165 @@
+# 易宝支付协议矩阵
+
+本文整理 GoPay `yeepay` Provider 当前使用的 YOP 协议和收银台配套协议。金额使用元字符串，保留原始字面量。收银台链接、预支付串和令牌只能用于调起，不能作为付款成功凭证。
+
+## 资料与路径
+
+| 能力 | 官方路径 | GoPay 方法 | 结果判断 |
+| --- | --- | --- | --- |
+| 收银台统一下单 | `/rest/v1.0/cashier/unified/order` | `CashierOrder` | `00000`，绑定商户和唯一收款单 |
+| 聚合预支付 | `/rest/v1.0/aggpay/pre-pay` | `AggregatePrepay` | `00000`，绑定唯一收款单和调起参数 |
+| YJZF 直连下单 | `/rest/v1.0/trade/order` | `TradeOrder` | `OPR00000`，绑定原单、金额、唯一收款单和 token |
+| 订单查询 | `/rest/v1.0/trade/order/query` | `QueryOrderVerified`、`QueryOrderDetail` | 平台签名、商户、原单、订单金额、状态 |
+| 申请退款 | `/rest/v1.0/trade/refund` | `Refund` | `OPR00000` 只代表受理，仍需查询 |
+| 退款查询 | `/rest/v1.0/trade/refund/query` | `QueryRefund`、`QueryRefundDetail` | 平台签名、原单、退款请求号、金额、状态 |
+| 收银台关单 | `/rest/v1.0/trade/order/close` | `CloseTrade` | 使用已核实的 `uniqueOrderNo`，不截断原单 |
+| 聚合关单 | `/rest/v1.0/aggpay/close-order` | `CloseAggregate` | 只对聚合原单使用，随后查单 |
+| 企业付款 | `/rest/v1.0/account/pay/order` | `CreatePayout` | `UA00000` 只代表受理 |
+| 企业付款查询 | `/rest/v1.0/account/pay/system/query` | `QueryPayoutVerifiedContext` | 原请求号、商户和付款状态 |
+| 银行卡 BIN | `/rest/v1.0/frontcashier/getcardbin` | `QueryCardBIN` | 只返回银行和卡种，不返回完整卡号 |
+| YJZF 首次用卡 | `/rest/v1.0/frontcashier/yjzf/firstpayrequest` | `FirstPay` | `CAS00000` 和 `recordId` |
+| YJZF 绑卡支付 | `/rest/v1.0/frontcashier/yjzf/bindpayrequest` | `BindPay` | `CAS00000` 和 `recordId` |
+| YJZF 发短信 | `/rest/v1.0/frontcashier/yjzf/sendsms` | `SendSMS` | `CAS00000`，回显 `recordId` 时必须一致 |
+| YJZF 确认支付 | `/rest/v1.0/frontcashier/yjzf/paymentconfirm` | `ConfirmPayment` | `CAS00000`，最终状态仍需查询 |
+
+## YOP v3 签名
+
+YOP 请求签名绑定以下内容。
+
+| 内容 | 规则 |
+| --- | --- |
+| 认证串 | `yop-auth-v3/<appKey>/<timestamp>/1800` |
+| 方法 | HTTP 方法原文 |
+| 路径 | 规范化 API 路径 |
+| Query | 已编码、按完整 `key=value` 排序的参数串 |
+| POST body | 已编码表单串的 SHA-256 |
+| 签名头 | `x-yop-appkey`、`x-yop-content-sha256`、`x-yop-request-id` |
+| 算法 | RSA2048 SHA-256 |
+
+参数值由调用方传原始字符串。调用方不能先做 URL 编码。YOP 的 `%`、中文、空格和键名前缀排序由 SDK 统一处理。重复大小写参数、错误商户和无效 UTF-8 在签名之前拒绝。
+
+```mermaid
+sequenceDiagram
+    participant B as GoPay 调用方
+    participant S as Signer
+    participant Y as YOP
+    B->>B: 保留原始参数字面量
+    B->>S: method、path、规范化 query、body SHA256
+    S-->>B: RSA2048 SHA256 签名
+    B->>Y: Authorization 与三个 YOP 请求头
+    Y-->>B: response envelope 与 X-Yop-Sign
+    B->>S: 原始响应字节验签
+    B->>B: 核对 merchantNo、parentMerchantNo、原单、退款号和金额
+```
+
+响应体限制为 1 MiB，重定向不会转发签名请求。响应平台签名缺失、重复或错误时不能读取 `result` 作为财务证据。
+
+## 收银台和聚合支付
+
+### 收银台
+
+收银台下单至少固定以下字段。
+
+- `parentMerchantNo`
+- `merchantNo`
+- `orderId`
+- `orderAmount`
+- `goodsName`
+- `notifyUrl`
+
+可选字段包含 `memo`、`fundProcessType`、`returnUrl`、`csNotifyUrl`、`limitPayType`、`payerInfo` 和 `expiredTime`。SDK 校验长度、HTTPS 回调地址和 JSON 付款信息。订单到期时间由调用方冻结，重试不能重新计算新的截止时间。
+
+收银台主扫二维码是页面配套协议。SDK 只接受同源的 `cash.yeepay.com/cashier/uc` 入口，读取同源 302 的 `/newpc/request/<token>`，再调用主扫接口。它不访问跨站 Location，不把 `deviceToken` 或原始收银台 token 当成主扫 token，也不把平台原文放入错误。
+
+### 聚合预支付
+
+聚合预支付在收银字段上增加 `channel`、`payWay`、`scene` 和 `userIp`。返回的 `prePayTn` 按产品可能是二维码链接、调起参数或其他支付串。业务必须按已开通的产品解释该字段，SDK 不猜测产品含义。
+
+## 订单查询和退款
+
+### 订单查询
+
+`QueryOrderDetail` 在验签后把这些字段分开保存。
+
+| 字段 | 意义 |
+| --- | --- |
+| `orderAmount` | 原订单金额 |
+| `payAmount` | 用户支付金额 |
+| `realPayAmount` | 用户实际支付金额 |
+| `totalRefundAmount` | 累计退款金额，可能包含处理中退款 |
+| `uniqueOrderNo` | 易宝收款唯一流水 |
+| `channelTrxId` | 渠道交易流水 |
+| `bankOrderId` | 银行订单号 |
+| `status` | `PROCESSING`、`SUCCESS`、`TIME_OUT`、`FAIL`、`CLOSE` |
+
+查询不能用 `payAmount` 代替原订单金额。结构化查询会核对原订单金额、商户和订单号，并拒绝未知状态。
+
+### 退款
+
+`RefundRequest` 保存原支付订单号、原平台唯一流水、退款请求号和申请金额。退款请求号必须独立且唯一。`OPR00000` 代表请求受理，不能代表已到账。
+
+`QueryRefundDetail` 会核对以下内容。
+
+- 原支付订单号
+- 原平台唯一流水，如原快照中有值
+- 退款请求号
+- 申请退款金额
+- 平台返回的退款唯一流水
+- `refundAmount` 与 `realRefundAmount` 的区别
+- `PROCESSING`、`SUCCESS`、`FAILED`、`CANCEL`、`SUSPEND` 状态
+
+```mermaid
+flowchart TD
+    A[持久化退款意图和退款请求号] --> B[调用 Refund 一次]
+    B -->|OPR00000| C[保存受理证据]
+    B -->|超时或未知| D[禁止生成新退款号]
+    C --> E[等待通知或 QueryRefundDetail]
+    D --> E
+    E --> F{状态}
+    F -->|SUCCESS| G[核对 refundAmount 和原单后入账退款]
+    F -->|PROCESSING| H[保留处理中并继续查原号]
+    F -->|FAILED/CANCEL/SUSPEND| I[按失败状态对账或人工处理]
+```
+
+## 企业付款
+
+企业付款接口需要提交 `requestNo`、`orderAmount`、到账类型、收款账户、收款户名、账户类型和银行编码。平台返回 `UA00000` 只表示受理。最终状态从查询或通知读取。
+
+付款结果需要特别保留 `isReversed`。银行可能先报告到账，后续又发生冲退。冲退状态优先级高于先前的成功状态，不能继续把该笔付款视为到账。
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUEST_RECEIVE
+    REQUEST_RECEIVE --> REQUEST_ACCEPT
+    REQUEST_ACCEPT --> REMITING
+    REMITING --> SUCCESS
+    REMITING --> FAIL
+    SUCCESS --> REVERSED: isReversed=true
+    REVERSED --> [*]
+    FAIL --> [*]
+```
+
+## YJZF 一键支付
+
+YJZF 是独立的收卡和确认协议，不和收银台、聚合支付混用。
+
+1. `FirstPay` 或 `BindPay` 提交本次步骤所需的 token、版本、用户身份和卡资料
+2. 返回 `recordId` 和新的 token 后保存步骤快照
+3. `SendSMS` 使用原 `recordId` 和 token
+4. 按 `verifyCodeType` 决定是否提交验证码
+5. `ConfirmPayment` 只提交原 `recordId`、token、版本和验证码
+6. 最终状态使用原订单查询确认
+
+YJZF 结果码 `CAS00000` 只表示该次步骤被接受。SDK 会拒绝回显的 `recordId` 与原步骤不一致。
+
+## 通知
+
+通知先解开 YOP 数字信封，再验证明文 JSON 的商户身份和对应类型字段。
+
+| 通知 | 必须核对 |
+| --- | --- |
+| 支付通知 | 商户、父商户、订单号、唯一流水、订单金额和支付状态 |
+| 退款通知 | 商户、父商户、原订单、退款请求号、退款唯一流水、退款金额和状态 |
+| 企业付款通知 | 商户、请求号、付款订单号、金额、状态和 `isReversed` |
+
+通知成功的文本应答不能替代入账前的业务幂等和金额核对。
