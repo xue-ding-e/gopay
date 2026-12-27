@@ -10,7 +10,7 @@ require (
 	github.com/go-pay/xlog v0.0.3
 	github.com/go-pay/xtime v0.0.2
 	github.com/huifurepo/bspay-go-sdk v1.0.36
-	github.com/sirupsen/logrus v1.9.3
+	github.com/sirupsen/logrus v1.10.2
 	golang.org/x/crypto v0.53.0
 )
 
