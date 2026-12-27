@@ -9,5 +9,13 @@ require (
 	github.com/go-pay/util v0.0.4
 	github.com/go-pay/xlog v0.0.3
 	github.com/go-pay/xtime v0.0.2
+	github.com/sirupsen/logrus v1.9.3
 	golang.org/x/crypto v0.53.0
+)
+
+require (
+	github.com/kr/pretty v0.3.1 // indirect
+	github.com/satori/go.uuid v1.2.0 // indirect
+	github.com/yop-platform/yop-go-sdk v1.4.49
+	golang.org/x/sys v0.46.0 // indirect
 )

@@ -1,3 +1,21 @@
+## 版本号：v1.5.124
+
+* 修改记录：
+    * 新增易宝支付 SDK（YOP）。
+        * `yeepay.NewClient()`，初始化应用、收款商户和 RSA 私钥配置。
+        * `client.SetHttpClient()` / `client.WithHttpClient()`，按实例注入 HTTP 传输策略，单次请求不会改写共享客户端。
+        * `client.PostForm()` / `client.GetQuery()`，发送 YOP 产品请求并统一解析 `result` 业务码。
+        * `client.QueryOrderVerified()` / `client.QueryPayoutVerifiedContext()`，强制要求平台对查单响应签名，拒绝缺少或无效签名的财务证据。
+        * `client.DecryptNotify()`，解密并验签支付或退款异步通知数字信封。
+        * `client.CreatePayout()` / `client.QueryPayout()`，企业付款受理与原请求号查单。
+        * `client.AccountPreparation()` / `client.CreateIndividualPayout()` / `client.CreateDFDFPayout()` / `client.QueryDFDFPayout()`，提供已存在产品的细粒度通道调用。
+        * `client.QueryCardBIN()`，查询银行卡 BIN，不创建交易且不返回完整卡号。
+        * `yeepay.FetchCashierQRCodeURL()`，将收银台链接换取主扫二维码，失败时由业务层保留收银台降级路径。
+    * 安全与回归：
+        * 业务失败保留原始 `result` 证据，同时以 `BusinessError` 返回业务码和消息。
+        * 企业付款只报告接口受理，不把受理结果误报为到账成功。
+        * context 取消、HTTP 策略隔离、响应业务码、查单强制验签、银行卡号错误脱敏和收银台降级路径均有离线 fixture 测试。
+
 ## 版本号：v1.5.123
 
 * 修改记录：

@@ -2,7 +2,7 @@
 
 # GoPay
 
-### 微信、支付宝、抖音、QQ、通联支付、拉卡拉、PayPal、扫呗、Apple支付的 Golang 版本SDK
+### 微信、支付宝、抖音、QQ、通联支付、拉卡拉、PayPal、扫呗、Apple、易宝支付的 Golang 版本 SDK
 
 [![Github](https://img.shields.io/github/followers/iGoogle-ink?label=Follow&style=social)](https://github.com/iGoogle-ink)
 [![Github](https://img.shields.io/github/forks/go-pay/gopay?label=Fork&style=social)](https://github.com/go-pay/gopay/fork)
@@ -58,6 +58,7 @@ func main() {
 * #### [Paypal支付](https://github.com/go-pay/gopay/blob/main/doc/paypal.md)
 * #### [Apple支付校验](https://github.com/go-pay/gopay/blob/main/doc/apple.md)
 * #### [扫呗支付](https://github.com/go-pay/gopay/blob/main/doc/saobei.md)
+* #### [易宝支付](https://github.com/go-pay/gopay/blob/main/doc/yeepay.md)
 
 ---
 
