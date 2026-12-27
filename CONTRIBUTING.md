@@ -18,7 +18,15 @@ CNB repository before any decision about upstream integration.
 
 ## Required local checks
 
-The CI entry point is also available locally through the Makefile.
+CNB stores Git history only. Pushes do not schedule cloud tests. Run the same check locally or on the LAN builder. Prepare public dependencies once with `go mod download` using go.sum, then run the following command from the root. A C compiler is required for race detection.
+
+~~~sh
+go run -mod=readonly ./internal/paycheck ci
+~~~
+
+This checks module hashes, formatting for the maintained packages, vet and build for the entire module, and shuffled uncached provider tests with coverage and race detection. Each provider must execute tests with zero skips and zero failures. A successful process with no tests fails the gate. To diagnose one failed test locally use the printed shuffle seed, package and test name with go test -count=1 -shuffle=SEED -run NAME ./PACKAGE.
+
+The equivalent make targets on Linux are
 
 ```bash
 make mod-verify
@@ -32,7 +40,7 @@ make build
 `make test` and `make race` must pass without network access to a payment
 provider. Use `httptest` or a controlled `RoundTripper` for protocol fixtures.
 Live merchant tests belong in an explicitly gated, separate environment and
-must never be part of the default CI job.
+must never be part of the default CI job. Some older upstream examples attempt real HTTP calls or exit TestMain early. Run the full upstream suite only with external networking disabled and no credentials. A successful upstream package exit alone does not establish protocol interoperability.
 
 ## Provider API expectations
 
