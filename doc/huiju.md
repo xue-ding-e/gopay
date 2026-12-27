@@ -99,3 +99,7 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 按商户签约配置选择 2（RSA）或 3（RSA2，SHA-512）。`NewFastpayWithSecurity` 接收与商户及算法绑定的 `FastpaySecurity`。在独立签验进程中可用 `NewFastpayRSA` 创建本地实现。`SealFastpay` 负责加密敏感字段、封装会话密钥并签名，`OpenFields` 在按白名单解密前重新验签。网关进程无需持有 RSA 私钥或 AES 明文密钥。调用方仍应保护传入的持卡人资料和一次性验证码。
 
 使用 `fastpay.WithContext(ctx)` 给签约、发短信、确认、支付、退款和查询分别设置期限。按路由调用 `VerifyPaymentNotify`、`VerifyRefundNotify`、`VerifyAgreementNotify`、`VerifyFaceCallback`。前两类结果分别看 order_status、refund_status，不能混用。先绑定商户、原单、产品、金额和状态，持久化后再返回对应的应答。`AcceptOK` 只判断同步受理码。详见 [合成报文测试](../huiju/fastpay_notify_test.go)。
+
+## 委托付款 V2.0.1
+
+此版走 `/remit`，报文版本为 `2.0`。用 `FastpayClient.SubmitRemit(ctx, instruction)` 提交一次，`201` 仅表示受理。`QueryRemit` 和 `VerifyRemitNotify` 均传入已冻结的同一份指令。查单请求只发送原订单标识和可选报备商户号。终态核对加密收款人、卡号、金额和平台流水，不把明文带回结果。通过 `WithTransport` 为此产品设置独立网络出口，不允许失败后换出口补发。调用示例见 [remit_test.go](../huiju/remit_test.go)。
