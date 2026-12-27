@@ -16,10 +16,12 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-pay/gopay"
 	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/yop-platform/yop-go-sdk/yop/request"
+	"github.com/yop-platform/yop-go-sdk/yop/utils"
 )
 
 const (
@@ -117,21 +119,29 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 		return nil, paywire.ErrEndpoint
 	}
 	values, wire := url.Values{}, url.Values{}
+	seen := make(map[string]bool, len(params))
 	for name, v := range params {
 		if v == "" {
 			continue
 		}
-		if !tokenID.MatchString(name) || strings.EqualFold(name, "merchantNo") && (v != c.MerchantNo || name != "merchantNo") || strings.EqualFold(name, "parentMerchantNo") && (v != c.ParentMerchantNo || name != "parentMerchantNo") {
+		k := strings.ToLower(name)
+		if !tokenID.MatchString(name) || seen[k] || !utf8.ValidString(v) {
+			return nil, ErrInput
+		}
+		seen[k] = true
+		if k == "merchantno" && (v != c.MerchantNo || name != "merchantNo") ||
+			k == "parentmerchantno" && (v != c.ParentMerchantNo || name != "parentMerchantNo") {
 			return nil, ErrIdentity
 		}
 		values.Set(name, v)
-		if method == "POST" {
+		if method == http.MethodPost {
 			wire.Set(name, url.QueryEscape(v))
 		} else {
 			wire.Set(name, normalize(v))
 		}
 	}
-	canon := strings.ReplaceAll(values.Encode(), "+", "%20")
+	// YOP v3 按已编码的完整 key=value 排序。键名互为前缀时，按键排序会产生不同的摘要。
+	canon := utils.GetCanonicalQueryString(values)
 	var payload, query, post string
 	uri := c.ServerRoot + route
 	if method == "POST" {

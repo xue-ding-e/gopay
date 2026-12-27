@@ -48,3 +48,7 @@ if err = json.Unmarshal(result, &row); err != nil {
 ## 收银台主扫链接
 
 `FetchCashierQRCodeURLContext(ctx, httpClient, yeepay.CashierSiteBaseURL, cashierURL, payType)` 是收银台页面的可选辅助能力。仅使用受信任的 `cash.yeepay.com/cashier/uc` 入口和 `ALIPAY` 或 `WECHAT`。单元测试可显式指定回环地址。SDK 只读取同源 302 的目标路径，不会请求跳转页面，第二步禁用跳转，两步共享最长三秒的期限。网关故障或产品未开通时不补发支付请求。返回的链接只用于调起，支付状态仍需通知或原单查询确认。见[换码测试](../yeepay/cashier_security_test.go)。
+
+## YOP 版本与编码
+
+固定依赖 `yop-go-sdk v1.4.49`，请求使用 `yop-auth-v3`，产品路径中的 `v1.0` 独立于鉴权版本。签名使用官方 `utils.GetCanonicalQueryString` 对编码后的完整键值对排序。GET 将规范串写入签名的查询部分，POST 对规范表单串取 SHA-256。实际传输遵循 [YOP 的 GET 编码修复](https://github.com/yop-platform/yop-go-sdk/pull/12)。调用方只传原始值，不能预先对百分号或中文转义。重复大小写参数、错误商户及无效 UTF-8 在请求签名前拒绝。见[编码与响应关闭回归](../yeepay/interop_test.go)。
