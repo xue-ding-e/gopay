@@ -3,7 +3,7 @@ package huiju
 import (
 	"bytes"
 	"encoding/json"
-	"strconv"
+
 	"strings"
 )
 
@@ -61,7 +61,7 @@ type RefundResponse struct {
 }
 
 func (self *RefundResponse) Success() bool {
-	return self.RaStatus == "100"
+	return self != nil && self.RaStatus == "100" && self.RbCode == "100"
 }
 
 type RefundNotifyResponse struct {
@@ -105,21 +105,11 @@ func (self *RefundNotifyResponse) BuildVerifyString() string {
 type StringOrNumber string
 
 func (sn *StringOrNumber) UnmarshalJSON(b []byte) error {
-	var s string
-	if err := json.Unmarshal(b, &s); err == nil {
-		*sn = StringOrNumber(s)
-		return nil
+	var value FlexString
+	if err := value.UnmarshalJSON(b); err != nil {
+		return err
 	}
-	var i int64
-	if err := json.Unmarshal(b, &i); err == nil {
-		*sn = StringOrNumber(strconv.FormatInt(i, 10))
-		return nil
-	}
-	var f float64
-	if err := json.Unmarshal(b, &f); err == nil {
-		*sn = StringOrNumber(strconv.FormatFloat(f, 'f', -1, 64))
-		return nil
-	}
+	*sn = StringOrNumber(value)
 	return nil
 }
 

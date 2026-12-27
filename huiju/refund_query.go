@@ -2,7 +2,6 @@ package huiju
 
 import (
 	"encoding/json"
-	"fmt"
 )
 
 // 退款查询(新接口)：POST trade.joinpay.com/tradeRt/queryRefund，返回 JSON。
@@ -34,25 +33,22 @@ type RefundQueryResponse struct {
 
 // IsSuccess 退款是否已成功到账
 func (r *RefundQueryResponse) IsSuccess() bool {
-	return r != nil && r.RaStatus == RefundQueryStatusSuccess
+	return r != nil && r.RaStatus == RefundQueryStatusSuccess && r.RbCode == "100"
 }
 
-// QueryRefundStatus 按退款订单号(p2_RefundOrderNo，即发起退款时的 RefundOrderNo=售后单号)查询第三方退款真实状态。
-// 签名：除 hmac 外按 key 字母序拼值 + apiKey，MD5 大写(与支付/退款同 SortJoinSignParams，已实测)。
-func (this *joinClient) QueryRefundStatus(refundOrderNo string) (*RefundQueryResponse, error) {
-	body := make(BodyMap)
-	body.Set("p0_Version", "2.3")
-	body.Set("p1_MerchantNo", this.MerchantNo)
-	body.Set("p2_RefundOrderNo", refundOrderNo)
-	body.Set("hmac", md5Upper(SortJoinSignParams(this.apiKey, body)))
-
-	respBytes, err := this.postForm(joinURL_QueryRefundV2, body)
+// QueryRefundStatus uses the authenticated V2.4 query and drops the signature.
+func (c *JoinClient) QueryRefundStatus(id string) (*RefundQueryResponse, error) {
+	v, err := c.AggregateRefundQuery(c.context(), id)
 	if err != nil {
-		return nil, fmt.Errorf("汇聚退款查询请求失败: %w", err)
+		return nil, err
 	}
-	resp := new(RefundQueryResponse)
-	if err := json.Unmarshal(respBytes, resp); err != nil {
-		return nil, fmt.Errorf("汇聚退款查询响应解析失败: %w", err)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
 	}
-	return resp, nil
+	var out RefundQueryResponse
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

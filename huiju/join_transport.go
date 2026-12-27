@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/go-pay/gopay/internal/paywire"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 func (c *JoinClient) send(reqURL, contentType string, body []byte) ([]byte, error) {
+	if c == nil {
+		return nil, ErrInput
+	}
 	ctx := c.context()
 	if err := ctx.Err(); err != nil {
 		return nil, err

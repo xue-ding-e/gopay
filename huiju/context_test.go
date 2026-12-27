@@ -34,7 +34,7 @@ func TestCanceledContextPreventsHuijuIO(t *testing.T) {
 	cancel()
 	join := New("SYNTHETIC", "synthetic-key", false)
 	join.BaseURL = server.URL + "/"
-	if _, err := join.WithContext(ctx).UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC"}); !errors.Is(err, context.Canceled) {
+	if _, err := join.WithContext(ctx).UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC", "p5_ProductName": "Test", "p3_Amount": "1.00", "p4_Cur": "1", "qa_TradeMerchantNo": "T", "q1_FrpCode": "WEIXIN_NATIVE"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("join canceled context: %v", err)
 	}
 	if _, err := join.QueryOrderVerifiedContext(ctx, "SYNTHETIC"); !errors.Is(err, context.Canceled) {
@@ -72,7 +72,7 @@ func TestHuijuInflightRequestCancellation(t *testing.T) {
 				if name == "join" {
 					join := New("SYNTHETIC", "synthetic-key", false)
 					join.BaseURL = server.URL + "/"
-					_, err := join.WithContext(ctx).UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC"})
+					_, err := join.WithContext(ctx).UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC", "p5_ProductName": "Test", "p3_Amount": "1.00", "p4_Cur": "1", "qa_TradeMerchantNo": "T", "q1_FrpCode": "WEIXIN_NATIVE"})
 					result <- err
 					return
 				}

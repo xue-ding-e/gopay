@@ -9,13 +9,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 const verifiedOrderQueryURL = "https://trade.joinpay.com/tradeRt/queryOrder"

@@ -2,71 +2,16 @@ package huiju
 
 import (
 	"crypto/rand"
-	"encoding/json"
-	"fmt"
 	"math/big"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-pay/gopay"
 )
 
-type BodyMap map[string]interface{}
-
-// 设置参数（支持链式调用）
-func (bm BodyMap) Set(key string, value interface{}) BodyMap {
-	if bm != nil {
-		bm[key] = value
-	}
-	return bm
-}
-
-// 获取参数（更健壮：nil与多类型安全转换）
-func (bm BodyMap) Get(key string) string {
-	if bm == nil {
-		return ""
-	}
-	v, ok := bm[key]
-	if !ok || v == nil {
-		return ""
-	}
-	switch vv := v.(type) {
-	case string:
-		return vv
-	case json.Number:
-		return vv.String()
-	case int:
-		return strconv.Itoa(vv)
-	case int8:
-		return strconv.FormatInt(int64(vv), 10)
-	case int16:
-		return strconv.FormatInt(int64(vv), 10)
-	case int32:
-		return strconv.FormatInt(int64(vv), 10)
-	case int64:
-		return strconv.FormatInt(vv, 10)
-	case uint:
-		return strconv.FormatUint(uint64(vv), 10)
-	case uint8:
-		return strconv.FormatUint(uint64(vv), 10)
-	case uint16:
-		return strconv.FormatUint(uint64(vv), 10)
-	case uint32:
-		return strconv.FormatUint(uint64(vv), 10)
-	case uint64:
-		return strconv.FormatUint(vv, 10)
-	case float32:
-		return strconv.FormatFloat(float64(vv), 'f', -1, 32)
-	case float64:
-		return strconv.FormatFloat(vv, 'f', -1, 64)
-	default:
-		return fmt.Sprintf("%v", vv)
-	}
-}
-
-// 删除参数
-func (bm BodyMap) Remove(key string) {
-	delete(bm, key)
-}
+// BodyMap is shared with other GoPay providers.
+type BodyMap = gopay.BodyMap
 
 func PruneEmpty(bm BodyMap) BodyMap {
 	if bm == nil {
@@ -115,24 +60,6 @@ func GetRandomString(length int) string {
 		result[i] = str[index.Int64()]
 	}
 	return string(result)
-}
-
-func convert2String(value interface{}) (valueStr string) {
-	switch v := value.(type) {
-	case int:
-		valueStr = Int2String(v)
-	case int64:
-		valueStr = Int642String(v)
-	case float64:
-		valueStr = Float64ToString(v)
-	case float32:
-		valueStr = Float32ToString(v)
-	case string:
-		valueStr = v
-	default:
-		valueStr = null
-	}
-	return
 }
 
 // 解析时间

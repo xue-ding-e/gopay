@@ -78,7 +78,7 @@ func TestJoinClientRejectsUntrustedTLS(t *testing.T) {
 	defer server.Close()
 	client := New("SYNTHETIC_MERCHANT", "synthetic-key", true)
 	client.BaseURL = server.URL + "/"
-	_, err := client.UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC_ORDER"})
+	_, err := client.UniPayApi(BodyMap{"p2_OrderNo": "SYNTHETIC_ORDER", "p5_ProductName": "Test", "p3_Amount": "1.00", "p4_Cur": "1", "qa_TradeMerchantNo": "T", "q1_FrpCode": "WEIXIN_NATIVE"})
 	if err == nil {
 		t.Fatal("untrusted TLS certificate was accepted")
 	}

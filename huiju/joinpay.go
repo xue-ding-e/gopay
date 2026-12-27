@@ -5,14 +5,18 @@ import (
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
+	"maps"
+	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 var (
@@ -114,92 +118,58 @@ func NewClient(merchantNo, apiKey string, isProd bool) (*JoinClient, error) {
 	return New(merchantNo, apiKey, isProd), nil
 }
 
-/*
-*
-汇聚统一下单
-*/
-func (this *joinClient) UniPayApi(body BodyMap) (joinRsp *UniPayApiResponse, err error) {
-	body.Set("p0_Version", "2.6")
-	body.Set("p1_MerchantNo", this.MerchantNo)
-
-	// 去除空格
-	for k := range body {
-		v := strings.Join(strings.Fields(body.Get(k)), "")
-		body.Set(k, v)
+// UniPayApi is the historical .action prepay. Prefer AggregatePrepay.
+func (c *JoinClient) UniPayApi(input BodyMap) (*UniPayApiResponse, error) {
+	if c == nil || c.apiKey == "" {
+		return nil, ErrInput
 	}
-
-	// 按 API 文档固定顺序计算签名（聚合支付签名规则: menuId=56）
-	hmacSign := buildUniPayReqSign(body, this.apiKey)
-	body.Set("hmac", hmacSign)
-
-	// 不记录签名串、密钥或支付参数。
-
-	tlsConfig := new(tls.Config)
-
-	bytes, err := this.postForm(this.url(joinURL_UniPayApi), body, tlsConfig)
+	if err := c.context().Err(); err != nil {
+		return nil, err
+	}
+	f, err := c.prepayForm(input)
 	if err != nil {
 		return nil, err
 	}
-
-	joinRsp = new(UniPayApiResponse)
-	err = json.Unmarshal(bytes, joinRsp)
+	b := BodyMap{}
+	for k, v := range f {
+		b[k] = v[0]
+	}
+	raw, err := c.legacyFormWithSigner(joinURL_UniPayApi, b, unionPrepayFields, func(values BodyMap) string {
+		return buildUniPayReqSign(values, c.apiKey)
+	})
 	if err != nil {
 		return nil, err
 	}
-	return joinRsp, nil
+	var out UniPayApiResponse
+	if json.Unmarshal(raw, &out) != nil || out.R6FrpCode != b.Get("q1_FrpCode") || out.R4Cur != "1" || aggregateCents(out.R3Amount) != aggregateCents(b.Get("p3_Amount")) {
+		return nil, ErrIdentity
+	}
+	return &out, nil
 }
 
-/*
-*
-汇聚退款
-*/
-func (this *joinClient) Refund(body BodyMap) (joinRsp *RefundResponse, err error) {
-	var bytes []byte
-
-	tlsConfig := new(tls.Config)
-
-	bytes, err = this.doJoin(body, this.url(joinURL_Refund), tlsConfig)
+// Refund verifies the legacy gateway result. New integrations use SubmitRefund.
+func (c *JoinClient) Refund(input BodyMap) (*RefundResponse, error) {
+	if !aggregateOrder.MatchString(input.Get("p2_OrderNo")) || !aggregateOrder.MatchString(input.Get("p3_RefundOrderNo")) || len(input.Get("p3_RefundOrderNo")) > 30 || aggregateCents(input.Get("p4_RefundAmount")) == "" {
+		return nil, ErrInput
+	}
+	raw, err := c.legacyForm(joinURL_Refund, input, legacyRefundResponseFields)
 	if err != nil {
 		return nil, err
 	}
-	joinRsp = new(RefundResponse)
-	err = json.Unmarshal(bytes, joinRsp)
-	if err != nil {
-		return nil, err
+	var out RefundResponse
+	if json.Unmarshal(raw, &out) != nil || out.R3RefundOrderNo != input.Get("p3_RefundOrderNo") || aggregateCents(out.R4RefundAmount) != aggregateCents(input.Get("p4_RefundAmount")) {
+		return nil, ErrIdentity
 	}
-	return joinRsp, nil
+	return &out, nil
 }
 
-// 向微信发送请求 ok
-func (this *joinClient) doJoin(body BodyMap, reqURL string, tlsConfig ...*tls.Config) (bytes []byte, err error) {
-	var sign string
-	body.Set("p1_MerchantNo", this.MerchantNo)
-	//TODO:去除空格(还有特殊字符串)等问题在上层或其他地方统一处理
-	for k := range body {
-		v := strings.Join(strings.Fields(body.Get(k)), "")
-		body.Set(k, v)
-	}
-	sign = getLocalSign(this.apiKey, SignType_MD5, body)
-	body.Set("hmac", sign)
-
-	// 使用表单方式发送（application/x-www-form-urlencoded）
-	values := url.Values{}
-	for k := range body {
-		values.Set(k, body.Get(k))
-	}
-
-	return this.send(reqURL, "application/x-www-form-urlencoded", []byte(values.Encode()))
-}
-
-// 支付通知的签名验证和参数签名后的Sign
-//
-//	apiKey：API秘钥值
-//	signType：签名类型 MD5 或 HMAC-SHA256（默认请填写 MD5）
-//	notifyRsp：利用 gopay.ParseNotifyResult() 得到的结构体
-//	返回参数ok：是否验证通过
-//	返回参数sign：根据参数计算的sign值，非微信返回参数中的Sign
+// VerifyPayResultSign verifies only the legacy short form and never returns
+// a calculated signature for a failed verification.
 func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRequest) (ok bool, sign string) {
 
+	if apiKey == "" || notifyRsp == nil || signType != SignType_MD5 && signType != SignType_HMAC_SHA256 {
+		return false, ""
+	}
 	body := make(BodyMap)
 	body.Set("r1_MerchantNo", notifyRsp.R1MerchantNo)
 	body.Set("r2_OrderNo", notifyRsp.R2OrderNo)
@@ -214,14 +184,6 @@ func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRe
 	body.Set("rb_DealTime", notifyRsp.RbDealTime)
 	body.Set("rc_BankCode", notifyRsp.RcBankCode)
 
-	//newBody := make(BodyMap)
-	//for k, v := range body {
-	//	vStr := convert2String(v)
-	//	if vStr != "" && vStr != "0" {
-	//		newBody.Set(k, v)
-	//	}
-	//}
-
 	signStr := SortJoinSignParams(apiKey, body)
 	var hashSign []byte
 	if signType == SignType_MD5 {
@@ -234,36 +196,55 @@ func VerifyPayResultSign(apiKey string, signType string, notifyRsp *JoinNotifyRe
 		hashSign = hash.Sum(nil)
 	}
 	sign = strings.ToUpper(hex.EncodeToString(hashSign))
-	ok = strings.EqualFold(sign, notifyRsp.Hmac)
+	ok = hmac.Equal([]byte(sign), []byte(strings.ToUpper(notifyRsp.Hmac)))
+	if !ok {
+		sign = ""
+	}
 	return
 }
 
-// 解析微信支付异步通知的参数
-//
-//	req：*http.Request
-//	返回参数notifyReq：Notify请求的参数
-//	返回参数err：错误信息
-func ParseJoinNotifyResult(req *http.Request) (notifyReq *JoinNotifyRequest, err error) {
-	notifyReq = new(JoinNotifyRequest)
-	err = req.ParseForm()
-	notifyReq.R1MerchantNo = req.Form.Get("r1_MerchantNo")
-	notifyReq.R2OrderNo = req.Form.Get("r2_OrderNo")
-	notifyReq.R3Amount = req.Form.Get("r3_Amount")
-	notifyReq.R4Cur = req.Form.Get("r4_Cur")
-	notifyReq.R5Mp = req.Form.Get("r5_Mp")
-	notifyReq.R6Status = req.Form.Get("r6_Status")
-	notifyReq.R7TrxNo = req.Form.Get("r7_TrxNo")
-	notifyReq.R8BankOrderNo = req.Form.Get("r8_BankOrderNo")
-	notifyReq.R9BankTrxNo = req.Form.Get("r9_BankTrxNo")
-	notifyReq.RaPayTime, _ = url.QueryUnescape(req.Form.Get("ra_PayTime"))
-	notifyReq.RbDealTime, _ = url.QueryUnescape(req.Form.Get("rb_DealTime"))
-	notifyReq.RcBankCode = req.Form.Get("rc_BankCode")
-	notifyReq.Hmac = req.Form.Get("hmac")
-	//logging.Info(m.Get("ra_PayTime")+ m.Get("rb_DealTime"))
+// ParseJoinNotifyResult parses only the legacy, short-form callback.
+// For tradeRt use VerifyPaymentNotify instead.
+func ParseJoinNotifyResult(req *http.Request) (*JoinNotifyRequest, error) {
+	if req == nil || req.URL == nil {
+		return nil, ErrInput
+	}
+	var raw []byte
+	switch req.Method {
+	case "GET":
+		raw = []byte(req.URL.RawQuery)
+	case "POST":
+		ct, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+		if err != nil || ct != "application/x-www-form-urlencoded" || req.URL.RawQuery != "" || req.Body == nil {
+			return nil, ErrInput
+		}
+		raw, err = io.ReadAll(io.LimitReader(req.Body, maxGatewayBody+1))
+		if err != nil {
+			return nil, paywire.ErrMessage
+		}
+	default:
+		return nil, ErrInput
+	}
+	v, err := paywire.Form(raw)
 	if err != nil {
 		return nil, err
 	}
-	return
+	out := map[string]string{}
+	for k, values := range v {
+		if k != "hmac" && !slices.Contains(payNoticeFields[1:13], k) {
+			return nil, ErrInput
+		}
+		out[k] = values[0]
+	}
+	payload, err := json.Marshal(out)
+	if err != nil {
+		return nil, ErrInput
+	}
+	var n JoinNotifyRequest
+	if json.Unmarshal(payload, &n) != nil || n.R1MerchantNo == "" || n.R2OrderNo == "" || n.R4Cur != "1" || aggregateCents(n.R3Amount) == "" || n.R6Status == "" || n.Hmac == "" {
+		return nil, ErrInput
+	}
+	return &n, nil
 }
 
 func AckNotification(w http.ResponseWriter) {
@@ -272,7 +253,7 @@ func AckNotification(w http.ResponseWriter) {
 }
 
 // ===== 新增：通用发送助手 =====
-func (this *joinClient) postJSON(reqURL string, body BodyMap, tlsConfig ...*tls.Config) (bytes []byte, err error) {
+func (this *joinClient) postJSON(reqURL string, body BodyMap) (bytes []byte, err error) {
 	bm, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -280,7 +261,7 @@ func (this *joinClient) postJSON(reqURL string, body BodyMap, tlsConfig ...*tls.
 	return this.send(reqURL, "application/json", bm)
 }
 
-func (this *joinClient) postForm(reqURL string, body BodyMap, tlsConfig ...*tls.Config) (bytes []byte, err error) {
+func (this *joinClient) postForm(reqURL string, body BodyMap) (bytes []byte, err error) {
 	values := url.Values{}
 	for k := range body {
 		values.Set(k, body.Get(k))
@@ -294,125 +275,87 @@ func md5Upper(s string) string {
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
-// 旧接口-网银支付入口
-func (this *joinClient) OnlinePay(body BodyMap) (bytes []byte, err error) {
-	if body == nil {
-		body = make(BodyMap)
+// OnlinePay returns a legacy gateway launch page, never payment evidence.
+func (c *JoinClient) OnlinePay(body BodyMap) ([]byte, error) {
+	return c.legacyForm(joinURL_OnlinePay, body, nil)
+}
+
+func (c *JoinClient) QueryOrder(body BodyMap) ([]byte, error) {
+	if !aggregateOrder.MatchString(body.Get("p2_OrderNo")) {
+		return nil, ErrInput
 	}
-	if body.Get("p1_MerchantNo") == "" {
-		body.Set("p1_MerchantNo", this.MerchantNo)
+	return c.legacyForm(joinURL_QueryOrder, body, legacyOrderQueryResponseFields)
+}
+
+func (c *JoinClient) QueryRefund(body BodyMap) ([]byte, error) {
+	if !aggregateOrder.MatchString(body.Get("p2_RefundOrderNo")) {
+		return nil, ErrInput
 	}
-	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildOnlinePayReqSign(body, this.apiKey)
-	body.Set("hmac", md5Upper(signStr))
-	tlsConfig := new(tls.Config)
-	return this.postForm(this.url(joinURL_OnlinePay), body, tlsConfig)
+	return c.legacyForm(joinURL_QueryRefund, body, legacyRefundQueryResponseFields)
 }
 
-// 旧接口-聚合订单查询
-func (this *joinClient) QueryOrder(body BodyMap) (bytes []byte, err error) {
-	if body == nil {
-		body = make(BodyMap)
+func (c *JoinClient) legacyForm(endpoint string, input BodyMap, fields []string) ([]byte, error) {
+	return c.legacyFormWithSigner(endpoint, input, fields, func(values BodyMap) string {
+		return md5Upper(SortJoinSignParams(c.apiKey, values))
+	})
+}
+
+func (c *JoinClient) legacyFormWithSigner(endpoint string, input BodyMap, fields []string, signer func(BodyMap) string) ([]byte, error) {
+	if c == nil || len(input) == 0 || c.apiKey == "" || c.MerchantNo == "" {
+		return nil, ErrInput
 	}
-	if body.Get("p1_MerchantNo") == "" {
-		body.Set("p1_MerchantNo", this.MerchantNo)
+	if signer == nil {
+		return nil, ErrInput
 	}
-	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildQueryOrderReqSign(body, this.apiKey)
-	body.Set("hmac", md5Upper(signStr))
-	tlsConfig := new(tls.Config)
-	return this.postForm(this.url(joinURL_QueryOrder), body, tlsConfig)
-}
-
-// 旧接口-退款查询
-func (this *joinClient) QueryRefund(body BodyMap) (bytes []byte, err error) {
-	if body == nil {
-		body = make(BodyMap)
+	b := maps.Clone(input)
+	if b.Get("p1_MerchantNo") != "" && b.Get("p1_MerchantNo") != c.MerchantNo {
+		return nil, ErrIdentity
 	}
-	if body.Get("p1_MerchantNo") == "" {
-		body.Set("p1_MerchantNo", this.MerchantNo)
+	if _, exists := b["hmac"]; exists {
+		return nil, ErrInput
 	}
-	// 使用固定顺序签名串拼接（严格按Java官方模板）
-	signStr := buildQueryRefundReqSign(body, this.apiKey)
-	body.Set("hmac", md5Upper(signStr))
-	tlsConfig := new(tls.Config)
-	return this.postForm(this.url(joinURL_QueryRefund), body, tlsConfig)
-}
-
-// ===== 各接口请求签名串构造（严格按Java官方模板顺序） =====
-
-// buildUniPayReqSignString 构建 UniPay 请求签名串（不含 apiKey）。
-func buildUniPayReqSignString(params BodyMap) string {
-	var sb strings.Builder
-	sb.WriteString(params.Get("p0_Version"))
-	sb.WriteString(params.Get("p1_MerchantNo"))
-	sb.WriteString(params.Get("p2_OrderNo"))
-	sb.WriteString(params.Get("p3_Amount"))
-	sb.WriteString(params.Get("p4_Cur"))
-	sb.WriteString(params.Get("p5_ProductName"))
-	sb.WriteString(params.Get("p6_ProductDesc"))
-	sb.WriteString(params.Get("p7_Mp"))
-	sb.WriteString(params.Get("p8_ReturnUrl"))
-	sb.WriteString(params.Get("p9_NotifyUrl"))
-	sb.WriteString(params.Get("q1_FrpCode"))
-	sb.WriteString(params.Get("q2_MerchantBankCode"))
-	sb.WriteString(params.Get("q4_IsShowPic"))
-	sb.WriteString(params.Get("q5_OpenId"))
-	sb.WriteString(params.Get("q6_AuthCode"))
-	sb.WriteString(params.Get("q7_AppId"))
-	sb.WriteString(params.Get("q8_TerminalNo"))
-	sb.WriteString(params.Get("q9_TransactionModel"))
-	sb.WriteString(params.Get("qa_TradeMerchantNo"))
-	sb.WriteString(params.Get("qb_buyerId"))
-	sb.WriteString(params.Get("qh_HbFqNum"))
-	sb.WriteString(params.Get("qi_FqSellerPercen"))
-	sb.WriteString(params.Get("qj_DJPlan"))
-	sb.WriteString(params.Get("qk_DisablePayModel"))
-	sb.WriteString(params.Get("ql_TerminalIp"))
-	sb.WriteString(params.Get("qm_ContractId"))
-	sb.WriteString(params.Get("qn_SpecialInfo"))
-	return sb.String()
-}
-
-// buildUniPayReqSign 构建 UniPay 请求签名（按聚合支付 API 文档 menuId=62 + menuId=56 签名顺序）
-func buildUniPayReqSign(params BodyMap, apiKey string) string {
-	signStr := buildUniPayReqSignString(params) + apiKey
-	return md5Upper(signStr)
-}
-
-// OnlinePay 请求签名串构造（按Java官方模板CreateLinkStringByGet1字典序）
-func buildOnlinePayReqSign(params BodyMap, apiKey string) string {
-	return SortJoinSignParams(apiKey, params)
-}
-
-// QueryOrder 请求签名串构造（按Java官方模板CreateLinkStringByGet1字典序）
-func buildQueryOrderReqSign(params BodyMap, apiKey string) string {
-	return SortJoinSignParams(apiKey, params)
-}
-
-// QueryRefund 请求签名串构造（按Java官方模板CreateLinkStringByGet1字典序）
-func buildQueryRefundReqSign(params BodyMap, apiKey string) string {
-	return SortJoinSignParams(apiKey, params)
-}
-
-// Example: verify helpers for payment responses
-func (this *joinClient) VerifyPaymentResponse(respBytes []byte, respType string) (bool, string, error) {
-	switch respType {
-	case "single":
-		return VerifySinglePay(respBytes, this.apiKey)
-	case "single_query":
-		return VerifySinglePayQuery(respBytes, this.apiKey)
-	case "batch":
-		return VerifyBatchPay(respBytes, this.apiKey)
-	case "batch_query":
-		return VerifyBatchPayQuery(respBytes, this.apiKey)
-	case "account":
-		return VerifyAccountBalance(respBytes, this.apiKey)
-	case "advance":
-		return VerifyAdvance(respBytes, this.apiKey)
-	default:
-		return false, "", fmt.Errorf("unknown respType: %s", respType)
+	for _, value := range b {
+		switch value.(type) {
+		case string, json.Number, int, int64, uint, uint64:
+		default:
+			return nil, ErrInput
+		}
 	}
+	b.Set("p1_MerchantNo", c.MerchantNo)
+	b.Set("hmac", signer(b))
+	raw, err := c.postForm(c.url(endpoint), b)
+	if err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return raw, nil
+	}
+	m, err := c.verifyAggregate(c.context(), endpoint, raw, fields)
+	if err != nil {
+		return nil, err
+	}
+	if endpoint == joinURL_QueryRefund {
+		if m["r3_RefundOrderNo"] != b.Get("p2_RefundOrderNo") {
+			return nil, ErrIdentity
+		}
+	} else if m["r2_OrderNo"] != b.Get("p2_OrderNo") {
+		return nil, ErrIdentity
+	}
+	return raw, nil
+}
+
+func (c *JoinClient) VerifyPaymentResponse(raw []byte, kind string) (bool, string, error) {
+	if c == nil {
+		return false, "", ErrInput
+	}
+	data, ok, sig, err := signedPayment(raw, kind, c.apiKey)
+	if !ok || err != nil {
+		return false, "", err
+	}
+	if data["userNo"] != c.MerchantNo {
+		return false, "", ErrIdentity
+	}
+	return true, sig, nil
 }
 
 // 设置自定义基地址（例如沙箱/UAT）

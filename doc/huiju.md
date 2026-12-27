@@ -30,6 +30,8 @@ prepay, err := client.AggregatePrepay(ctx, huiju.BodyMap{
 
 旧商户如果仍使用旧网关，可以继续使用 `UniPayApi`、`QueryOrder` 和 `Refund` 等兼容入口。新代码应明确选择当前 `tradeRt` 方法，避免在同一业务里混淆两套签名规则。
 
+旧 `.action` 入口的签名和响应字段独立于 `tradeRt`。`UniPayApi` 使用文档规定的固定请求字段顺序，`Refund`、`QueryOrder` 和 `QueryRefund` 分别按各自响应字段顺序验签。SDK 只有在响应 HMAC、商户号、原订单号或退款订单号及金额核对通过后才返回金融结果。`OnlinePay` 返回的是网关启动页面，不能作为支付成功凭证。
+
 ## 退款和关单
 
 ```go
