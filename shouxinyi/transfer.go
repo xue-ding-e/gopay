@@ -3,9 +3,9 @@ package shouxinyi
 import "errors"
 
 // 代付(transferDomestic)API:单笔代付提交/查询 + 异步通知结构。
-// 文档:markdown/支付/首信义/代付API/API_transferDomestic_transferDomestic_single_order.md、
+// 文档:markdown/支付/首信易/代付API/API_transferDomestic_transferDomestic_single_order.md、
 //      API_transferDomestic_transferDomestic_single_query.md。
-// 金额单位:首信义原生【分】(1元=100),与本系统契约同口径,无需元转换。
+// 金额单位:首信易原生【分】(1元=100),与本系统契约同口径,无需元转换。
 
 const (
 	TransferSingleOrder = "/transferDomestic/single/order" // 单笔代付提交
@@ -70,7 +70,7 @@ type TransferQueryResponse struct {
 	MerchantId       string `json:"merchantId"`
 	RequestId        string `json:"requestId"`
 	PartnerId        string `json:"partnerId"`
-	SerialNumber     string `json:"serialNumber"`     // 首信义系统交易流水号
+	SerialNumber     string `json:"serialNumber"`     // 首信易系统交易流水号
 	Amount           string `json:"amount"`           // 代付金额(分)
 	Currency         string `json:"currency"`         // CNY
 	CompleteDateTime string `json:"completeDateTime"` // 代付完成时间

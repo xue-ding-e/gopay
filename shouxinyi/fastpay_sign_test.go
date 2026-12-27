@@ -10,7 +10,7 @@ import (
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
-// 首信义「银行卡快捷支付(BANK_CARD-EXPRESS)」请求 = 统一收单 PayOrder + Payer 卡信息。
+// 首信易「银行卡快捷支付(BANK_CARD-EXPRESS)」请求 = 统一收单 PayOrder + Payer 卡信息。
 // 验证带卡信息的 PayOrder 走 signRequest(Marshal→字段排序→SHA1→RSA私钥签名) 能签出，
 // 且签名用公钥可验通过(往返一致)；篡改金额后验签必失败(签名确实保护金额+卡信息)。
 // CI 安全：测试内现生成 RSA 密钥，无需真商户证书(满足"无 key 也能跑通")。

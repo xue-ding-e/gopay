@@ -24,7 +24,7 @@ func TestQueryOrder_SatisfiesRequest(t *testing.T) {
 		t.Fatalf("SetHmac 未生效, Hmac=%q", q.Hmac)
 	}
 
-	// 查询报文字段须与首信义文档一致(merchantId/requestId/partnerId/hmac)
+	// 查询报文字段须与首信易文档一致(merchantId/requestId/partnerId/hmac)
 	b, err := json.Marshal(q)
 	if err != nil {
 		t.Fatalf("marshal err: %v", err)
