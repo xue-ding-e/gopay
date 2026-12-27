@@ -3,25 +3,15 @@ package huiju
 import (
 	"context"
 	"errors"
-	"net/url"
 	"regexp"
 	"strings"
 )
 
-// V2.6.12 §4.1, §4.3 and §4.4 use the tradeRt gateway and different signature orders.
+// V2.6.12 §4.1 聚合支付同步应答签名顺序。
 var unionPrepayFields = []string{
 	"r0_Version", "r1_MerchantNo", "r2_OrderNo", "r3_Amount", "r4_Cur", "r5_Mp",
 	"r6_FrpCode", "r7_TrxNo", "r8_MerchantBankCode", "r9_SubMerchantNo", "ra_Code", "rb_CodeMsg", "rc_Result", "rd_Pic",
 }
-var aggregateRefundFields = []string{
-	"r0_Version", "r1_MerchantNo", "r2_OrderNo", "r3_RefundOrderNo", "r4_RefundAmount", "r5_RefundTrxNo",
-	"ra_Status", "rb_Code", "rc_CodeMsg", "re_FundsAccount",
-}
-var aggregateRefundQueryFields = []string{
-	"r0_Version", "r1_MerchantNo", "r2_RefundOrderNo", "r3_RefundAmount", "r4_RefundTrxNo", "r5_RefundCompleteTime",
-	"r8_RefundWay", "r9_ReceiveAccountNo", "ra_Status", "rb_Code", "rc_CodeMsg", "rd_MarketRefAmount", "re_FundsAccount", "rf_RefundDiscountAmount",
-}
-
 var aggregateYuan = regexp.MustCompile(`^[0-9]{1,14}(\.[0-9]{1,2})?$`)
 var unionTicket = regexp.MustCompile(`^[0-9]{1,64}$`)
 var aggregateResponseCode = regexp.MustCompile(`^[0-9]{1,10}$`)
@@ -122,26 +112,6 @@ func (c *JoinClient) UnionAppQueryForProduct(ctx context.Context, order, product
 	}
 	if r["r0_Version"] != "2.6" || r["r2_OrderNo"] != order || (r["rb_Code"] == "100" && r["r8_FrpCode"] != product) {
 		return nil, errors.New("汇聚查单返回的原单或银联产品不匹配")
-	}
-	return r, nil
-}
-
-// AggregateRefund submits a single merchant refund request. Query its final state separately.
-func (c *JoinClient) AggregateRefund(ctx context.Context, order, refund, amount, reason string) (OrderQueryEvidence, error) {
-	return c.SubmitRefund(ctx, RefundRequest{OrderNo: order, RefundNo: refund, Amount: amount, Reason: reason})
-}
-
-func (c *JoinClient) AggregateRefundQuery(ctx context.Context, refund string) (OrderQueryEvidence, error) {
-	if c == nil || !aggregateOrder.MatchString(refund) || len(refund) > 30 {
-		return nil, errors.New("汇聚退款查询缺少原退款号")
-	}
-	form := url.Values{"p0_Version": {"2.4"}, "p1_MerchantNo": {c.MerchantNo}, "p2_RefundOrderNo": {refund}}
-	r, err := c.verifiedTradeRt(ctx, "queryRefund", form, aggregateRefundQueryFields)
-	if err != nil {
-		return nil, err
-	}
-	if r["r0_Version"] != "2.4" || r["r2_RefundOrderNo"] != refund || r["rb_Code"] == "" || r["rb_Code"] == "100" && (r["ra_Status"] == "" || aggregateCents(r["r3_RefundAmount"]) == "") {
-		return nil, errors.New("汇聚退款查询与原请求不符")
 	}
 	return r, nil
 }

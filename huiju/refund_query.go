@@ -1,13 +1,51 @@
 package huiju
 
 import (
-	"encoding/json"
+	"context"
+	"net/url"
+	"slices"
 )
 
-// 退款查询(新接口)：POST trade.joinpay.com/tradeRt/queryRefund，返回 JSON。
-// 与旧 QueryRefund(www.joinpay.com/trade/queryRefund.action) 区分；新接口 ra_Status 语义明确、字段更全。
-// 用途：退款回调丢失时的对账兜底——第三方已退成功但本地回调没到，主动查实再补收尾。
-const joinURL_QueryRefundV2 = "https://trade.joinpay.com/tradeRt/queryRefund"
+// 2.3 文档 177 的前 13 个位置与 V2.6.12 表 4-11 一致。2.4 增加第 14 位退款优惠金额。
+var refundQueryFieldsV23 = []string{
+	"r0_Version", "r1_MerchantNo", "r2_RefundOrderNo", "r3_RefundAmount", "r4_RefundTrxNo", "r5_RefundCompleteTime",
+	"r8_RefundWay", "r9_ReceiveAccountNo", "ra_Status", "rb_Code", "rc_CodeMsg", "rd_MarketRefAmount", "re_FundsAccount",
+}
+
+var refundQueryFieldsV24 = append(slices.Clone(refundQueryFieldsV23), "rf_RefundDiscountAmount")
+
+// AggregateRefundQuery 按商户退款订单号查询 2.4 单笔退款。
+func (c *JoinClient) AggregateRefundQuery(ctx context.Context, refund string) (OrderQueryEvidence, error) {
+	return c.queryRefund(ctx, refund, "2.4", refundQueryFieldsV24)
+}
+
+// AggregateRefundQueryV23 按 2.3 查询单笔退款，不自动切换协议版本。
+func (c *JoinClient) AggregateRefundQueryV23(ctx context.Context, refund string) (OrderQueryEvidence, error) {
+	return c.queryRefund(ctx, refund, "2.3", refundQueryFieldsV23)
+}
+
+func (c *JoinClient) queryRefund(ctx context.Context, refund, version string, fields []string) (OrderQueryEvidence, error) {
+	if c == nil || !validRefundNo(refund) {
+		return nil, ErrInput
+	}
+	var form = url.Values{"p0_Version": {version}, "p1_MerchantNo": {c.MerchantNo}, "p2_RefundOrderNo": {refund}}
+	r, err := c.verifiedTradeRt(ctx, "queryRefund", form, fields)
+	if err != nil {
+		return nil, err
+	}
+	if r["r0_Version"] != version || r["r2_RefundOrderNo"] != refund || !validRefundState(r["ra_Status"], r["rb_Code"]) {
+		return nil, ErrIdentity
+	}
+	if (r["rb_Code"] == "100" || r["r3_RefundAmount"] != "") && aggregateCents(r["r3_RefundAmount"]) == "" {
+		return nil, ErrIdentity
+	}
+	for _, key := range []string{"rd_MarketRefAmount", "rf_RefundDiscountAmount"} {
+		if amount := r[key]; amount != "" && !aggregateYuan.MatchString(amount) {
+			return nil, ErrIdentity
+		}
+	}
+	return r, nil
+}
 
 // ra_Status 退款状态
 const (
@@ -36,19 +74,15 @@ func (r *RefundQueryResponse) IsSuccess() bool {
 	return r != nil && r.RaStatus == RefundQueryStatusSuccess && r.RbCode == "100"
 }
 
-// QueryRefundStatus uses the authenticated V2.4 query and drops the signature.
+// QueryRefundStatus 返回 2.4 退款查询中已验签的字段，Hmac 留空。
 func (c *JoinClient) QueryRefundStatus(id string) (*RefundQueryResponse, error) {
 	v, err := c.AggregateRefundQuery(c.context(), id)
 	if err != nil {
 		return nil, err
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var out RefundQueryResponse
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return &RefundQueryResponse{
+		R0Version: v["r0_Version"], R1MerchantNo: v["r1_MerchantNo"], R2RefundOrderNo: v["r2_RefundOrderNo"],
+		R3RefundAmount: v["r3_RefundAmount"], R4RefundTrxNo: v["r4_RefundTrxNo"], R5RefundCompleteTime: v["r5_RefundCompleteTime"],
+		R9ReceiveAccountNo: v["r9_ReceiveAccountNo"], RaStatus: v["ra_Status"], RbCode: v["rb_Code"], RcCodeMsg: v["rc_CodeMsg"],
+	}, nil
 }

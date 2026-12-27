@@ -42,6 +42,53 @@ err = client.AggregateClose(ctx, orderNo, huiju.TradeType_Unionpay_Cashier)
 
 退款申请的受理结果和最终退款状态分开处理。`AggregateRefundQuery` 用签名查单结果作为最终状态证据。`AggregateClose` 只处理未付款订单，不能用于取消协议支付或退款成功订单。网络超时或受理结果不明确时，业务层应查原订单，不能盲目重发。
 
+### 选择单笔退款版本
+
+| 操作 | 2.3 | 2.4（默认） |
+| --- | --- | --- |
+| 提交 `/tradeRt/refund` | `SubmitRefundV23`，需 HTTPS 通知地址 | `SubmitRefund` 或 `AggregateRefund`，通知地址选填 |
+| 同步应答 | `r0_Version=2.3`，10 个签名位置 | V2.6.12 表 4-8 标 2.3，同样接受 2.4，10 个位置 |
+| 单笔查询 `/tradeRt/queryRefund` | `AggregateRefundQueryV23`，应答 2.3，13 个位置 | `AggregateRefundQuery`，应答 2.4，14 个位置 |
+| 退款通知 | `VerifyRefundNotifyV23`，12 个位置 | `VerifyRefundNotify`，15 个位置 |
+
+2.3 以开放平台退款接口 64 和查询接口 177 的历史字段表为依据。2.4 以《汇聚支付聚合支付 API 接口文档 V2.6.12》正文第 34–43 页为依据。请求、同步应答、异步通知各有自己的版本。请按原商户签约和原请求选择方法。遇到超时或版本不符，保留原退款号查证，SDK 不会自动切换版本重发。
+
+* 两版申请都按 `p0_Version → p1_MerchantNo → p2_OrderNo → p3_RefundOrderNo → p4_RefundAmount → p5_RefundReason → p6_NotifyUrl → pa_FundsAccount` 拼值。退款号最多 30 个字符，金额以元为单位且保留两位小数。发货管理订单省略资金账户。
+* 查询按 `p0_Version → p1_MerchantNo → p2_RefundOrderNo` 拼值。2.4 应答末尾增加 `rf_RefundDiscountAmount`。2.4 通知在 `rc_CodeMsg` 后增加 `rd_MarketRefAmount`、`re_FundsAccount`、`rf_RefundDiscountAmount`。验签保留金额尾零。
+* 申请成功仅代表受理。单笔查询的 `rb_Code=100` 和 `ra_Status=100` 表示渠道报告成功，`102` 表示处理中。状态 `101` 需核对具体失败码。`110`、未查到记录或缺少有效凭证时继续查证。单笔查询不回传原支付单号，网关应按已保存的商户和退款号找到原支付记录，再核对金额、流水。
+* [独立报文测试](../huiju/refund_test.go) 覆盖版本错配、重复字段、签名尾零、优惠金额、冲突状态与单次发送。
+
+```mermaid
+sequenceDiagram
+    participant B as 业务
+    participant G as 支付网关
+    participant S as 签验服务
+    participant J as 汇聚
+    B->>G: 提供原商户、原单、退款号、冻结金额和协议版本
+    G->>S: 请求签名
+    S-->>G: 签名
+    G->>J: 提交一次退款
+    alt 收到同步应答
+        J-->>G: 返回受理结果
+        G->>S: 按同步应答字段验签
+    else 网络中断或结果未知
+        G-->>B: 保留原退款号待核对
+    end
+    opt 收到退款通知
+        J->>G: 发送异步通知
+        G->>S: 按通知版本验签
+        G->>B: 核对原单并幂等保存
+        B-->>G: 保存成功
+        G-->>J: success
+    end
+    opt 需要查证
+        G->>J: 按原退款号和原版本查询
+        J-->>G: 返回单笔退款状态
+        G->>S: 按查询应答字段验签
+        G->>B: 提交已核对的查询结果
+    end
+```
+
 ## 聚合通知
 
 V2.6.12 的收款、退款、资金解冻、平台退款分别调用 VerifyPaymentNotify、VerifyRefundNotify、VerifyUnfreezeNotify、VerifyPlatformRefundNotify。传入原始 GET 查询串（不含问号）、POST 表单或 JSON 字节。不要在传入前做 URL 解码。只使用签名字段，另行比对原单和已冻结的金额、产品、状态。退款通知 2.4 的 rf_RefundDiscountAmount 也参与验签。QueryFunds 用于查询发货管理订单资金状态。

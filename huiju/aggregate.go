@@ -153,35 +153,3 @@ func (c *JoinClient) AggregateQuery(ctx context.Context, order string) (OrderQue
 	}
 	return r, nil
 }
-
-// RefundRequest identifies one original order and one unique refund.
-type RefundRequest struct{ OrderNo, RefundNo, Amount, Reason, NotifyURL, FundsAccount string }
-
-// SubmitRefund includes optional callback and funding fields in positions 7 and 8.
-func (c *JoinClient) SubmitRefund(ctx context.Context, x RefundRequest) (OrderQueryEvidence, error) {
-	if c == nil || !aggregateOrder.MatchString(x.OrderNo) || !aggregateOrder.MatchString(x.RefundNo) || len(x.RefundNo) > 30 || !requestAmount.MatchString(x.Amount) || aggregateCents(x.Amount) == "" || utf8.RuneCountInString(x.Reason) > 400 || x.NotifyURL != "" && !validOrderURL(x.NotifyURL) {
-		return nil, ErrInput
-	}
-	v := url.Values{"p0_Version": {"2.4"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {x.OrderNo}, "p3_RefundOrderNo": {x.RefundNo}, "p4_RefundAmount": {x.Amount}}
-	if x.Reason != "" {
-		v.Set("p5_RefundReason", x.Reason)
-	}
-	if x.NotifyURL != "" {
-		v.Set("p6_NotifyUrl", x.NotifyURL)
-	}
-	switch x.FundsAccount {
-	case "":
-	case "SETTLED", "ADVANCE":
-		v.Set("pa_FundsAccount", x.FundsAccount)
-	default:
-		return nil, ErrInput
-	}
-	r, err := c.verifiedTradeRt(ctx, "refund", v, aggregateRefundFields)
-	if err != nil {
-		return nil, err
-	}
-	if r["r0_Version"] != "2.3" && r["r0_Version"] != "2.4" || r["r2_OrderNo"] != x.OrderNo || r["r3_RefundOrderNo"] != x.RefundNo || aggregateCents(r["r4_RefundAmount"]) != aggregateCents(x.Amount) || r["rb_Code"] == "" || r["re_FundsAccount"] != "" && x.FundsAccount != "" && r["re_FundsAccount"] != x.FundsAccount {
-		return nil, ErrIdentity
-	}
-	return r, nil
-}
