@@ -1,0 +1,352 @@
+package huiju
+
+// ============================================================================
+// 汇聚「快捷支付家族」网关客户端(api.joinpay.com,JSON envelope)。
+// 流程对照官方 PHP RequestUtil::doRequest:
+//   data(业务字段)→JSON 串 → envelope{method,version,data,rand_str,sign_type=2,mch_no}
+//   → 待签名串(字典序、排除 sign/sec_key)→ 商户私钥 MD5withRSA 加签 → sign
+//   → (有敏感字段时)16 位明文 AES 密钥用平台公钥 PKCS1 加密 → sec_key
+//   → POST JSON → 响应按【收到的原始字段值】重建待签名串、平台公钥验签 → 解析 data。
+//
+// ⚠️ 签名自洽:我对【发出去的确切 data 串】加签、joinpay 用同串验签;响应同理用【收到的确切串】。
+// 故不必逐字节复刻 PHP 的 json_encode 转义,Go 用 SetEscapeHTML(false) 输出原始 UTF-8 即可。
+// ============================================================================
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"time"
+)
+
+// FastpayBaseURL 快捷支付家族网关(网银/快捷协议/快捷直接共用域名,path 各异)。
+const FastpayBaseURL = "https://api.joinpay.com"
+
+// FastpayClient 快捷支付网关客户端。持商户私钥(加签/解 sec_key)+ 平台公钥(验签/加 sec_key)。
+type FastpayClient struct {
+	MchNo       string
+	priv        *rsa.PrivateKey
+	platformPub *rsa.PublicKey
+	baseURL     string
+	httpClient  *http.Client
+	requestCtx  context.Context
+	signType    string
+	// NotifyURL 异步通知回调地址(公网),由 init 从配置注入;快捷直接支付未显式传 callback_url 时用它兜底。
+	// 后端权威设置(不信前端),确保汇聚把支付结果 POST 回我们的 /pay/huijuFastpay/notify 触发入账。
+	NotifyURL string
+}
+
+// NewFastpayClient accepts PEM or base64 DER merchant and platform keys.
+func NewFastpayClient(mchNo, merchantPrivPEM, platformPubPEM, baseURL string) (*FastpayClient, error) {
+	if mchNo == "" {
+		return nil, errors.New("汇聚快捷:商户号(mch_no)为空")
+	}
+	priv, err := ParseRsaPrivateKey(merchantPrivPEM)
+	if err != nil {
+		return nil, fmt.Errorf("汇聚快捷:商户私钥解析失败: %w", err)
+	}
+	pub, err := ParseRsaPublicKey(platformPubPEM)
+	if err != nil {
+		return nil, fmt.Errorf("汇聚快捷:平台公钥解析失败: %w", err)
+	}
+	if baseURL == "" {
+		baseURL = FastpayBaseURL
+	}
+	return &FastpayClient{
+		MchNo: mchNo, priv: priv, platformPub: pub, baseURL: baseURL,
+		httpClient: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+	}, nil
+}
+
+// WithTransport returns a client copy for a product-specific network path.
+// Its request timeout and redirect policy are unchanged. It does not mutate
+// the parent client, even when other products share the same credentials.
+func (c *FastpayClient) WithTransport(rt http.RoundTripper) (*FastpayClient, error) {
+	if c == nil || c.httpClient == nil || rt == nil {
+		return nil, errors.New("汇聚客户端或传输配置无效")
+	}
+	client := *c
+	hc := *c.httpClient
+	hc.Transport = rt
+	client.httpClient = &hc
+	return &client, nil
+}
+
+// WithSignType selects the signature agreed with JoinPay. Existing clients use RSA (2).
+// JoinPay RSA2 (3) uses SHA-512, including for callbacks.
+func (c *FastpayClient) WithSignType(signType string) (*FastpayClient, error) {
+	if c == nil || (signType != "" && signType != "2" && signType != "3") {
+		return nil, errors.New("汇聚快捷签名类型无效")
+	}
+	cloned := *c
+	cloned.signType = signType
+	return &cloned, nil
+}
+
+func (c *FastpayClient) signatureType() string {
+	if c.signType == "" {
+		return "2"
+	}
+	return c.signType
+}
+
+func (c *FastpayClient) signMessage(data string) (string, error) {
+	if c.signatureType() == "2" {
+		return RsaSignMD5(data, c.priv)
+	}
+	digest := sha512.Sum512([]byte(data))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, c.priv, crypto.SHA512, digest[:])
+	return base64.StdEncoding.EncodeToString(sig), err
+}
+
+func (c *FastpayClient) verifyMessage(data, encoded string) bool {
+	if c.signatureType() == "2" {
+		return RsaVerifyMD5(data, encoded, c.platformPub)
+	}
+	sig, err := base64.StdEncoding.DecodeString(encoded)
+	digest := sha512.Sum512([]byte(data))
+	return err == nil && rsa.VerifyPKCS1v15(c.platformPub, crypto.SHA512, digest[:], sig) == nil
+}
+
+// WithContext returns a request-scoped copy without changing the shared client.
+func (c *FastpayClient) WithContext(ctx context.Context) *FastpayClient {
+	if c == nil {
+		return nil
+	}
+	copyClient := *c
+	copyClient.requestCtx = ctx
+	return &copyClient
+}
+
+func (c *FastpayClient) context() context.Context {
+	if c != nil && c.requestCtx != nil {
+		return c.requestCtx
+	}
+	return context.Background()
+}
+
+// FastpayResp 解析+验签后的统一响应。
+type FastpayResp struct {
+	Method   string                 `json:"-"` // Signed notification kind, when provided.
+	RespCode string                 // 受理响应码 SUCCESS/FAIL/UNKNOWN
+	BizCode  string                 // 业务码
+	BizMsg   string                 // 业务描述
+	Data     map[string]interface{} // data 内业务字段(已解 JSON)
+	DataRaw  string                 // data 原始 JSON 串
+	Raw      string                 // 整个响应原文(调试/落库)
+}
+
+// AcceptOK 受理成功(仅代表请求被受理,业务结果看 BizCode / 订单状态)。
+func (r *FastpayResp) AcceptOK() bool { return r.RespCode == "SUCCESS" }
+
+// buildSignedParams 构造【已加签】的 envelope 参数(含 sign + 可选 sec_key)。
+// 返回 map 便于两种用法:① JSON 报文(server-to-server 的 DoRequest);② 浏览器【表单提交】(网银/网关签约跳转银行页)。
+// secKeyPlain 非空 = 本请求 data 里有 AES 加密的敏感字段,其 16 位明文 AES 密钥=secKeyPlain。
+func (c *FastpayClient) buildSignedParams(method, version string, bizData map[string]interface{}, secKeyPlain string) (map[string]string, error) {
+	dataJSON, err := marshalNoEscape(bizData)
+	if err != nil {
+		return nil, fmt.Errorf("data 序列化失败: %w", err)
+	}
+	rnd, err := randAlnum(32)
+	if err != nil {
+		return nil, err
+	}
+	signFields := map[string]string{
+		"method":    method,
+		"version":   version,
+		"data":      dataJSON,
+		"rand_str":  rnd,
+		"sign_type": c.signatureType(),
+		"mch_no":    c.MchNo,
+	}
+	sign, err := c.signMessage(FastpaySignString(signFields))
+	if err != nil {
+		return nil, fmt.Errorf("加签失败: %w", err)
+	}
+	params := map[string]string{
+		"method": method, "version": version, "data": dataJSON,
+		"rand_str": rnd, "sign_type": c.signatureType(), "mch_no": c.MchNo, "sign": sign,
+	}
+	if secKeyPlain != "" {
+		secKeyEnc, e := RsaEncryptPKCS1(secKeyPlain, c.platformPub)
+		if e != nil {
+			return nil, fmt.Errorf("sec_key 加密失败: %w", e)
+		}
+		params["sec_key"] = secKeyEnc
+	}
+	return params, nil
+}
+
+// buildRequestBody 构造 JSON 报文(server-to-server 的 DoRequest 用)。抽出便于单测(不打 HTTP)。
+func (c *FastpayClient) buildRequestBody(method, version string, bizData map[string]interface{}, secKeyPlain string) ([]byte, error) {
+	params, err := c.buildSignedParams(method, version, bizData, secKeyPlain)
+	if err != nil {
+		return nil, err
+	}
+	body, err := marshalNoEscape(params)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(body), nil
+}
+
+// DoRequest 完整一次调用:构造请求 → POST → 响应验签 + 解析。
+func (c *FastpayClient) DoRequest(path, method, version string, bizData map[string]interface{}, secKeyPlain string) (*FastpayResp, error) {
+	return c.DoRequestContext(c.context(), path, method, version, bizData, secKeyPlain)
+}
+
+// DoRequestContext sends one signed request with caller cancellation.
+func (c *FastpayClient) DoRequestContext(ctx context.Context, path, method, version string, bizData map[string]interface{}, secKeyPlain string) (*FastpayResp, error) {
+	if ctx == nil {
+		return nil, errors.New("汇聚快捷请求context为空")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, errors.New("汇聚快捷客户端为空")
+	}
+	body, err := c.buildRequestBody(method, version, bizData, secKeyPlain)
+	if err != nil {
+		return nil, err
+	}
+	respBytes, err := c.postContext(ctx, c.baseURL+path, body)
+	if err != nil {
+		return nil, err
+	}
+	return c.parseAndVerify(respBytes)
+}
+
+func (c *FastpayClient) postContext(ctx context.Context, url string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json;charset=UTF-8")
+	client := c.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("汇聚快捷请求失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &GatewayHTTPError{StatusCode: resp.StatusCode}
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxGatewayBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxGatewayBody {
+		return nil, errors.New("汇聚快捷响应超过1MiB限制")
+	}
+	return b, nil
+}
+
+// parseAndVerify 解析响应、用平台公钥按【收到的原始字段值】重建待验签串验签、再解 data。抽出便于单测。
+func (c *FastpayClient) parseAndVerify(respBytes []byte) (*FastpayResp, error) {
+	raw := string(respBytes)
+	var rawMap map[string]json.RawMessage
+	if err := json.Unmarshal(respBytes, &rawMap); err != nil {
+		return nil, fmt.Errorf("汇聚快捷响应非法JSON: %w", err)
+	}
+	signFields := map[string]string{}
+	for k, v := range rawMap {
+		if k == "sign" || k == "sec_key" {
+			continue
+		}
+		signFields[k] = rawJSONToString(v)
+	}
+	var sign string
+	if v, ok := rawMap["sign"]; ok {
+		_ = json.Unmarshal(v, &sign)
+	}
+	if sign == "" {
+		return nil, errors.New("汇聚快捷响应缺少签名")
+	}
+	if signFields["sign_type"] != c.signatureType() || !c.verifyMessage(FastpaySignString(signFields), sign) {
+		return nil, errors.New("汇聚快捷响应验签不通过")
+	}
+	if c.MchNo == "" || signFields["mch_no"] != c.MchNo {
+		return nil, errors.New("汇聚快捷响应商户与本次请求不符")
+	}
+	resp := &FastpayResp{
+		Method:   signFields["method"],
+		RespCode: signFields["resp_code"],
+		BizCode:  signFields["biz_code"],
+		BizMsg:   signFields["biz_msg"],
+		DataRaw:  signFields["data"],
+		Raw:      raw,
+	}
+	if resp.DataRaw != "" {
+		var dm map[string]interface{}
+		if err := json.Unmarshal([]byte(resp.DataRaw), &dm); err == nil {
+			resp.Data = dm
+		}
+	}
+	return resp, nil
+}
+
+// VerifyNotify 验证汇聚【异步通知】(callback_url 收到的 POST body)。通知信封与同步响应同构
+// (biz_code/biz_msg/data/rand_str/sign_type/mch_no/sign,见快捷直接支付 PDF §4.3.1),
+// 验签逻辑(平台公钥 MD5withRSA over 排序非 sign 字段)与响应完全一致,故直接复用 parseAndVerify。
+// 返回的 FastpayResp.Data 含 mch_order_no/order_status/order_amount 等(§4.3.1 表4-14)。
+func (c *FastpayClient) VerifyNotify(body []byte) (*FastpayResp, error) {
+	return c.parseAndVerify(body)
+}
+
+// rawJSONToString 把响应一个字段的原始 JSON 值还原成参与签名的字符串:
+// JSON 字符串→去引号(还原转义)、null→空串、数字/布尔→原样文本。务必用【收到的原始值】,不可重序列化。
+func rawJSONToString(v json.RawMessage) string {
+	s := string(bytes.TrimSpace(v))
+	if s == "null" || s == "" {
+		return ""
+	}
+	if s[0] == '"' {
+		var str string
+		if err := json.Unmarshal(v, &str); err == nil {
+			return str
+		}
+	}
+	return s
+}
+
+// marshalNoEscape JSON 序列化但不转义 HTML(<>&),输出原始 UTF-8(对齐 PHP JSON_UNESCAPED_UNICODE 风格)。
+func marshalNoEscape(v interface{}) (string, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return string(bytes.TrimRight(buf.Bytes(), "\n")), nil
+}
+
+const fastpayAlnum = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+// randAlnum 生成 n 位随机字母数字串(crypto/rand,非内存伪随机)。
+func randAlnum(n int) (string, error) {
+	b := make([]byte, n)
+	for i := range b {
+		idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(fastpayAlnum))))
+		if err != nil {
+			return "", err
+		}
+		b[i] = fastpayAlnum[idx.Int64()]
+	}
+	return string(b), nil
+}

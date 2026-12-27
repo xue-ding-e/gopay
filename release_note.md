@@ -1,3 +1,20 @@
+## 版本号：v1.5.125
+
+* 修改记录：
+    * 新增汇聚支付 SDK。
+        * `huiju.NewClient()`，初始化聚合支付商户、密钥和网络策略。
+        * `client.AggregatePrepay()` / `client.AggregateQuery()`，接入当前 `tradeRt` 聚合下单与查单，并在返回业务数据前强制验证 HMAC、商户号、订单号、币种和金额。
+        * 保留 `client.UniPayApi()`、`client.QueryOrder()` 等旧协议入口，支持存量商户平滑迁移。
+        * `client.AggregateRefund()` / `AggregateRefundQuery()` / `AggregateClose()`，提供退款、退款查询和未付款关单的独立调用入口。
+        * `huiju.NewFastpayClient()`，支持快捷直接、快捷协议、网银、人脸核身和异步通知的 RSA/AES 信封协议。
+        * `client.SinglePay()` / `SinglePayQuery()` / `BatchPay()` / `BatchPayQuery()` / `AccountBalanceQuery()` / `AdvanceQuery()`，提供代付与资金查询能力。
+        * `VerifyPayResultSign()`、`ParseJoinNotifyResult()`、`FastpayClient.VerifyNotify()`，覆盖旧聚合通知和快捷支付通知验签。
+    * 安全与回归：
+        * 快捷支付响应按收到的原始 JSON 字段值重建签名串，拒绝缺签、错签和商户号不匹配。
+        * 敏感字段使用 AES-128-ECB/PKCS7，AES 密钥使用平台 RSA 公钥加密，密钥生成使用 crypto/rand。
+        * 查询、退款、关单和云闪付控件流程均校验原商户、原订单、产品、金额及响应 HMAC。
+        * context 取消、响应体上限、HTTP 重定向限制、响应原文脱敏和类型漂移均有离线 fixture 测试。
+
 ## 版本号：v1.5.124
 
 * 修改记录：
