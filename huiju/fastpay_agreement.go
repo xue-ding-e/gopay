@@ -20,19 +20,6 @@ const (
 	MethodAgreementUnSign  = "fastPay.agreement.unSign"  // 解约
 )
 
-// putEnc 把 plain 用 16 位 aesKey 加密后写入 biz[k](空值跳过);出错记入 *errp(短路)。
-func putEnc(biz map[string]interface{}, k, plain, aesKey string, errp *error) {
-	if *errp != nil || plain == "" {
-		return
-	}
-	ct, e := AesECBEncrypt(plain, aesKey)
-	if e != nil {
-		*errp = e
-		return
-	}
-	biz[k] = ct
-}
-
 // AgreementSignSmsReq 协议签约-签约短信(App 内收卡,内部 AES 加密)。签约金额仅校验、不实际扣款。
 type AgreementSignSmsReq struct {
 	MchNoTrade string // 报备商户号(可空)
@@ -52,10 +39,6 @@ type AgreementSignSmsReq struct {
 
 // AgreementSignSms 协议签约-签约短信:上送卡信息,银行发短信。
 func (c *FastpayClient) AgreementSignSms(req AgreementSignSmsReq) (*FastpayResp, error) {
-	aesKey, err := randAlnum(16)
-	if err != nil {
-		return nil, err
-	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"order_amount": req.Amount,
@@ -63,19 +46,12 @@ func (c *FastpayClient) AgreementSignSms(req AgreementSignSmsReq) (*FastpayResp,
 		"id_type":      req.IDType,
 	}
 	putIf(biz, "mch_no_trade", req.MchNoTrade)
+	if req.Amount == "" {
+		delete(biz, "order_amount")
+	}
 	putIf(biz, "sign_way", req.SignWay)
 	putIf(biz, "face_trx_no", req.FaceTrxNo)
-	var e error
-	putEnc(biz, "payer_name", req.PayerName, aesKey, &e)
-	putEnc(biz, "id_no", req.IDNo, aesKey, &e)
-	putEnc(biz, "bank_card_no", req.BankCardNo, aesKey, &e)
-	putEnc(biz, "mobile_no", req.MobileNo, aesKey, &e)
-	putEnc(biz, "expire_date", req.ExpireDate, aesKey, &e)
-	putEnc(biz, "cvv", req.CVV, aesKey, &e)
-	if e != nil {
-		return nil, e
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementSignSms, "1.0", biz, aesKey)
+	return c.protected(c.context(), fastpayPathFastpay, MethodAgreementSignSms, "1.0", biz, map[string]string{"payer_name": req.PayerName, "id_no": req.IDNo, "bank_card_no": req.BankCardNo, "mobile_no": req.MobileNo, "expire_date": req.ExpireDate, "cvv": req.CVV})
 }
 
 // AgreementSmsSign 协议签约-短信确认:上送短信码完成绑卡,成功返回 sign_no(签约ID)。
@@ -102,10 +78,6 @@ type AgreementGwSignReq struct {
 
 // AgreementGwSign 网关签约:返回 data.redirect_url 或 data.post_params 供前端跳转/表单提交到银行完成绑卡。
 func (c *FastpayClient) AgreementGwSign(req AgreementGwSignReq) (*FastpayResp, error) {
-	aesKey, err := randAlnum(16)
-	if err != nil {
-		return nil, err
-	}
 	biz := map[string]interface{}{
 		"mch_order_no":   req.OrderNo,
 		"id_type":        req.IDType,
@@ -115,13 +87,7 @@ func (c *FastpayClient) AgreementGwSign(req AgreementGwSignReq) (*FastpayResp, e
 	}
 	putIf(biz, "callback_url", req.CallbackURL)
 	putIf(biz, "model", req.Model)
-	var e error
-	putEnc(biz, "payer_name", req.PayerName, aesKey, &e)
-	putEnc(biz, "id_no", req.IDNo, aesKey, &e)
-	if e != nil {
-		return nil, e
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementGwSign, "1.0", biz, aesKey)
+	return c.protected(c.context(), fastpayPathFastpay, MethodAgreementGwSign, "1.0", biz, map[string]string{"payer_name": req.PayerName, "id_no": req.IDNo})
 }
 
 // AgreementQuerySign 签约查询:按 mch_order_no 查 sign_no / op_type(01签约/02解约) / status(01已创建/02成功/03失败)。
@@ -130,7 +96,7 @@ func (c *FastpayClient) AgreementQuerySign(orderNo string) (*FastpayResp, error)
 	return c.DoRequest(fastpayPathFastpay, MethodAgreementQrySign, "1.0", biz, "")
 }
 
-// AgreementPayReq 协议支付请求(无短 pay / 有短 paySms 共用)。SignNo 与 BankCardNo 二选一(SignNo 优先),均 AES 加密。
+// AgreementPayReq 协议支付请求(无短 pay / 有短 paySms 共用)。SignNo 与 BankCardNo 二选一(不可同时提供),均 AES 加密。
 type AgreementPayReq struct {
 	MchNoTrade    string // 报备商户号(可空)
 	OrderNo       string // mch_order_no
@@ -146,12 +112,8 @@ type AgreementPayReq struct {
 	IPMode        string // 分期贴息(可空)
 }
 
-// buildAgreementPayBiz 构造无短/有短支付的 data(sign_no 与 bank_card_no 二选一,SignNo 优先),返回 biz + 16位 AES 密钥。
-func (c *FastpayClient) buildAgreementPayBiz(req AgreementPayReq) (map[string]interface{}, string, error) {
-	aesKey, err := randAlnum(16)
-	if err != nil {
-		return nil, "", err
-	}
+// Both agreement variants bind exactly one encrypted payment identifier.
+func (c *FastpayClient) agreementPay(req AgreementPayReq, method string) (*FastpayResp, error) {
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"order_amount": req.Amount,
@@ -164,34 +126,21 @@ func (c *FastpayClient) buildAgreementPayBiz(req AgreementPayReq) (map[string]in
 	putIf(biz, "face_trx_no", req.FaceTrxNo)
 	putIf(biz, "ip_num", req.IPNum)
 	putIf(biz, "ip_mode", req.IPMode)
-	var e error
-	if req.SignNo != "" {
-		putEnc(biz, "sign_no", req.SignNo, aesKey, &e)
-	} else {
-		putEnc(biz, "bank_card_no", req.BankCardNo, aesKey, &e)
-	}
-	if e != nil {
-		return nil, "", e
-	}
-	return biz, aesKey, nil
+	return c.withAgreement(method, biz, req.SignNo, req.BankCardNo)
 }
 
-// AgreementPay 无短支付:已绑卡(sign_no)直接扣款,无需短信。
+func (c *FastpayClient) withAgreement(method string, biz map[string]any, signNo, cardNo string) (*FastpayResp, error) {
+	if (signNo == "") == (cardNo == "") {
+		return nil, ErrInput
+	}
+	return c.protected(c.context(), fastpayPathFastpay, method, "1.0", biz, map[string]string{"sign_no": signNo, "bank_card_no": cardNo})
+}
+
 func (c *FastpayClient) AgreementPay(req AgreementPayReq) (*FastpayResp, error) {
-	biz, aesKey, err := c.buildAgreementPayBiz(req)
-	if err != nil {
-		return nil, err
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementPay, "1.0", biz, aesKey)
+	return c.agreementPay(req, MethodAgreementPay)
 }
-
-// AgreementPaySms 有短支付-发短信:扣款需短信验证,先发短信(银行向预留手机发码)。
 func (c *FastpayClient) AgreementPaySms(req AgreementPayReq) (*FastpayResp, error) {
-	biz, aesKey, err := c.buildAgreementPayBiz(req)
-	if err != nil {
-		return nil, err
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementPaySms, "1.0", biz, aesKey)
+	return c.agreementPay(req, MethodAgreementPaySms)
 }
 
 // AgreementSmsPay 有短支付-短信确认:上送短信码确认扣款(订单号/下单时间须与 paySms 一致)。
@@ -205,7 +154,7 @@ func (c *FastpayClient) AgreementSmsPay(mchNoTrade, orderNo, reqTime, smsCode st
 	return c.DoRequest(fastpayPathFastpay, MethodAgreementSmsPay, "1.0", biz, "")
 }
 
-// AgreementUnSignReq 解约请求。SignNo 与 BankCardNo 二选一(SignNo 优先),AES 加密。
+// AgreementUnSignReq 解约请求。SignNo 与 BankCardNo 二选一(不可同时提供),AES 加密。
 type AgreementUnSignReq struct {
 	OrderNo    string // mch_order_no
 	ReqTime    string // mch_req_time
@@ -215,22 +164,9 @@ type AgreementUnSignReq struct {
 
 // AgreementUnSign 解约:解除银行卡绑定,之后该 sign_no/卡号不能再发起协议支付扣款。
 func (c *FastpayClient) AgreementUnSign(req AgreementUnSignReq) (*FastpayResp, error) {
-	aesKey, err := randAlnum(16)
-	if err != nil {
-		return nil, err
-	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"mch_req_time": req.ReqTime,
 	}
-	var e error
-	if req.SignNo != "" {
-		putEnc(biz, "sign_no", req.SignNo, aesKey, &e)
-	} else {
-		putEnc(biz, "bank_card_no", req.BankCardNo, aesKey, &e)
-	}
-	if e != nil {
-		return nil, e
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementUnSign, "1.0", biz, aesKey)
+	return c.withAgreement(MethodAgreementUnSign, biz, req.SignNo, req.BankCardNo)
 }

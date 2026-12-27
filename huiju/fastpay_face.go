@@ -71,19 +71,10 @@ func (c *FastpayClient) FaceApply(ctx context.Context, req FaceApplyRequest) (*F
 	default:
 		return nil, errors.New("汇聚核身来源无效")
 	}
-	key, err := randAlnum(16)
-	if err != nil {
-		return nil, err
-	}
 	data := map[string]any{"mch_order_no": req.OrderNo, "return_url": req.ReturnURL}
 	putIf(data, "from", req.Source)
 	putIf(data, "callback_url", req.CallbackURL)
-	putEnc(data, "name", req.Name, key, &err)
-	putEnc(data, "id_no", req.IDNo, key, &err)
-	if err != nil {
-		return nil, err
-	}
-	r, err := c.DoRequestContext(ctx, "/user", MethodFaceApply, "1.0", data, key)
+	r, err := c.protected(ctx, "/user", MethodFaceApply, "1.0", data, map[string]string{"name": req.Name, "id_no": req.IDNo})
 	if err != nil {
 		return nil, err
 	}

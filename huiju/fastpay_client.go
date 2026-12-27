@@ -23,9 +23,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
+	"maps"
 	"math/big"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -34,6 +37,7 @@ const FastpayBaseURL = "https://api.joinpay.com"
 
 // FastpayClient 快捷支付网关客户端。持商户私钥(加签/解 sec_key)+ 平台公钥(验签/加 sec_key)。
 type FastpayClient struct {
+	security    FastpaySecurity
 	MchNo       string
 	priv        *rsa.PrivateKey
 	platformPub *rsa.PublicKey
@@ -48,7 +52,7 @@ type FastpayClient struct {
 
 // NewFastpayClient accepts PEM or base64 DER merchant and platform keys.
 func NewFastpayClient(mchNo, merchantPrivPEM, platformPubPEM, baseURL string) (*FastpayClient, error) {
-	if mchNo == "" {
+	if mchNo == "" || strings.TrimSpace(mchNo) != mchNo || baseURL != "" && !paywire.BaseURL(baseURL) {
 		return nil, errors.New("汇聚快捷:商户号(mch_no)为空")
 	}
 	priv, err := ParseRsaPrivateKey(merchantPrivPEM)
@@ -63,7 +67,7 @@ func NewFastpayClient(mchNo, merchantPrivPEM, platformPubPEM, baseURL string) (*
 		baseURL = FastpayBaseURL
 	}
 	return &FastpayClient{
-		MchNo: mchNo, priv: priv, platformPub: pub, baseURL: baseURL,
+		MchNo: mchNo, priv: priv, platformPub: pub, baseURL: strings.TrimRight(baseURL, "/"),
 		httpClient: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
@@ -87,7 +91,7 @@ func (c *FastpayClient) WithTransport(rt http.RoundTripper) (*FastpayClient, err
 // WithSignType selects the signature agreed with JoinPay. Existing clients use RSA (2).
 // JoinPay RSA2 (3) uses SHA-512, including for callbacks.
 func (c *FastpayClient) WithSignType(signType string) (*FastpayClient, error) {
-	if c == nil || (signType != "" && signType != "2" && signType != "3") {
+	if c == nil || c.security != nil || (signType != "" && signType != "2" && signType != "3") {
 		return nil, errors.New("汇聚快捷签名类型无效")
 	}
 	cloned := *c
@@ -106,12 +110,18 @@ func (c *FastpayClient) signMessage(data string) (string, error) {
 	if c.signatureType() == "2" {
 		return RsaSignMD5(data, c.priv)
 	}
+	if c.priv == nil {
+		return "", ErrInput
+	}
 	digest := sha512.Sum512([]byte(data))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, c.priv, crypto.SHA512, digest[:])
 	return base64.StdEncoding.EncodeToString(sig), err
 }
 
 func (c *FastpayClient) verifyMessage(data, encoded string) bool {
+	if c.platformPub == nil {
+		return false
+	}
 	if c.signatureType() == "2" {
 		return RsaVerifyMD5(data, encoded, c.platformPub)
 	}
@@ -143,18 +153,21 @@ type FastpayResp struct {
 	RespCode string                 // 受理响应码 SUCCESS/FAIL/UNKNOWN
 	BizCode  string                 // 业务码
 	BizMsg   string                 // 业务描述
-	Data     map[string]interface{} // data 内业务字段(已解 JSON)
-	DataRaw  string                 // data 原始 JSON 串
-	Raw      string                 // 整个响应原文(调试/落库)
+	Data     map[string]interface{} `json:"-"` // data 内业务字段(已解 JSON)
+	DataRaw  string                 `json:"-"` // data 原始 JSON 串
+	Raw      string                 `json:"-"` // 整个响应原文(调试/落库)
 }
 
 // AcceptOK 受理成功(仅代表请求被受理,业务结果看 BizCode / 订单状态)。
-func (r *FastpayResp) AcceptOK() bool { return r.RespCode == "SUCCESS" }
+func (r *FastpayResp) AcceptOK() bool { return r != nil && r.RespCode == "SUCCESS" }
 
 // buildSignedParams 构造【已加签】的 envelope 参数(含 sign + 可选 sec_key)。
 // 返回 map 便于两种用法:① JSON 报文(server-to-server 的 DoRequest);② 浏览器【表单提交】(网银/网关签约跳转银行页)。
 // secKeyPlain 非空 = 本请求 data 里有 AES 加密的敏感字段,其 16 位明文 AES 密钥=secKeyPlain。
 func (c *FastpayClient) buildSignedParams(method, version string, bizData map[string]interface{}, secKeyPlain string) (map[string]string, error) {
+	if c == nil || c.MchNo == "" || len(secKeyPlain) != 0 && len(secKeyPlain) != 16 {
+		return nil, ErrInput
+	}
 	dataJSON, err := marshalNoEscape(bizData)
 	if err != nil {
 		return nil, fmt.Errorf("data 序列化失败: %w", err)
@@ -209,104 +222,170 @@ func (c *FastpayClient) DoRequest(path, method, version string, bizData map[stri
 
 // DoRequestContext sends one signed request with caller cancellation.
 func (c *FastpayClient) DoRequestContext(ctx context.Context, path, method, version string, bizData map[string]interface{}, secKeyPlain string) (*FastpayResp, error) {
-	if ctx == nil {
-		return nil, errors.New("汇聚快捷请求context为空")
+	if err := c.ready(ctx, path); err != nil {
+		return nil, err
+	}
+	if secKeyPlain != "" {
+		if c.security != nil {
+			return nil, ErrInput
+		}
+		body, err := c.buildRequestBody(method, version, bizData, secKeyPlain)
+		if err != nil {
+			return nil, err
+		}
+		return c.sendSigned(ctx, path, method, bizData, body)
+	}
+	return c.protected(ctx, path, method, version, bizData, nil)
+}
+
+func (c *FastpayClient) ready(ctx context.Context, path string) error {
+	if ctx == nil || c == nil || c.MchNo == "" {
+		return ErrInput
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !paywire.BaseURL(c.baseURL) || !paywire.Path(path) {
+		return paywire.ErrEndpoint
+	}
+	return nil
+}
+
+func (c *FastpayClient) protected(ctx context.Context, path, method, version string, biz map[string]any, sensitive map[string]string) (*FastpayResp, error) {
+	if err := c.ready(ctx, path); err != nil {
+		return nil, err
+	}
+	if err := validateProduct(method, biz, sensitive); err != nil {
+		return nil, err
+	}
+	params, err := c.keyService().SealFastpay(ctx, method, version, maps.Clone(biz), sensitive)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, gopay.SignatureErr
+	}
+	if len(sensitive) > 0 && params["sec_key"] == "" || params["mch_no"] != c.MchNo || params["sign_type"] != c.signatureType() || params["method"] != method || params["version"] != version || params["sign"] == "" {
+		return nil, ErrIdentity
+	}
+	body, err := marshalNoEscape(params)
+	if err != nil {
+		return nil, ErrInput
+	}
+	return c.sendSigned(ctx, path, method, biz, []byte(body))
+}
+
+func (c *FastpayClient) sendSigned(ctx context.Context, path, method string, biz map[string]any, raw []byte) (*FastpayResp, error) {
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+path, bytes.NewReader(raw))
+	if err != nil {
+		return nil, ErrInput
+	}
+	req.Header.Set("Content-Type", "application/json;charset=UTF-8")
+	status, _, wire, err := paywire.Do(c.httpClient, req, maxGatewayBody)
+	if err != nil {
+		return nil, err
+	}
+	if status != 200 {
+		return nil, &GatewayHTTPError{StatusCode: status}
+	}
+	r, err := c.verified(ctx, wire)
+	if err != nil {
+		return nil, err
+	}
+	if r.Method != "" && r.Method != method || r.RespCode != "SUCCESS" && r.RespCode != "FAIL" && r.RespCode != "UNKNOWN" {
+		return nil, ErrIdentity
+	}
+	for _, name := range []string{"mch_order_no", "merchant_order_no", "refund_order_no", "org_mch_order_no", "jp_order_no", "mch_no_trade", "trade_merchant_no", "org_mch_req_time"} {
+		if echo := r.Data[name]; echo != nil && echo != "" {
+			v, ok := echo.(string)
+			if !ok {
+				return nil, ErrIdentity
+			}
+			if want, _ := biz[name].(string); want != "" && want != v {
+				return nil, ErrIdentity
+			}
+			if (name == "mch_no_trade" || name == "trade_merchant_no") && biz[name] == nil {
+				return nil, ErrIdentity
+			}
+		}
+	}
+	if r.AcceptOK() && r.BizCode == "JS000000" {
+		switch method {
+		case MethodFastpayQuery, MethodNetbankQuery:
+			if r.Data["mch_order_no"] == nil || r.Data["mch_order_no"] == "" {
+				return nil, ErrIdentity
+			}
+		case MethodFastpayRefund, "refund.query":
+			if r.Data["refund_order_no"] != biz["refund_order_no"] || r.Data["refund_order_no"] == nil {
+				return nil, ErrIdentity
+			}
+		}
+	}
+	for _, name := range []string{"order_amount", "refund_amount", "paid_amount"} {
+		if amount, _ := biz[name].(string); amount != "" && r.Data[name] != nil {
+			text := BodyMap(r.Data).Get(name)
+			if aggregateCents(text) == "" || aggregateCents(text) != aggregateCents(amount) {
+				return nil, ErrIdentity
+			}
+		}
+	}
+	return r, nil
+}
+
+// parseAndVerify 解析响应、用平台公钥按【收到的原始字段值】重建待验签串验签、再解 data。抽出便于单测。
+func (c *FastpayClient) parseAndVerify(raw []byte) (*FastpayResp, error) {
+	return c.verified(c.context(), raw)
+}
+func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp, error) {
+	if ctx == nil || c == nil || c.MchNo == "" {
+		return nil, ErrInput
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c == nil {
-		return nil, errors.New("汇聚快捷客户端为空")
-	}
-	body, err := c.buildRequestBody(method, version, bizData, secKeyPlain)
-	if err != nil {
+	var fields map[string]json.RawMessage
+	if err := paywire.DecodeObject(raw, maxGatewayBody, &fields); err != nil {
 		return nil, err
 	}
-	respBytes, err := c.postContext(ctx, c.baseURL+path, body)
-	if err != nil {
-		return nil, err
-	}
-	return c.parseAndVerify(respBytes)
-}
-
-func (c *FastpayClient) postContext(ctx context.Context, url string, body []byte) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json;charset=UTF-8")
-	client := c.httpClient
-	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("汇聚快捷请求失败: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, &GatewayHTTPError{StatusCode: resp.StatusCode}
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxGatewayBody+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxGatewayBody {
-		return nil, errors.New("汇聚快捷响应超过1MiB限制")
-	}
-	return b, nil
-}
-
-// parseAndVerify 解析响应、用平台公钥按【收到的原始字段值】重建待验签串验签、再解 data。抽出便于单测。
-func (c *FastpayClient) parseAndVerify(respBytes []byte) (*FastpayResp, error) {
-	raw := string(respBytes)
-	var rawMap map[string]json.RawMessage
-	if err := json.Unmarshal(respBytes, &rawMap); err != nil {
-		return nil, fmt.Errorf("汇聚快捷响应非法JSON: %w", err)
-	}
-	signFields := map[string]string{}
-	for k, v := range rawMap {
-		if k == "sign" || k == "sec_key" {
-			continue
+	params := map[string]string{}
+	for k, v := range fields {
+		if !aggregateOrder.MatchString(k) {
+			return nil, paywire.ErrMessage
 		}
-		signFields[k] = rawJSONToString(v)
+		if len(v) == 0 || v[0] != '"' && string(v) != "null" && k != "sign_type" {
+			return nil, paywire.ErrMessage
+		}
+		params[k] = rawJSONToString(v)
 	}
-	var sign string
-	if v, ok := rawMap["sign"]; ok {
-		_ = json.Unmarshal(v, &sign)
+	if params["mch_no"] != c.MchNo || params["sign_type"] != c.signatureType() || params["sign"] == "" || params["biz_code"] == "" {
+		return nil, ErrIdentity
 	}
-	if sign == "" {
-		return nil, errors.New("汇聚快捷响应缺少签名")
+	if err := c.keyService().VerifyFastpay(ctx, params); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, gopay.VerifySignatureErr
 	}
-	if signFields["sign_type"] != c.signatureType() || !c.verifyMessage(FastpaySignString(signFields), sign) {
-		return nil, errors.New("汇聚快捷响应验签不通过")
-	}
-	if c.MchNo == "" || signFields["mch_no"] != c.MchNo {
-		return nil, errors.New("汇聚快捷响应商户与本次请求不符")
-	}
-	resp := &FastpayResp{
-		Method:   signFields["method"],
-		RespCode: signFields["resp_code"],
-		BizCode:  signFields["biz_code"],
-		BizMsg:   signFields["biz_msg"],
-		DataRaw:  signFields["data"],
-		Raw:      raw,
-	}
-	if resp.DataRaw != "" {
-		var dm map[string]interface{}
-		if err := json.Unmarshal([]byte(resp.DataRaw), &dm); err == nil {
-			resp.Data = dm
+	r := &FastpayResp{Method: params["method"], RespCode: params["resp_code"], BizCode: params["biz_code"], BizMsg: params["biz_msg"], DataRaw: params["data"], Raw: string(raw)}
+	if r.DataRaw != "" && r.DataRaw != "null" {
+		if err := paywire.DecodeObject([]byte(r.DataRaw), maxGatewayBody, &r.Data); err != nil {
+			return nil, err
 		}
 	}
-	return resp, nil
+	return r, nil
 }
 
-// VerifyNotify 验证汇聚【异步通知】(callback_url 收到的 POST body)。通知信封与同步响应同构
-// (biz_code/biz_msg/data/rand_str/sign_type/mch_no/sign,见快捷直接支付 PDF §4.3.1),
-// 验签逻辑(平台公钥 MD5withRSA over 排序非 sign 字段)与响应完全一致,故直接复用 parseAndVerify。
-// 返回的 FastpayResp.Data 含 mch_order_no/order_status/order_amount 等(§4.3.1 表4-14)。
-func (c *FastpayClient) VerifyNotify(body []byte) (*FastpayResp, error) {
-	return c.parseAndVerify(body)
+// VerifyNotify accepts only an asynchronous signed envelope. It cannot be
+// replaced by a synchronous response. Prefer product-specific parsers.
+func (c *FastpayClient) VerifyNotify(raw []byte) (*FastpayResp, error) {
+	r, err := c.parseAndVerify(raw)
+	if err != nil {
+		return nil, err
+	}
+	if r.RespCode != "" || r.Data == nil {
+		return nil, ErrIdentity
+	}
+	return r, nil
 }
 
 // rawJSONToString 把响应一个字段的原始 JSON 值还原成参与签名的字符串:

@@ -52,29 +52,9 @@ type DirectPaySmsReq struct {
 
 // DirectPaySms 快捷直接-短信接口:上送卡信息,银行向预留手机号发短信验证码。
 func (c *FastpayClient) DirectPaySms(req DirectPaySmsReq) (*FastpayResp, error) {
-	aesKey, err := randAlnum(16) // sec_key 明文:16 位数字字母
-	if err != nil {
-		return nil, err
+	if c == nil {
+		return nil, ErrInput
 	}
-	enc := func(s string) (string, error) {
-		if s == "" {
-			return "", nil
-		}
-		return AesECBEncrypt(s, aesKey)
-	}
-	name, e1 := enc(req.PayerName)
-	idno, e2 := enc(req.IDNo)
-	card, e3 := enc(req.BankCardNo)
-	mobile, e4 := enc(req.MobileNo)
-	exp, e5 := enc(req.ExpireDate)
-	cvv, e6 := enc(req.CVV)
-	for _, e := range []error{e1, e2, e3, e4, e5, e6} {
-		if e != nil {
-			return nil, e
-		}
-	}
-	// callback_url 后端权威兜底:未显式传时用客户端注入的 NotifyURL(配置),
-	// 确保汇聚把支付结果 POST 回我们的 notify 端点触发入账(不依赖前端传值)。
 	callbackURL := req.CallbackURL
 	if callbackURL == "" {
 		callbackURL = c.NotifyURL
@@ -85,20 +65,14 @@ func (c *FastpayClient) DirectPaySms(req DirectPaySmsReq) (*FastpayResp, error) 
 		"mch_req_time": req.ReqTime,
 		"order_desc":   req.OrderDesc,
 		"callback_url": callbackURL,
-		"payer_name":   name,
 		"id_type":      req.IDType,
-		"id_no":        idno,
-		"bank_card_no": card,
-		"mobile_no":    mobile,
 	}
 	putIf(biz, "mch_no_trade", req.MchNoTrade)
 	putIf(biz, "callback_param", req.CallbackParam)
 	putIf(biz, "face_trx_no", req.FaceTrxNo)
-	putIf(biz, "expire_date", exp)
-	putIf(biz, "cvv", cvv)
 	putIf(biz, "ip_num", req.IPNum)
 	putIf(biz, "ip_mode", req.IPMode)
-	return c.DoRequest(fastpayPathFastpay, MethodDirectPaySms, "1.0", biz, aesKey)
+	return c.protected(c.context(), fastpayPathFastpay, MethodDirectPaySms, "1.0", biz, map[string]string{"payer_name": req.PayerName, "id_no": req.IDNo, "bank_card_no": req.BankCardNo, "mobile_no": req.MobileNo, "expire_date": req.ExpireDate, "cvv": req.CVV})
 }
 
 // DirectSmsPayReq 快捷直接-短信支付确认请求(无敏感字段,无需 sec_key)。
@@ -130,6 +104,9 @@ type FastpayQueryReq struct {
 
 // Query 快捷支付订单查询(直接/协议共用)。
 func (c *FastpayClient) Query(req FastpayQueryReq) (*FastpayResp, error) {
+	if (req.OrderNo == "" && req.JpOrderNo == "") || req.OrgReqTime == "" {
+		return nil, ErrInput
+	}
 	biz := map[string]interface{}{
 		"mch_order_no":     req.OrderNo,
 		"org_mch_req_time": req.OrgReqTime,

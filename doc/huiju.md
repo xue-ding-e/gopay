@@ -93,3 +93,9 @@ sms, err := fastpay.DirectPaySms(huiju.DirectPaySmsReq{
 旧版 104–108 协议通过 SinglePay、SinglePayQuery、BatchPay、BatchPayQuery、AccountBalanceQuery、AdvanceQuery 调用。示例见 [payout_test.go](../huiju/payout_test.go)。金额以元表示，保留两位小数。代付请求号和批次号为 12 到 25 位字母数字，批量明细保持提交顺序。请求总金额、笔数、每条的报备号与原订单号均需按文档填写。不得把商户号或签名交给外部用户传入。
 
 SDK 会验证响应签名和商户、订单或批次。返回的原始字节可能含未签扩展字段，仅以协议签名序列中的字段作为依据。读取业务状态前另行检查 statusCode、原金额、收款身份、状态及错误码。VerifyLegacyPayoutNotify 用于 104 单笔代付通知，该通知有独立的 JSON 应答。代付请求不能按网络超时自动重发。
+
+## 快捷签验服务
+
+按商户签约配置选择 2（RSA）或 3（RSA2，SHA-512）。`NewFastpayWithSecurity` 接收与商户及算法绑定的 `FastpaySecurity`。在独立签验进程中可用 `NewFastpayRSA` 创建本地实现。`SealFastpay` 负责加密敏感字段、封装会话密钥并签名，`OpenFields` 在按白名单解密前重新验签。网关进程无需持有 RSA 私钥或 AES 明文密钥。调用方仍应保护传入的持卡人资料和一次性验证码。
+
+使用 `fastpay.WithContext(ctx)` 给签约、发短信、确认、支付、退款和查询分别设置期限。按路由调用 `VerifyPaymentNotify`、`VerifyRefundNotify`、`VerifyAgreementNotify`、`VerifyFaceCallback`。前两类结果分别看 order_status、refund_status，不能混用。先绑定商户、原单、产品、金额和状态，持久化后再返回对应的应答。`AcceptOK` 只判断同步受理码。详见 [合成报文测试](../huiju/fastpay_notify_test.go)。

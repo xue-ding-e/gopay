@@ -44,7 +44,13 @@ func (c *FastpayClient) NetbankPrePayParams(req NetbankPrePayReq) (*NetbankPrePa
 		"page_url":     req.PageURL,
 	}
 	putIf(biz, "callback_param", req.CallbackParam)
-	params, err := c.buildSignedParams(MethodNetbankPrePay, "1.0", biz, "")
+	if err := c.ready(c.context(), fastpayPathNetpay); err != nil {
+		return nil, err
+	}
+	if err := validateProduct(MethodNetbankPrePay, biz, nil); err != nil {
+		return nil, err
+	}
+	params, err := c.keyService().SealFastpay(c.context(), MethodNetbankPrePay, "1.0", biz, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +66,9 @@ type NetbankQueryReq struct {
 
 // NetbankQuery 网银订单查询(server-to-server)。
 func (c *FastpayClient) NetbankQuery(req NetbankQueryReq) (*FastpayResp, error) {
+	if (req.OrderNo == "" && req.JpOrderNo == "") || req.OrgReqTime == "" {
+		return nil, ErrInput
+	}
 	biz := map[string]interface{}{
 		"mch_order_no":     req.OrderNo,
 		"org_mch_req_time": req.OrgReqTime,

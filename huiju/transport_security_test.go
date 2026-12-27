@@ -112,7 +112,7 @@ func TestFastpayTransportIsProductScoped(t *testing.T) {
 	if _, err = scoped.WithContext(t.Context()).DoRequest("/remit", "pay.singlePayQuery", "2.0", nil, ""); err == nil || productCalls.Load() != 1 || parentCalls.Load() != 0 {
 		t.Fatal("failed product transport must not fall through to default")
 	}
-	if _, err = c.DoRequest("/query", "fastPay.query", "1.1", nil, ""); err == nil || parentCalls.Load() != 1 || productCalls.Load() != 1 {
+	if _, err = c.DoRequest("/query", "fastPay.query", "1.1", map[string]any{"mch_order_no": "O", "org_mch_req_time": "2026-01-01 00:00:00"}, ""); err == nil || parentCalls.Load() != 1 || productCalls.Load() != 1 {
 		t.Fatal("original client transport changed")
 	}
 	if _, err = c.WithTransport(nil); err == nil {
