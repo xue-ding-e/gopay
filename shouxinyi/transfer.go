@@ -96,6 +96,9 @@ type TransferNotify struct {
 
 // SingleTransfer 单笔代付提交(签名/AES 加密/发送/解密/验签由 ExecuteRequest 收口)。
 func (c *Client) SingleTransfer(req *TransferOrder) (*TransferOrderResponse, error) {
+	if c == nil {
+		return nil, errors.New("首信易客户端未初始化")
+	}
 	if req == nil {
 		return nil, errors.New("首信易代付请求为空")
 	}
@@ -111,6 +114,9 @@ func (c *Client) SingleTransfer(req *TransferOrder) (*TransferOrderResponse, err
 
 // SingleTransferQuery 单笔代付查询。
 func (c *Client) SingleTransferQuery(requestId string) (*TransferQueryResponse, error) {
+	if c == nil {
+		return nil, errors.New("首信易客户端未初始化")
+	}
 	req := &TransferQuery{MerchantId: c.MerchantID, PartnerId: c.PartnerID, RequestId: requestId}
 	var resp TransferQueryResponse
 	if err := c.ExecuteRequest(TransferSingleQuery, req, &resp); err != nil {

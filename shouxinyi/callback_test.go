@@ -103,3 +103,13 @@ func TestNewClientUsesConfiguredBaseURLAndDoesNotMutateTransferInput(t *testing.
 		t.Fatal("transfer input was mutated")
 	}
 }
+
+func TestNilClientTransferHelpersReturnErrors(t *testing.T) {
+	var client *Client
+	if _, err := client.SingleTransfer(&TransferOrder{}); err == nil {
+		t.Fatal("nil client transfer accepted")
+	}
+	if _, err := client.SingleTransferQuery("REQ-1"); err == nil {
+		t.Fatal("nil client transfer query accepted")
+	}
+}
