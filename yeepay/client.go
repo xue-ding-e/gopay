@@ -294,6 +294,14 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		if f.BatchNo == "" || f.BatchNo != input["batchNo"] || f.OrderID == "" || f.OrderID != input["orderId"] {
 			return nil, ErrIdentity
 		}
+	case refundPath:
+		var reply struct{ RefundAmount json.Number }
+		if json.Unmarshal(raw, &reply) != nil {
+			return nil, paywire.ErrMessage
+		}
+		if reply.RefundAmount != "" && !sameAmount(reply.RefundAmount.String(), input["refundAmount"]) {
+			return nil, ErrIdentity
+		}
 	case orderQueryPath, refundQueryPath, accountPayoutQueryPath:
 		if f.MerchantNo != c.MerchantNo || f.Status == "" {
 			return nil, ErrIdentity

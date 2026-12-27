@@ -86,3 +86,13 @@ flowchart TD
     D --> L
     L --> M[验签并核对商户、原单和金额]
 ```
+
+## 按原单核对金额
+
+| 调用 | 必须来自原请求的字段 | 返回值与判定 |
+| --- | --- | --- |
+| [QueryOrderDetail](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__trade__order__query) | `orderId`、原订单金额（元） | 商户和原单一致，`orderAmount` 等于原金额，保留 `payAmount`、`realPayAmount`、`totalRefundAmount`、`currency`、`currencyCode`、`uniqueOrderNo`、`channelTrxId`、`bankOrderId` 的区别 |
+| [Refund](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__trade__refund) | 原 `merchantNo`、`parentMerchantNo`，`orderId` 或 `uniqueOrderNo`，独立 `refundRequestId`，`refundAmount` 为两位小数元串 | 最长 12 位含小数点。原因最多 256 字节，通知 URL 最多 200。回显金额必须相等，`OPR00000` 仅代表受理 |
+| [QueryRefundDetail](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__trade__refund__query) | `RefundRequest` 中的原单、退款号、申请金额和已知的平台支付流水 | GET 仅上送 `merchantNo`、`orderId`、`refundRequestId`。成功需平台支付与退款流水。核对 `refundAmount`，另读含退费的 `realRefundAmount` |
+
+收款状态分别为待支付 `PROCESSING`、成功 `SUCCESS`、过期 `TIME_OUT`、失败 `FAIL`、关闭 `CLOSE`。累计已退可能包括正在处理的退款，不能据此确认某次退款完成。退款状态另有 `FAILED`、`CANCEL` 和 `SUSPEND`，中断需要核实后续操作。两种结构化查询都会拒绝未知状态，原始签名查询接口可供受控诊断。未携带平台签名的商户响应在这里不作为已验签结果。见[金额与原单回归](../yeepay/query_test.go)。

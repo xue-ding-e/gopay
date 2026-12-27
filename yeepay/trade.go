@@ -99,6 +99,7 @@ func (c *Client) CloseAggregate(ctx context.Context, orderID string) (json.RawMe
 	return c.PostFormContext(ctx, aggregateClosePath, map[string]string{"merchantNo": c.MerchantNo, "orderId": orderID})
 }
 
+// RefundRequest 保留原支付标识与独立退款请求号。Amount 为保留两位小数的元金额。
 type RefundRequest struct {
 	OrderID, UniqueOrderNo, RefundRequestID, Amount, Reason, NotifyURL string
 }
@@ -108,12 +109,17 @@ func (c *Client) Refund(ctx context.Context, r RefundRequest) (json.RawMessage, 
 	if c == nil {
 		return nil, ErrConfig
 	}
-	if r.OrderID == "" && r.UniqueOrderNo == "" || r.OrderID != "" && !orderIDPattern.MatchString(r.OrderID) || r.UniqueOrderNo != "" && !tokenID.MatchString(r.UniqueOrderNo) || !orderIDPattern.MatchString(r.RefundRequestID) || !validAmount(r.Amount) || len(r.Amount) > 12 || r.NotifyURL != "" && !callbackURL(r.NotifyURL) {
+	if r.OrderID == "" && r.UniqueOrderNo == "" || r.OrderID != "" && !orderIDPattern.MatchString(r.OrderID) ||
+		r.UniqueOrderNo != "" && (len(r.UniqueOrderNo) > 32 || !tokenID.MatchString(r.UniqueOrderNo)) ||
+		!orderIDPattern.MatchString(r.RefundRequestID) || !validAmount(r.Amount) || len(r.Amount) > 12 ||
+		len(r.Amount) < 4 || r.Amount[len(r.Amount)-3] != '.' || len(r.Reason) > 256 ||
+		r.NotifyURL != "" && (len(r.NotifyURL) > 200 || !callbackURL(r.NotifyURL)) {
 		return nil, ErrInput
 	}
-	return c.PostFormContext(ctx, refundPath, map[string]string{"merchantNo": c.MerchantNo, "orderId": r.OrderID, "uniqueOrderNo": r.UniqueOrderNo, "refundRequestId": r.RefundRequestID, "refundAmount": r.Amount, "description": r.Reason, "notifyUrl": r.NotifyURL})
+	return c.PostFormContext(ctx, refundPath, map[string]string{"merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo, "orderId": r.OrderID, "uniqueOrderNo": r.UniqueOrderNo, "refundRequestId": r.RefundRequestID, "refundAmount": r.Amount, "description": r.Reason, "notifyUrl": r.NotifyURL})
 }
 
+// QueryRefund 只查询原支付订单号与退款请求号，返回已验签的 result。
 func (c *Client) QueryRefund(ctx context.Context, orderID, refundID string) (json.RawMessage, error) {
 	if c == nil {
 		return nil, ErrConfig
