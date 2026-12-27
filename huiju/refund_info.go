@@ -2,7 +2,6 @@ package huiju
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 	"strconv"
 
@@ -106,17 +105,14 @@ func validRefundBalance(total, remain string) bool {
 }
 
 func parseRefundInfo(data string) ([]gopay.BodyMap, error) {
-	var rows []json.RawMessage
-	if json.Unmarshal([]byte(data), &rows) != nil || rows == nil {
-		return nil, paywire.ErrMessage
+	var records []gopay.BodyMap
+	if err := paywire.DecodeArray([]byte(data), 2<<20, &records); err != nil {
+		return nil, err
 	}
-	records := make([]gopay.BodyMap, 0, len(rows))
-	for _, row := range rows {
-		var item gopay.BodyMap
-		if err := paywire.DecodeObject(row, 2<<20, &item); err != nil || len(item) == 0 {
+	for _, row := range records {
+		if len(row) == 0 {
 			return nil, paywire.ErrMessage
 		}
-		records = append(records, item)
 	}
 	return records, nil
 }

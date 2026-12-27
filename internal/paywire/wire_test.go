@@ -2,6 +2,7 @@ package paywire
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -92,4 +93,35 @@ func TestTransportPreservesLimitsWithoutRedirect(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+}
+
+func TestDecodeArray(t *testing.T) {
+	var rows []map[string]any
+	const data = `[{"amount":1.20},{"amount":"2.00"}]`
+	if err := DecodeArray([]byte(data), len(data), &rows); err != nil || len(rows) != 2 || rows[0]["amount"] != json.Number("1.20") || rows[1]["amount"] != "2.00" {
+		t.Fatal("lost number or ordering")
+	}
+	if err := DecodeArray([]byte(data), len(data)-1, &rows); !errors.Is(err, ErrTooLarge) {
+		t.Error(err)
+	}
+	for _, bad := range []string{`[{"x":1,"X":2}]`, `[{"row":{"id":1,"\u0069d":2}}]`, `[]{}`, `"[]"`, `null`, `[1]`, `{}`, ""} {
+		if err := DecodeArray([]byte(bad), Limit, &rows); !errors.Is(err, ErrMessage) {
+			t.Error("invalid array accepted")
+		}
+	}
+}
+
+func FuzzContainers(f *testing.F) {
+	for _, v := range []string{`{"a":1}`, `[]`, `[{"amount":1.20}]`, `{"a":1,"A":2}`, `null`, ""} {
+		f.Add([]byte(v))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		var obj map[string]any
+		var arr []any
+		objectOK := DecodeObject(data, 4096, &obj) == nil
+		arrayOK := DecodeArray(data, 4096, &arr) == nil
+		if objectOK && arrayOK || (objectOK || arrayOK) && (!json.Valid(data) || len(data) > 4096) {
+			t.Fatal("invalid container")
+		}
+	})
 }

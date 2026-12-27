@@ -30,10 +30,14 @@ var (
 // trailing values, excessive nesting and invalid UTF-8. It leaves the original
 // bytes untouched for protocols signing literal JSON or decimal amounts.
 func Object(raw []byte, limit int) error {
+	return validateContainer(raw, limit, '{')
+}
+
+func validateContainer(raw []byte, limit int, opening byte) error {
 	if len(raw) > limit {
 		return ErrTooLarge
 	}
-	if !utf8.Valid(raw) || !json.Valid(raw) || bytes.TrimSpace(raw)[0] != '{' {
+	if !utf8.Valid(raw) || !json.Valid(raw) || bytes.TrimSpace(raw)[0] != opening {
 		return ErrMessage
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -83,7 +87,17 @@ func value(d *json.Decoder, depth int) bool {
 
 // DecodeObject preserves the wire representation of JSON numbers.
 func DecodeObject(raw []byte, limit int, dst any) error {
-	if err := Object(raw, limit); err != nil {
+	return decodeContainer(raw, limit, '{', dst)
+}
+
+// DecodeArray applies the same size, duplicate field, depth and number checks to a JSON array.
+// Callers must verify the signed outer message before decoding embedded detail arrays.
+func DecodeArray(raw []byte, limit int, dst any) error {
+	return decodeContainer(raw, limit, '[', dst)
+}
+
+func decodeContainer(raw []byte, limit int, opening byte, dst any) error {
+	if err := validateContainer(raw, limit, opening); err != nil {
 		return err
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
