@@ -225,10 +225,12 @@ flowchart TD
 | --- | --- | --- | --- |
 | 单笔提交 | `pay.singlePay` | `2.0` | 单笔受理 |
 | 单笔查询 | `pay.singlePayQuery` | `2.0` | 原商户订单查询 |
-| 批量提交 | `pay.batchPay` | `2.0` | `details` 最多 200 条 |
-| 批量查询 | `pay.batchPayQuery` | `2.0` | 批次汇总和明细 |
+| 批量提交 | `pay.batchPay` | `2.0` | `SubmitBatchRemit`，`details` 最多 200 条 |
+| 批量查询 | `pay.batchPayQuery` | `2.0` | `QueryBatchRemit`，返回批次汇总和明细 |
 
 批量明细包含 `merchant_order_no`、加密后的收款账户和收款人、账户类型、联行号、`paid_amount`、`is_checked`、`paid_desc` 和 `paid_use`。批量受理状态不代表每一笔已经到账，必须查询批次明细或核对异步通知。
+
+批量提交目前要求使用本地密钥客户端，因为每一条明细都需要用同一批次会话密钥加密收款账户和收款人。远程签验服务要支持嵌套明细的逐字段加密后，才能接入该方法。批量查询不包含敏感请求字段，可以使用普通签验客户端。
 
 ### 状态和不可重试规则
 
