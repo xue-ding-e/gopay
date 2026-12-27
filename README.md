@@ -62,9 +62,9 @@ func main() {
 * #### [易宝支付协议矩阵](doc/yeepay_protocols.md)
 * #### [汇聚支付](doc/huiju.md)
 * #### [汇聚支付协议矩阵](doc/huiju_protocols.md)
-* #### [汇付支付](https://github.com/go-pay/gopay/blob/main/doc/huifu.md)
+* #### [汇付支付](doc/huifu.md)
 * #### [汇付支付协议矩阵](doc/huifu_protocols.md)
-* #### [首信易支付](https://github.com/go-pay/gopay/blob/main/doc/shouxinyi.md)
+* #### [首信易支付](doc/shouxinyi.md)
 * #### [首信易支付协议矩阵](doc/shouxinyi_protocols.md)
 * #### [支付 Provider 规划与能力矩阵](doc/provider_plan.md)
 
