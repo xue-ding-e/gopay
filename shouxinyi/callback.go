@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
@@ -60,7 +61,7 @@ func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byt
 		return nil, errors.New("首信易回调缺少encryptKey")
 	}
 	var envelope CallbackEnvelope
-	if err := json.Unmarshal(body, &envelope); err != nil {
+	if err := paywire.DecodeObject(body, maxResponseBody, &envelope); err != nil {
 		return nil, fmt.Errorf("首信易回调外层JSON解析失败: %w", err)
 	}
 	if envelope.Data == "" {
@@ -75,7 +76,7 @@ func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byt
 		return nil, fmt.Errorf("首信易回调数据解密失败: %w", err)
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(plain), &fields); err != nil {
+	if err := paywire.DecodeObject([]byte(plain), maxResponseBody, &fields); err != nil {
 		return nil, fmt.Errorf("首信易回调明文JSON解析失败: %w", err)
 	}
 	var sign string

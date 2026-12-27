@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
@@ -45,7 +46,7 @@ type Client struct {
 // SetHTTPClient configures transport before the client is used.
 func (c *Client) SetHTTPClient(client *http.Client) {
 	if c != nil && client != nil {
-		c.httpClient = client
+		c.httpClient = shouxinyiHTTPClient(client)
 	}
 }
 
@@ -55,15 +56,27 @@ func (c *Client) WithHTTPClient(client *http.Client) (*Client, error) {
 		return nil, errors.New("首信易HTTP客户端配置为空")
 	}
 	copyClient := *c
-	copyClient.httpClient = client
+	copyClient.httpClient = shouxinyiHTTPClient(client)
 	return &copyClient, nil
+}
+
+func shouxinyiHTTPClient(input *http.Client) *http.Client {
+	var client http.Client
+	if input != nil {
+		client = *input
+	}
+	if client.Timeout <= 0 || client.Timeout > 30*time.Second {
+		client.Timeout = 30 * time.Second
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
 }
 
 func (c *Client) transport() *http.Client {
 	if c.httpClient != nil {
 		return c.httpClient
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return shouxinyiHTTPClient(nil)
 }
 
 func (c *Client) New(MerchantID, PartnerID string, privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey) {
@@ -216,7 +229,7 @@ func (c *Client) doProdPostContext(ctx context.Context, path string, req Request
 		Error json.RawMessage `json:"error"`
 		Code  string          `json:"code"`
 	}
-	if err := json.Unmarshal(body, &wrapper); err != nil {
+	if err := paywire.DecodeObject(body, maxResponseBody, &wrapper); err != nil {
 		return "", fmt.Errorf("解析响应封装失败: %w", err)
 	}
 	if wrapper.Code != "" || (len(wrapper.Error) != 0 && string(wrapper.Error) != "null" && string(wrapper.Error) != `""`) {
