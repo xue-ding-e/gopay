@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
 )
 
@@ -118,14 +119,7 @@ func NewClient(cfg Config) (*Client, error) {
 		}
 	}
 	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{
-			Timeout: 60 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-	}
+	httpClient = huifuHTTPClient(httpClient)
 
 	return &Client{
 		ProductID: strings.TrimSpace(cfg.ProductID),
@@ -147,7 +141,7 @@ func NewClient(cfg Config) (*Client, error) {
 // SetHttpClient configures the transport for subsequent calls.
 func (c *Client) SetHttpClient(httpClient *http.Client) *Client {
 	if c != nil && httpClient != nil {
-		c.httpClient = httpClient
+		c.httpClient = huifuHTTPClient(httpClient)
 	}
 	return c
 }
@@ -158,8 +152,20 @@ func (c *Client) WithHttpClient(httpClient *http.Client) (*Client, error) {
 		return nil, errors.New("汇付HTTP客户端配置为空")
 	}
 	copyClient := *c
-	copyClient.httpClient = httpClient
+	copyClient.httpClient = huifuHTTPClient(httpClient)
 	return &copyClient, nil
+}
+
+func huifuHTTPClient(input *http.Client) *http.Client {
+	var client http.Client
+	if input != nil {
+		client = *input
+	}
+	if client.Timeout <= 0 || client.Timeout > 60*time.Second {
+		client.Timeout = 60 * time.Second
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &client
 }
 
 // BaseURL returns the configured gateway origin.
@@ -250,7 +256,7 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 
 func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	var outer map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &outer); err != nil {
+	if err := paywire.DecodeObject(raw, MaxResponseBody, &outer); err != nil {
 		return nil, fmt.Errorf("汇付响应JSON解析失败: %w", err)
 	}
 	var sign string

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // AsyncNotify is the top-level Huifu asynchronous callback envelope. DataRaw
@@ -26,7 +28,7 @@ func (c *Client) VerifyCallback(raw []byte) (*AsyncNotify, error) {
 		return nil, errors.New("汇付客户端未初始化")
 	}
 	var envelope map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &envelope); err != nil {
+	if err := paywire.DecodeObject(raw, MaxResponseBody, &envelope); err != nil {
 		return nil, fmt.Errorf("汇付回调JSON解析失败: %w", err)
 	}
 	var respCode, respDesc, sign string
