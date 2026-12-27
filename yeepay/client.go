@@ -251,7 +251,7 @@ func decodeEnvelope(raw []byte) (json.RawMessage, error) {
 }
 
 type resultFields struct {
-	Code, Message, ReturnCode, ReturnMsg, Status                                     string
+	Code, Message, ReturnCode, ReturnMsg, ErrorCode, ErrorMsg, BatchNo, Status       string
 	MerchantNo, ParentMerchantNo, OrderID, RequestNo, RefundRequestID, UniqueOrderNo string
 }
 
@@ -276,6 +276,10 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		return nil, err
 	}
 	switch route {
+	case "/rest/v1.0/balance/transfer_send":
+		if f.BatchNo == "" || f.BatchNo != input["batchNo"] || f.OrderID == "" || f.OrderID != input["orderId"] {
+			return nil, ErrIdentity
+		}
 	case orderQueryPath, refundQueryPath, accountPayoutQueryPath:
 		if f.MerchantNo != c.MerchantNo || f.Status == "" {
 			return nil, ErrIdentity
@@ -297,7 +301,9 @@ func resultCode(route string, f resultFields) error {
 	switch route {
 	case orderQueryPath, refundPath, refundQueryPath, tradeClosePath, aggregateClosePath:
 		expected = "OPR00000"
-	case cashierPath:
+	case "/rest/v1.0/balance/transfer_send", "/rest/v1.0/balance/transfer_query":
+		expected, code, message = "BAC001", f.ErrorCode, f.ErrorMsg
+	case cashierPath, aggregatePath:
 		expected = YeepaySuccessCode
 	case cardBINPath:
 		expected = "NOP00000"

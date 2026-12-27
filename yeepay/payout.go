@@ -1,6 +1,7 @@
 package yeepay
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,9 @@ const (
 // RSA 也可以对应 CFCA 国际证书；证书与应用的绑定由易宝校验，不能仅凭私钥 PEM 形态断言无资格。
 // 此方法仅提供通道能力，调用方必须先持久化请求号、金额及操作者，再显式发起付款。
 func (c *Client) CreatePayout(params map[string]string) (json.RawMessage, error) {
+	return c.CreatePayoutContext(context.Background(), params)
+}
+func (c *Client) CreatePayoutContext(ctx context.Context, params map[string]string) (json.RawMessage, error) {
 	if c == nil {
 		return nil, errors.New("易宝客户端未初始化")
 	}
@@ -23,7 +27,7 @@ func (c *Client) CreatePayout(params map[string]string) (json.RawMessage, error)
 	if err != nil {
 		return nil, err
 	}
-	var data, callErr = c.PostForm(accountPayoutPath, body)
+	var data, callErr = c.PostFormContext(ctx, accountPayoutPath, body)
 	return parsePayoutResponse(data, callErr)
 }
 
@@ -32,7 +36,9 @@ func (c *Client) QueryPayout(requestNo string) (json.RawMessage, error) {
 	if c == nil {
 		return nil, errors.New("易宝客户端未初始化")
 	}
-	requestNo = strings.TrimSpace(requestNo)
+	if requestNo != strings.TrimSpace(requestNo) {
+		return nil, ErrInput
+	}
 	if requestNo == "" || len(requestNo) > 32 {
 		return nil, errors.New("易宝付款请求号必须为 1 至 32 个字符")
 	}
@@ -50,9 +56,12 @@ func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]str
 	const allowed = " requestNo orderAmount receiveType receiverAccountNo receiverAccountName bankAccountType branchBankCode receiverBankCode feeChargeSide comments terminalType notifyUrl remark receiptComments "
 	for key, value := range input {
 		if key == "" || strings.ContainsAny(key, " \t\r\n") || !strings.Contains(allowed, " "+key+" ") {
-			return nil, fmt.Errorf("企业付款不支持参数 %q", key)
+			return nil, ErrInput
 		}
-		if value = strings.TrimSpace(value); value != "" {
+		if value != strings.TrimSpace(value) {
+			return nil, ErrInput
+		}
+		if value != "" {
 			params[key] = value
 		}
 	}
@@ -60,6 +69,9 @@ func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]str
 		if params[key] == "" {
 			return nil, fmt.Errorf("企业付款缺少参数 %s", key)
 		}
+	}
+	if !validAmount(params["orderAmount"]) || !tokenID.MatchString(params["requestNo"]) || params["notifyUrl"] != "" && !callbackURL(params["notifyUrl"]) {
+		return nil, ErrInput
 	}
 	if len(params["requestNo"]) > 32 {
 		return nil, errors.New("易宝付款请求号最多 32 个字符")
@@ -87,7 +99,7 @@ func parsePayoutResponse(data json.RawMessage, callErr error) (json.RawMessage, 
 		return data, errors.New("易宝企业付款响应格式错误")
 	}
 	if result.ReturnCode != "UA00000" {
-		return data, fmt.Errorf("易宝企业付款未受理: code=%s message=%s", result.ReturnCode, result.ReturnMsg)
+		return data, &BusinessError{Code: result.ReturnCode, Message: result.ReturnMsg}
 	}
 	return data, nil
 }

@@ -30,3 +30,17 @@ if err = json.Unmarshal(result, &row); err != nil {
 ## 通用请求
 
 `PostFormContext` 和 `GetQueryContext` 接受固定 API 路径与原始字符串参数，不替调用方选择或填入产品业务参数。网关签名必需，渠道未提供有效签名时返回错误，不可作为自动入账凭据。已签名的渠道拒绝可以用 `errors.As` 识别 `*BusinessError`，详情仅限受控诊断。通用接口不推断没有业务码的产品终态。
+
+## 固定产品入口
+
+| 调用 | 传入的关键字段 | 证据 |
+|---|---|---|
+| `CashierOrder`、`AggregatePrepay`、`TradeOrder` | `Order` 中的原始单号、十进制元金额、商品名、HTTPS 通知地址 | 收银台链接、预支付串或直连令牌只用于调起 |
+| `FirstPay`、`BindPay`、`SendSMS`、`ConfirmPayment` | 一键支付的 token、version、原 recordId 及步骤所需字段 | 只按商户开通场景调用，支付终态另查 |
+| `CloseTrade`、`CloseAggregate` | 按下单产品选择关单接口 | 统一订单超过 32 字符时使用已核实的 uniqueOrderNo，不截断原单 |
+| `Refund`、`QueryRefund` | 商户原收款号和退款请求号，退款申请含金额 | `OPR00000` 表示受理，`PROCESSING` 仍需查单 |
+| `CreatePayoutContext`、`QueryPayoutVerifiedContext` | 保存唯一请求号、金额、收款人和银行标识 | `UA00000` 只表示受理或查询成功 |
+| `CreateIndividualPayoutContext`、`CreateDFDFPayoutContext`、`QueryDFDFPayoutContext` | 个体产品使用 supplierId，代付代发按原 batchNo、orderId、product 查询 | 必须校验具体明细的收款人及状态 |
+| `AccountPreparationContext`、`QueryCardBIN` | 账户、记账簿、个体申请及进度、银行卡识别 | BIN 返回结果不含卡号 |
+
+`Extra` 可传产品扩展参数，不能重写核心字段。聚合预下单还要传入真实报备的 channel、payWay、scene、userIp。调用示例见 [trade_test.go](../yeepay/trade_test.go)。不要在 CI 中用真实账户调用。
