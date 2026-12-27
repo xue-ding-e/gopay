@@ -97,6 +97,8 @@ go run -mod=readonly ./internal/paycheck ci
 
 汇聚官方公开资料 [hj-payment-skills](https://github.com/Joinpay-Official/hj-payment-skills) 提供了产品线、接口路径、版本和发布检查清单。GoPay 借鉴其中的能力矩阵和协议边界组织方式，保留 GoPay 自己的 Provider 目录和 API 风格。第三方实现只能作为交叉核对材料，不能替代支付机构正式文档和真实签名规则。
 
+依赖 SDK 也需要单独审查。易宝官方 [yop-go-sdk](https://github.com/yop-platform/yop-go-sdk) 的公开仓库在本次审查中有 1 个 Issue、4 个开放 PR 和 8 个已关闭 PR，开放 Issue [#8](https://github.com/yop-platform/yop-go-sdk/issues/8) 与签名测试有关。汇付官方 [bspay-go-sdk](https://github.com/huifurepo/bspay-go-sdk) 有 3 个开放 Issue，内容涉及 logger 暴露、923 状态错误和 pkg.go.dev 文档，当前没有开放 PR，另有 1 个已关闭 PR。GoPay 不把这些仓库的默认 HTTP、日志和错误边界直接当作生产契约，而是在 provider facade 中补充自己的策略注入、响应限制、商户身份核对和离线回归。
+
 ## 9. 文件规划
 
 | 内容 | 位置 | 维护要求 |
