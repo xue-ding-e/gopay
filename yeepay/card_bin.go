@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 const cardBINPath = "/rest/v1.0/frontcashier/getcardbin"
@@ -45,8 +46,8 @@ func ParseCardBINResult(raw json.RawMessage) (*CardBINResult, error) {
 		Code string `json:"code"`
 		CardBINResult
 	}
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return nil, fmt.Errorf("易宝银行卡识别响应解析失败: %w", err)
+	if err := paywire.DecodeObject(raw, paywire.Limit, &result); err != nil {
+		return nil, err
 	}
 	if result.Code != "NOP00000" || result.BankCode == "" || result.BankName == "" ||
 		(result.BankCardType != "DEBIT" && result.BankCardType != "CREDIT") {

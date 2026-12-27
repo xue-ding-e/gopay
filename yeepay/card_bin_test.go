@@ -9,10 +9,13 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 func TestQueryCardBINUsesOnlySignedReadEndpoint(t *testing.T) {
@@ -83,5 +86,20 @@ func TestQueryCardBINHonorsCanceledContext(t *testing.T) {
 	cancel()
 	if _, err := (&Client{}).QueryCardBIN(ctx, "0000000000000000"); err != context.Canceled {
 		t.Fatalf("canceled BIN lookup continued: %v", err)
+	}
+}
+
+func TestYOPCardBINRejectsAmbiguousOrNonObject(t *testing.T) {
+	if v, err := ParseCardBINResult([]byte(strings.Repeat(" ", paywire.Limit+1))); v != nil || !errors.Is(err, paywire.ErrTooLarge) {
+		t.Error("oversize BIN payload")
+	}
+	for _, bad := range []string{
+		`{"code":"NOP00000","bankCode":"BANK","bankName":"test","bankCardType":"DEBIT","BANKCODE":"other"}`,
+		`{"code":"NOP00000","bankCode":"BANK","bankName":"test","bankCardType":"DEBIT"}{}`,
+		`{"code":12345}`,
+	} {
+		if result, err := ParseCardBINResult([]byte(bad)); result != nil || !errors.Is(err, paywire.ErrMessage) {
+			t.Error("invalid BIN response returned")
+		}
 	}
 }
