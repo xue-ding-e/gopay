@@ -1,3 +1,19 @@
+## 版本号：v1.5.126
+
+* 修改记录：
+    * 新增汇付支付 SDK，底层使用官方 `bspay-go-sdk v1.0.36` 的签名算法和请求模型。
+        * `huifu.NewClient()`，初始化生产/联调环境、商户身份、RSA/SM2 密钥和可注入 HTTP 策略。
+        * `client.Execute()`，提供统一的细粒度 Huifu JSON envelope 调用入口。
+        * `client.JSPay()` / `ScanpayQuery()` / `ScanpayRefund()` / `ScanpayRefundQuery()` / `ScanpayClose()`，覆盖聚合支付、查单、退款与关单。
+        * `client.QuickpayFrontpay()` / `QuickpaySmsSend()` / `QuickpayPay()`，覆盖快捷托管页和卡基快捷支付。
+        * `client.OnekeyCardbind()` / `WithholdApply()` / `QuickbuckleUnbind()` / `QuickbuckleQuery()`，覆盖绑卡和协议关系维护。
+        * `client.IndividualBasicData()` / `OnlinePaymentQuery()`，保留商户与网银快捷产品的细粒度入口。
+        * `client.VerifyDataSignature()` / `VerifyCallback()`，按回调 `resp_data` 原文验签并绑定当前商户。
+    * 安全与回归：
+        * RSA 模式在 GoPay 内完成 SHA256-RSA 签名与验签，避免官方 SDK 默认日志和全局 HTTP client 副作用；SM2 模式继续复用官方算法实现。
+        * 响应严格限制大小、检查 `data`、验签原始 JSON、核对 `sys_id`，错误信息不携带响应正文。
+        * 离线 fixture 覆盖请求签名、响应验签、篡改拒绝、context 取消、金额数字字面量保留和异步回调商户绑定。
+
 ## 版本号：v1.5.125
 
 * 修改记录：

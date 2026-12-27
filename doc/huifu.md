@@ -1,0 +1,106 @@
+# 汇付支付
+
+`huifu` 包封装汇付天下 BSPay JSON envelope 协议。GoPay 自己负责 HTTP 传输、响应大小限制、原始 `data` 验签和回调处理。官方 `bspay-go-sdk v1.0.36` 只作为签名算法和生成请求结构的依赖，调用方无需直接依赖官方 SDK 的全局 HTTP client。
+
+## 初始化
+
+```go
+client, err := huifu.NewClient(huifu.Config{
+    IsProd:                true,
+    ProductID:             productID,
+    SysID:                 huifuID,
+    RsaMerchantPrivateKey: merchantPrivateKey,
+    RsaHuifuPublicKey:     huifuPublicKey,
+    HTTPClient: &http.Client{
+        Timeout: 30 * time.Second,
+    },
+})
+if err != nil {
+    return err
+}
+```
+
+`BaseURL` 可以覆盖默认生产或联调地址。生产环境应使用 HTTPS。RSA 是默认模式。商户明确开通国密协议时，设置 `SignType` 为 `BsPaySdk.SIGN_TYPE_SM2`，并提供 SM2 商户私钥与汇付公钥。
+
+`SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。每个请求使用调用方 context，不会修改进程级 `http.DefaultClient`。
+
+## 聚合支付、查单和退款
+
+```go
+result, err := client.JSPay(ctx, huifu.JSPayRequest{
+    ReqDate:   "20261228",
+    ReqSeqId:  orderNo,
+    HuifuId:   huifuID,
+    GoodsDesc: "测试商品",
+    TradeType: "ALIPAY",
+    TransAmt:  "0.01",
+    ExtendInfos: map[string]interface{}{
+        "notify_url": notifyURL,
+    },
+})
+```
+
+同一套 API 提供以下独立入口
+
+* `JSPay`，微信、支付宝等聚合支付下单
+* `ScanpayQuery`，按原请求日期、请求流水号或汇付流水查单
+* `ScanpayRefund` 和 `ScanpayRefundQuery`，退款申请和退款查询
+* `ScanpayClose`，关闭尚未完成的扫码订单
+* `OnlinePaymentQuery`，网银或快捷产品查单
+
+`Response.DataRaw` 保存服务端返回的原始 `data` JSON。`Response.Data` 使用 `json.Number` 保留数字的字面量，例如 `1.230` 不会被转换为 `1.23`。业务推进前应检查 `Response.IsAccepted()`、订单状态、金额、原支付流水和商户号。
+
+网络超时或受理状态不明确时，不能盲目重发支付、退款或关单。应使用原请求号查单，并由业务层决定后续状态。
+
+## 快捷支付和绑卡
+
+```go
+result, err := client.QuickpayFrontpay(ctx, huifu.QuickpayFrontpayRequest{
+    ReqDate:   "20261228",
+    ReqSeqId:  orderNo,
+    HuifuId:   huifuID,
+    TransAmt:  "0.01",
+    NotifyUrl: notifyURL,
+    ExtendInfos: map[string]interface{}{
+        "order_type": "P",
+        "request_type": "P",
+    },
+})
+```
+
+支持的细粒度能力包括以下内容
+
+* `QuickpayFrontpay`，汇付托管页快捷支付
+* `QuickpaySmsSend` 和 `QuickpayPay`，卡基快捷发短信和短信扣款
+* `OnekeyCardbind`，一键绑卡
+* `WithholdApply`，代扣绑卡
+* `QuickbuckleUnbind` 和 `QuickbuckleQuery`，解约和绑卡查询
+
+请求结构使用官方生成字段别名，调用方只需要导入 `github.com/go-pay/gopay/huifu`。敏感字段的加密和请求签名仍在协议层完成，业务层不要自行拼 envelope 或签名串。
+
+## 回调验签
+
+汇付异步回调通常包含 `sign` 和 `resp_data`。`VerifyCallback` 会对 `resp_data` 的原始 JSON 文本验签，保留金额尾零和嵌套字段顺序，再校验 `huifu_id` 是否属于当前客户端。
+
+```go
+notify, err := client.VerifyCallback(rawBody)
+if err != nil {
+    return err
+}
+if notify.IsPaySuccess() {
+    // 业务层继续核对订单号、金额、原请求日期和本地幂等状态。
+}
+```
+
+如果业务已经从外层回调中取出了原始 `resp_data` 和 `sign`，可以直接调用 `VerifyDataSignature`。不要把 `resp_data` 解析成 `map[string]any` 后重新序列化再验签。
+
+## 状态边界
+
+SDK 只负责汇付协议和证据校验。它不负责以下业务语义
+
+* 订单、充值、退款或提现的数据库状态机
+* 回调幂等、入账和资金账本
+* 自动重试、查单调度和风控决策
+* 商户密钥的持久化和部署权限
+
+业务侧应保存原请求日期、请求流水号、汇付商户号、金额和产品类型，并以验签后的响应或回调作为状态证据。
