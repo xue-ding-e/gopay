@@ -16,7 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yop-platform/yop-go-sdk/yop/client"
+	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 func contextTestClient(t *testing.T, serverURL string) *Client {
@@ -33,12 +34,11 @@ func contextTestClient(t *testing.T, serverURL string) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Client{
-		AppKey: "fixture-app", MerchantNo: "FIXTURE-MERCHANT",
-		IsvPrivateKey:     base64.StdEncoding.EncodeToString(privateDER),
-		PlatformPublicKey: base64.StdEncoding.EncodeToString(publicDER),
-		ServerRoot:        serverURL,
+	c, err := NewClient("fixture-app", "FIXTURE-MERCHANT", "", base64.StdEncoding.EncodeToString(privateDER), base64.StdEncoding.EncodeToString(publicDER), serverURL)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return c
 }
 
 type yeepayRoundTripFunc func(*http.Request) (*http.Response, error)
@@ -62,7 +62,7 @@ func TestSetHttpClientUsesPerClientTransport(t *testing.T) {
 			Request:    req,
 		}, nil
 	})})
-	if _, err := payClient.PostForm("/rest/v1.0/test", map[string]string{"id": "fixture"}); err != nil {
+	if _, err := payClient.PostForm("/rest/v1.0/test", map[string]string{"id": "fixture"}); !errors.Is(err, gopay.VerifySignatureErr) {
 		t.Fatalf("configured transport request failed: %v", err)
 	}
 	if calls.Load() != 1 {
@@ -108,7 +108,7 @@ func TestYeepayInflightContextCancellation(t *testing.T) {
 			payClient := contextTestClient(t, server.URL)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			originalTransport := client.DefaultClient.Client.Transport
+			originalTransport := http.DefaultClient.Transport
 			result := make(chan error, 1)
 			go func() {
 				switch method {
@@ -119,8 +119,8 @@ func TestYeepayInflightContextCancellation(t *testing.T) {
 					_, err := payClient.GetQueryContext(ctx, "/test", map[string]string{"id": "fixture"})
 					result <- err
 				default:
-					yop := &client.YopClient{Client: server.Client()}
-					_, err := payClient.queryOrderVerifiedWithClientContext(ctx, yop, "ORDER")
+					payClient.SetHttpClient(server.Client())
+					_, err := payClient.QueryOrderVerifiedContext(ctx, "ORDER")
 					result <- err
 				}
 			}()
@@ -140,7 +140,7 @@ func TestYeepayInflightContextCancellation(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("canceled request did not return")
 			}
-			if client.DefaultClient.Client.Transport != originalTransport {
+			if http.DefaultClient.Transport != originalTransport {
 				t.Fatal("DefaultClient transport was mutated")
 			}
 		})
@@ -157,12 +157,8 @@ func TestScopedYopClientPreservesHTTPPolicy(t *testing.T) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport:     http.DefaultTransport,
 	}
-	original := &client.YopClient{Client: base}
-	scoped, err := cloneYopClient(context.Background(), original)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if scoped.Client == base || scoped.Timeout != base.Timeout || scoped.Jar != jar ||
+	scoped := paywire.Client(base)
+	if scoped == base || scoped.Timeout != base.Timeout || scoped.Jar != jar ||
 		scoped.CheckRedirect == nil || base.Transport != http.DefaultTransport {
 		t.Fatal("per-request clone changed shared HTTP policy")
 	}

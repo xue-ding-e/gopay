@@ -5,12 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"strings"
 	"time"
-
-	"github.com/yop-platform/yop-go-sdk/yop/client"
-	yopConst "github.com/yop-platform/yop-go-sdk/yop/constants"
 )
 
 const cardBINPath = "/rest/v1.0/frontcashier/getcardbin"
@@ -37,33 +32,11 @@ func (c *Client) QueryCardBIN(ctx context.Context, cardNo string) (*CardBINResul
 	if err := queryCtx.Err(); err != nil {
 		return nil, err
 	}
-	// SDK constructs requests from Background; this per-call transport attaches the caller's context.
-	baseClient := c.yopClient().Client
-	if baseClient == nil {
-		baseClient = &http.Client{}
-	}
-	httpCopy := *baseClient
-	baseTransport := httpCopy.Transport
-	if baseTransport == nil {
-		baseTransport = http.DefaultTransport
-	}
-	httpCopy.Transport = cardBINTransport{ctx: queryCtx, base: baseTransport}
-	yopClient := client.YopClient{Client: &httpCopy}
-	raw, err := c.requestWithClient(&yopClient, yopConst.POST_HTTP_METHOD, cardBINPath,
-		map[string]string{"bankCardNo": cardNo}, cardBINTimeout)
+	raw, err := c.PostFormContext(queryCtx, cardBINPath, map[string]string{"bankCardNo": cardNo})
 	if err != nil {
-		return nil, errors.New(strings.ReplaceAll(err.Error(), cardNo, "****"+cardNo[len(cardNo)-4:]))
+		return nil, err
 	}
 	return ParseCardBINResult(raw)
-}
-
-type cardBINTransport struct {
-	ctx  context.Context
-	base http.RoundTripper
-}
-
-func (t cardBINTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return t.base.RoundTrip(req.WithContext(t.ctx))
 }
 
 // ParseCardBINResult accepts only a successful BIN result and never returns the card number.

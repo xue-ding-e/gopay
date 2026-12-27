@@ -12,8 +12,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/yop-platform/yop-go-sdk/yop/client"
 )
 
 type verifiedQueryFixtureTransport func(*http.Request) (*http.Response, error)
@@ -35,7 +33,10 @@ func TestQueryOrderRequiresPlatformSignature(t *testing.T) {
 	if publicErr != nil {
 		t.Fatal(publicErr)
 	}
-	var cli = &Client{AppKey: "fixture-app", MerchantNo: "FIXTURE-MERCHANT", IsvPrivateKey: base64.StdEncoding.EncodeToString(privateDER), PlatformPublicKey: base64.StdEncoding.EncodeToString(publicDER)}
+	cli, err := NewClient("fixture-app", "FIXTURE-MERCHANT", "", base64.StdEncoding.EncodeToString(privateDER), base64.StdEncoding.EncodeToString(publicDER), "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, product := range []struct{ name, path, key, body string }{
 		{"order", "/rest/v1.0/trade/order/query", "orderId", `{"state":"SUCCESS","result":{"code":"OPR00000","merchantNo":"FIXTURE-MERCHANT","orderId":"ORDER","uniqueOrderNo":"PROVIDER","status":"SUCCESS","payAmount":"1.00"}}`},
 		{"payout", "/rest/v1.0/account/pay/system/query", "requestNo", `{"state":"SUCCESS","result":{"returnCode":"UA00000","merchantNo":"FIXTURE-MERCHANT","requestNo":"ORDER","orderNo":"PROVIDER","status":"SUCCESS","orderAmount":"1.00"}}`},
@@ -65,12 +66,15 @@ func TestQueryOrderRequiresPlatformSignature(t *testing.T) {
 					header.Set("X-Yop-Sign", signature)
 					return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 				})}
-				var yopClient = client.YopClient{Client: httpClient}
-				query := cli.queryOrderVerifiedWithClientContext
-				if product.name == "payout" {
-					query = cli.queryPayoutVerifiedWithClientContext
+				scope, err := cli.WithHttpClient(httpClient)
+				if err != nil {
+					t.Fatal(err)
 				}
-				result, queryErr := query(context.Background(), &yopClient, "ORDER")
+				query := scope.QueryOrderVerifiedContext
+				if product.name == "payout" {
+					query = scope.QueryPayoutVerifiedContext
+				}
+				result, queryErr := query(context.Background(), "ORDER")
 				if mode == "valid" {
 					if queryErr != nil || !strings.Contains(string(result), "PROVIDER") {
 						t.Fatalf("signed query failed: %v", queryErr)

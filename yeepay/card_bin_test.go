@@ -2,8 +2,10 @@ package yeepay
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +17,11 @@ import (
 
 func TestQueryCardBINUsesOnlySignedReadEndpoint(t *testing.T) {
 	const cardNo = "0000000000000000"
+	platform, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := x509.MarshalPKIXPublicKey(&platform.PublicKey)
 	var method, path, gotCard string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method, path = r.Method, r.URL.Path
@@ -23,7 +30,15 @@ func TestQueryCardBINUsesOnlySignedReadEndpoint(t *testing.T) {
 		}
 		gotCard = r.Form.Get("bankCardNo")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"result":{"code":"NOP00000","bankCode":"ICBC","bankName":"中国工商银行","bankCardType":"DEBIT","cardOrg":"UPOP","bankCardNo":"0000000000000000"}}`))
+		raw := []byte(`{"result":{"code":"NOP00000","bankCode":"ICBC","bankName":"中国工商银行","bankCardType":"DEBIT","cardOrg":"UPOP","bankCardNo":"0000000000000000"}}`)
+		digest := sha256.Sum256(raw)
+		sig, err := rsa.SignPKCS1v15(rand.Reader, platform, crypto.SHA256, digest[:])
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		w.Header().Set("X-Yop-Sign", base64.RawURLEncoding.EncodeToString(sig))
+		w.Write(raw)
 	}))
 	defer server.Close()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -34,7 +49,7 @@ func TestQueryCardBINUsesOnlySignedReadEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := NewClient("app_test", "merchant", "merchant", base64.StdEncoding.EncodeToString(privateKey), "", server.URL)
+	client, err := NewClient("app_test", "merchant", "merchant", base64.StdEncoding.EncodeToString(privateKey), base64.StdEncoding.EncodeToString(pub), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}

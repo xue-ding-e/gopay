@@ -7,16 +7,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yop-platform/yop-go-sdk/yop/response"
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // parseResult 单测:按各接口文档的真实响应形态锚定成功/失败判定。
 // 背景(2026-09-06 生产实锤):成功码曾被写死"00000000"(8个0),收银台实际返回
 // code=00000(5个0) message=成功 → 成功响应被判业务失败,易宝充值永远发起不了。
 
-func yopResp(t *testing.T, content string) *response.YopResponse {
-	t.Helper()
-	return &response.YopResponse{Content: []byte(content)}
+func yopResp(t *testing.T, content string) []byte { t.Helper(); return []byte(content) }
+
+func parseResult(raw []byte) (json.RawMessage, error) {
+	result, err := decodeEnvelope(raw)
+	if err != nil {
+		return nil, err
+	}
+	var f resultFields
+	if json.Unmarshal(result, &f) != nil {
+		return nil, paywire.ErrMessage
+	}
+	return result, resultCode("", f)
 }
 
 func TestParseResult_收银台成功_五位码(t *testing.T) {
@@ -37,8 +46,8 @@ func TestParseResult_收银台成功_五位码(t *testing.T) {
 	}
 }
 
-func TestParseResult_查询成功_十二位码(t *testing.T) {
-	// 交易查询成功响应:code=OPR00000(12位)
+func TestParseResult_查询成功_OPR码(t *testing.T) {
+	// 交易查询成功响应:code=OPR00000
 	got, err := parseResult(yopResp(t, `{"result":{"code":"OPR00000","message":"成功","orderId":"FIXTURE_ORDER","status":"SUCCESS"}}`))
 	if err != nil {
 		t.Fatalf("code=OPR00000 应为成功: %v", err)
@@ -48,7 +57,7 @@ func TestParseResult_查询成功_十二位码(t *testing.T) {
 	}
 }
 
-func TestParseResult_code缺省视为成功(t *testing.T) {
+func TestParseResult_通用入口不推断无业务码的终态(t *testing.T) {
 	// 个别接口 result 可能不带码:宽容放行,由调用方按字段语义解析
 	if _, err := parseResult(yopResp(t, `{"result":{"orderId":"O1","status":"SUCCESS"}}`)); err != nil {
 		t.Fatalf("code 缺省应视为成功: %v", err)
@@ -112,7 +121,7 @@ func TestParseResultBusinessFailurePreservesProviderResult(t *testing.T) {
 		businessErr.Code != ProductNotOpenedCode || businessErr.Message != "产品未开通" {
 		t.Fatalf("wrapped error must preserve provider code and message: %v", err)
 	}
-	if err.Error() != "易宝业务失败: code=00012 message=产品未开通" {
-		t.Fatalf("business error text changed: %v", err)
+	if err.Error() != "易宝业务失败: code=00012" {
+		t.Fatalf("business error must not include the provider message: %v", err)
 	}
 }
