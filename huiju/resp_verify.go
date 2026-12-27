@@ -1,307 +1,132 @@
 package huiju
 
 import (
-	"bytes"
+	"crypto/hmac"
 	"encoding/json"
-	"fmt"
-	"strconv"
 	"strings"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
-// toString converts common response field types to string
-func toString(v interface{}) string {
-	if v == nil {
-		return ""
-	}
-	switch vv := v.(type) {
-	case string:
-		return vv
-	case json.Number:
-		return vv.String()
-	case float64:
-		// avoid scientific notation
-		return strings.TrimRight(strings.TrimRight(fmtFloat(vv), "0"), ".")
-	case float32:
-		return strings.TrimRight(strings.TrimRight(fmtFloat(float64(vv)), "0"), ".")
-	case int:
-		return strconv.Itoa(vv)
-	case int64:
-		return strconv.FormatInt(vv, 10)
-	case uint64:
-		return strconv.FormatUint(vv, 10)
-	case bool:
-		if vv {
-			return "true"
+// Signature positions from JoinPay payment APIs 104–108. The batch detail
+// order is part of the signature. Never convert BigDecimal through float64.
+var paymentFields = map[string]string{
+	"single":       "errorCode errorDesc userNo merchantOrderNo",
+	"single_query": "status errorCode errorDesc userNo tradeMerchantNo merchantOrderNo platformSerialNo receiverAccountNoEnc receiverNameEnc paidAmount fee",
+	"batch":        "errorCode errorDesc userNo merchantBatchNo acceptSuccessCount acceptFailCount requestCount requestAmount",
+	"batch_query":  "status errorCode errorDesc userNo merchantBatchNo platformBatchNo successCount successAmount failCount failAmount processCount processAmount requestCount requestAmount acceptCount acceptAmount feeSum",
+	"account":      "userNo userName currency useAbleSettAmount availableSettAmountFrozen errorCode errorDesc",
+	"advance":      "userNo userName currency useAbleAdvanceAmount currentAdvanceAmount usedAdvanceAmount advanceFrozenAmount errorCode errorDesc",
+}
+
+const batchResponseFields = "status errorCode errorDesc userNo tradeMerchantNo merchantOrderNo platformSerialNo receiverAccountNoEnc receiverNameEnc paidAmount fee"
+
+func orderedValues(m map[string]any, fields string) (string, error) {
+	var b strings.Builder
+	for _, k := range strings.Fields(fields) {
+		switch v := m[k].(type) {
+		case nil:
+		case json.Number:
+			b.WriteString(v.String())
+		case string:
+			b.WriteString(v)
+		default:
+			return "", paywire.ErrMessage
 		}
-		return "false"
-	case map[string]interface{}:
-		b, _ := json.Marshal(vv)
-		return string(b)
-	default:
-		return fmt.Sprintf("%v", vv)
 	}
+	return b.String(), nil
 }
 
-func fmtFloat(f float64) string {
-	return strconv.FormatFloat(f, 'f', -1, 64)
-}
-
-// ===== Build response signature strings (follow Java demo order & optional rules) =====
-
-func buildSinglePayRespSign(top, data map[string]interface{}) string {
-	var sb strings.Builder
-	// API 104 响应签名序: statusCode(1) → message(2) → errorCode(3) → errorDesc(4) → userNo(5) → merchantOrderNo(6)
-	sb.WriteString(toString(top["statusCode"]))
-	sb.WriteString(toString(top["message"]))
-	sb.WriteString(toString(data["errorCode"]))
-	sb.WriteString(toString(data["errorDesc"]))
-	sb.WriteString(toString(data["userNo"]))
-	sb.WriteString(toString(data["merchantOrderNo"]))
-	return sb.String()
-}
-
-// API 105 响应签名序(文档 markdown/支付/汇聚/代付/105-单笔代付查询.md):
-// statusCode(1) message(2) status(3) errorCode(4) errorDesc(5) userNo(6) tradeMerchantNo(7)
-// merchantOrderNo(8) platformSerialNo(9) receiverAccountNoEnc(10) receiverNameEnc(11) paidAmount(12) fee(13)
-func buildSinglePayQueryRespSign(m map[string]interface{}) string {
-	var sb strings.Builder
-	sb.WriteString(toString(m["statusCode"]))
-	sb.WriteString(toString(m["message"]))
-	sb.WriteString(toString(m["status"]))
-	sb.WriteString(toString(m["errorCode"]))
-	sb.WriteString(toString(m["errorDesc"]))
-	sb.WriteString(toString(m["userNo"]))
-	// tradeMerchantNo(报备商户号,签名序7)为可选:报备商户模式下响应携带并参与签名,缺席则不拼
-	if v := m["tradeMerchantNo"]; v != nil {
-		sb.WriteString(toString(v))
+func signedPayment(body []byte, kind, key string) (map[string]any, bool, string, error) {
+	fields, ok := paymentFields[kind]
+	if !ok || key == "" {
+		return nil, false, "", ErrInput
 	}
-	sb.WriteString(toString(m["merchantOrderNo"]))
-	// optional fields
-	if v := m["platformSerialNo"]; v != nil {
-		sb.WriteString(toString(v))
+	var top map[string]any
+	if err := paywire.DecodeObject(body, maxGatewayBody, &top); err != nil {
+		return nil, false, "", err
 	}
-	if v := m["receiverAccountNoEnc"]; v != nil {
-		sb.WriteString(toString(v))
+	data, ok := top["data"].(map[string]any)
+	if !ok {
+		s, stringData := top["data"].(string)
+		if !stringData || paywire.DecodeObject([]byte(s), maxGatewayBody, &data) != nil {
+			return nil, false, "", paywire.ErrMessage
+		}
 	}
-	if v := m["receiverNameEnc"]; v != nil {
-		sb.WriteString(toString(v))
+	if _, ok := data["userNo"].(string); !ok {
+		return nil, false, "", ErrIdentity
 	}
-	if v := m["paidAmount"]; v != nil {
-		sb.WriteString(toString(v))
+	if data["statusCode"] != nil || data["message"] != nil || top["statusCode"] == nil || top["message"] == nil {
+		return nil, false, "", paywire.ErrMessage
 	}
-	if v := m["fee"]; v != nil {
-		sb.WriteString(toString(v))
+	prefix, err := orderedValues(top, "statusCode message")
+	if err != nil {
+		return nil, false, "", err
 	}
-	return sb.String()
-}
-
-// BatchPay (submit)
-func buildBatchPayRespSign(m map[string]interface{}) string {
-	var sb strings.Builder
-	sb.WriteString(toString(m["statusCode"]))
-	sb.WriteString(toString(m["message"]))
-	if v := m["status"]; v != nil {
-		sb.WriteString(toString(v))
+	values, err := orderedValues(data, fields)
+	if err != nil {
+		return nil, false, "", err
 	}
-	sb.WriteString(toString(m["errorCode"]))
-	sb.WriteString(toString(m["errorDesc"]))
-	sb.WriteString(toString(m["userNo"]))
-	sb.WriteString(toString(m["merchantBatchNo"]))
-	if v := m["acceptSuccessCount"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	if v := m["acceptFailCount"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	sb.WriteString(toString(m["requestCount"]))
-	sb.WriteString(toString(m["requestAmount"]))
-	return sb.String()
-}
-
-// BatchPayQuery
-func buildBatchPayQueryRespSign(m map[string]interface{}) string {
-	var sb strings.Builder
-	sb.WriteString(toString(m["statusCode"]))
-	sb.WriteString(toString(m["message"]))
-	sb.WriteString(toString(m["status"]))
-	if v := m["errorCode"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	sb.WriteString(toString(m["errorDesc"]))
-	sb.WriteString(toString(m["userNo"]))
-	sb.WriteString(toString(m["merchantBatchNo"]))
-	if v := m["platformBatchNo"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	sb.WriteString(toString(m["successCount"]))
-	sb.WriteString(toString(m["successAmount"]))
-	sb.WriteString(toString(m["failCount"]))
-	sb.WriteString(toString(m["failAmount"]))
-	sb.WriteString(toString(m["processCount"]))
-	sb.WriteString(toString(m["processAmount"]))
-	sb.WriteString(toString(m["requestCount"]))
-	sb.WriteString(toString(m["requestAmount"]))
-	if v := m["feeSum"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	// batchList 拼接：需按每个明细固定顺序
-	if blRaw, ok := m["batchList"]; ok && blRaw != nil {
-		if bl, ok := blRaw.([]interface{}); ok {
-			for _, it := range bl {
-				if mm, ok := it.(map[string]interface{}); ok {
-					sb.WriteString(toString(mm["status"]))
-					sb.WriteString(toString(mm["errorCode"]))
-					sb.WriteString(toString(mm["errorDesc"]))
-					sb.WriteString(toString(mm["userNo"]))
-					sb.WriteString(toString(mm["merchantOrderNo"]))
-					if v := mm["platformSerialNo"]; v != nil {
-						sb.WriteString(toString(v))
-					}
-					sb.WriteString(toString(mm["receiverAccountNoEnc"]))
-					sb.WriteString(toString(mm["receiverNameEnc"]))
-					sb.WriteString(toString(mm["paidAmount"]))
-					sb.WriteString(toString(mm["fee"]))
-				}
+	var b strings.Builder
+	b.WriteString(prefix)
+	b.WriteString(values)
+	if kind == "batch_query" && data["batchList"] != nil {
+		list, ok := data["batchList"].([]any)
+		if !ok {
+			return nil, false, "", paywire.ErrMessage
+		}
+		for _, item := range list {
+			row, ok := item.(map[string]any)
+			if !ok || row["userNo"] != data["userNo"] {
+				return nil, false, "", ErrIdentity
 			}
+			detail, err := orderedValues(row, batchResponseFields)
+			if err != nil {
+				return nil, false, "", err
+			}
+			b.WriteString(detail)
 		}
 	}
-	return sb.String()
+	sig, _ := data["hmac"].(string)
+	expected := md5Upper(b.String() + key)
+	if !hmac.Equal([]byte(expected), []byte(strings.ToUpper(sig))) {
+		return nil, false, "", nil
+	}
+	// Compatibility callers only receive a calculated value on success.
+	return data, true, expected, nil
 }
 
-func buildAccountBalanceRespSign(m map[string]interface{}) string {
-	var sb strings.Builder
-	sb.WriteString(toString(m["statusCode"]))
-	sb.WriteString(toString(m["message"]))
-	sb.WriteString(toString(m["userNo"]))
-	if v := m["userName"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	sb.WriteString(toString(m["currency"]))
-	if v := m["useAbleSettAmount"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	if v := m["availableSettAmountFrozen"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	if v := m["errorCode"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	if v := m["errorDesc"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	return sb.String()
+func verifyPayment(body []byte, kind, key string) (bool, string, error) {
+	_, ok, value, err := signedPayment(body, kind, key)
+	return ok, value, err
 }
 
-func buildAdvanceRespSign(m map[string]interface{}) string {
-	var sb strings.Builder
-	sb.WriteString(toString(m["statusCode"]))
-	sb.WriteString(toString(m["message"]))
-	sb.WriteString(toString(m["userNo"]))
-	sb.WriteString(toString(m["userName"]))
-	sb.WriteString(toString(m["currency"]))
-	if v := m["useAbleAdvanceAmount"]; v != nil {
-		sb.WriteString(toString(v))
-	}
-	sb.WriteString(toString(m["currentAdvanceAmount"]))
-	sb.WriteString(toString(m["usedAdvanceAmount"]))
-	sb.WriteString(toString(m["advanceFrozenAmount"]))
-	return sb.String()
+func VerifySinglePay(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "single", key)
+}
+func VerifySinglePayQuery(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "single_query", key)
+}
+func VerifyBatchPay(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "batch", key)
+}
+func VerifyBatchPayQuery(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "batch_query", key)
+}
+func VerifyAccountBalance(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "account", key)
+}
+func VerifyAdvance(raw []byte, key string) (bool, string, error) {
+	return verifyPayment(raw, "advance", key)
 }
 
-// ===== Generic verify helpers: input top-level response JSON (with data, statusCode, message) =====
-
-func extractTop(jsonBytes []byte) (map[string]interface{}, map[string]interface{}, error) {
-	var top map[string]interface{}
-	// UseNumber 保留数字的原始 JSON 字面量(json.Number):汇聚按 BigDecimal 原样字符串拼签名串,
-	// 金额 590.00/1.00 若经 float64 解析会变 "590"/"1",拼串必错 → 全部响应验签恒失败
-	// (2026-07-10 用提现2879的真实105响应逐字段核签实证:字面量拼串与响应hmac完全一致,float64化不一致)。
-	dec := json.NewDecoder(bytes.NewReader(jsonBytes))
-	dec.UseNumber()
-	if err := dec.Decode(&top); err != nil {
-		return nil, nil, err
+func Verify(s Response, key string) (bool, string) {
+	if key == "" || s == nil {
+		return false, ""
 	}
-	data, _ := top["data"].(map[string]interface{})
-	// 将顶层 statusCode / message 填充到 data 中以匹配 Java Demo 的签名策略
-	if data == nil {
-		data = make(map[string]interface{})
+	expected := md5Upper(s.BuildVerifyString() + key)
+	if !hmac.Equal([]byte(strings.ToUpper(s.GetHmac())), []byte(expected)) {
+		return false, ""
 	}
-	if v, ok := top["statusCode"]; ok {
-		data["statusCode"] = v
-	}
-	if v, ok := top["message"]; ok {
-		data["message"] = v
-	}
-	return top, data, nil
-}
-
-func VerifySinglePay(jsonBytes []byte, apiKey string) (bool, string, error) {
-	top, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildSinglePayRespSign(top, data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func VerifySinglePayQuery(jsonBytes []byte, apiKey string) (bool, string, error) {
-	_, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildSinglePayQueryRespSign(data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func VerifyBatchPay(jsonBytes []byte, apiKey string) (bool, string, error) {
-	_, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildBatchPayRespSign(data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func VerifyBatchPayQuery(jsonBytes []byte, apiKey string) (bool, string, error) {
-	_, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildBatchPayQueryRespSign(data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func VerifyAccountBalance(jsonBytes []byte, apiKey string) (bool, string, error) {
-	_, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildAccountBalanceRespSign(data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func VerifyAdvance(jsonBytes []byte, apiKey string) (bool, string, error) {
-	_, data, err := extractTop(jsonBytes)
-	if err != nil {
-		return false, "", err
-	}
-	req := buildAdvanceRespSign(data)
-	calc := md5Upper(req + apiKey)
-	resp := strings.ToUpper(toString(data["hmac"]))
-	return strings.EqualFold(calc, resp), calc, nil
-}
-
-func Verify(s Response, apiKey string) (bool, string) {
-	calc := md5Upper(s.BuildVerifyString() + apiKey)
-	resp := strings.ToUpper(s.GetHmac())
-	return strings.EqualFold(calc, resp), calc
+	return true, expected
 }

@@ -14,7 +14,9 @@ type BodyMap map[string]interface{}
 
 // 设置参数（支持链式调用）
 func (bm BodyMap) Set(key string, value interface{}) BodyMap {
-	bm[key] = value
+	if bm != nil {
+		bm[key] = value
+	}
 	return bm
 }
 
@@ -147,6 +149,9 @@ func FormatDateTime(timeStr string) (formatTime string) {
 		return ""
 	}
 	replace := strings.Replace(timeStr, "T", " ", 1)
+	if len(replace) < 19 {
+		return ""
+	}
 	formatTime = replace[:19]
 	return
 }
@@ -223,7 +228,6 @@ func Int642String(intNum int64) (int64Str string) {
 // 解密填充模式（去除补全码） PKCS7UnPadding
 // 解密时，需要在最后面去掉加密时添加的填充byte
 func PKCS7UnPadding(plainText []byte) []byte {
-	length := len(plainText)
-	unpadding := int(plainText[length-1])   //找到Byte数组最后的填充byte
-	return plainText[:(length - unpadding)] //只截取返回有效数字内的byte数组
+	value, _ := pkcs7Unpad(plainText, 16)
+	return value
 }

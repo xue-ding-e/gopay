@@ -90,25 +90,6 @@ sms, err := fastpay.DirectPaySms(huiju.DirectPaySmsReq{
 
 ## 代付
 
-```go
-raw, err := client.SinglePay(huiju.BodyMap{
-    "merchantOrderNo": orderNo,
-    "productCode":     "BANK_PAY_DAILY_ORDER",
-    "paidAmount":      "0.01",
-    "currency":        huiju.O人民币,
-    "receiverAccountType": huiju.O对私账户,
-})
-```
+旧版 104–108 协议通过 SinglePay、SinglePayQuery、BatchPay、BatchPayQuery、AccountBalanceQuery、AdvanceQuery 调用。示例见 [payout_test.go](../huiju/payout_test.go)。金额以元表示，保留两位小数。代付请求号和批次号为 12 到 25 位字母数字，批量明细保持提交顺序。请求总金额、笔数、每条的报备号与原订单号均需按文档填写。不得把商户号或签名交给外部用户传入。
 
-`SinglePay`、`BatchPay` 和相关查询方法只负责通道协议。受理不代表到账，业务必须依据签名通知或查询结果推进资金状态。代付请求号、金额和收款账户应在业务侧持久化后再调用 SDK，SDK 不自动重试有不确定结果的资金请求。
-
-## 状态边界
-
-SDK 只负责汇聚协议层。它不负责以下业务语义
-
-* 订单、充值、退款或提现的数据库状态机
-* 回调幂等、入账和资金账本
-* 自动重试、查单调度和风控决策
-* 商户密钥的持久化和部署权限
-
-调用方应把业务订单号、金额、商户身份和产品类型作为原始请求的一部分冻结，并在通知或查单验签之后再次核对。
+SDK 会验证响应签名和商户、订单或批次。返回的原始字节可能含未签扩展字段，仅以协议签名序列中的字段作为依据。读取业务状态前另行检查 statusCode、原金额、收款身份、状态及错误码。VerifyLegacyPayoutNotify 用于 104 单笔代付通知，该通知有独立的 JSON 应答。代付请求不能按网络超时自动重发。
