@@ -58,6 +58,7 @@ type BatchRemitDetailResult struct {
 // only an acceptance receipt. Query the original batch for final results.
 type BatchRemitResult struct {
 	Status          FlexString               `json:"batch_status"`
+	SubmitStatus    FlexString               `json:"status"`
 	MerchantBatchNo string                   `json:"merchant_batch_no"`
 	PlatformBatchNo string                   `json:"platform_batch_no"`
 	SuccessCount    FlexString               `json:"success_count"`
@@ -195,6 +196,9 @@ func parseBatchRemitResult(resp *FastpayResp, batchNo string) (*BatchRemitResult
 	var result BatchRemitResult
 	if err := paywire.DecodeObject([]byte(resp.DataRaw), maxGatewayBody, &result); err != nil {
 		return nil, err
+	}
+	if result.Status == "" {
+		result.Status = result.SubmitStatus
 	}
 	if result.MerchantBatchNo != batchNo || result.Status == "" {
 		return nil, ErrIdentity

@@ -56,7 +56,12 @@ func batchRemitClient(t *testing.T) (*httptest.Server, *FastpayClient) {
 				t.Fatal("sensitive detail was not encrypted")
 			}
 		}
-		result := `{"merchant_batch_no":"BATCH_1","batch_status":"` + map[bool]string{true: "201", false: "203"}[method == MethodBatchRemit] + `","request_count":2,"details":[]}`
+		result := `{"merchant_batch_no":"BATCH_1","request_count":2,"details":[]}`
+		if method == MethodBatchRemit {
+			result = `{"merchant_batch_no":"BATCH_1","status":"201","request_count":2,"accept_count":2,"details":[]}`
+		} else {
+			result = `{"merchant_batch_no":"BATCH_1","batch_status":"203","request_count":2,"details":[]}`
+		}
 		fields := map[string]string{"resp_code": "SUCCESS", "biz_code": "JS000000", "biz_msg": "ok", "mch_no": "SYNTHETIC_MERCHANT", "sign_type": "2", "data": result, "rand_str": strings.Repeat("r", 32)}
 		pairs := FastpaySignString(fields)
 		hash := md5.Sum([]byte(pairs))
