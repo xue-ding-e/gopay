@@ -286,6 +286,10 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		return nil, err
 	}
 	switch route {
+	case cashierPath, aggregatePath, orderPath, yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest", yjzfRoot + "sendsms", yjzfRoot + "paymentconfirm":
+		if err := checkOrderResult(route, input, raw); err != nil {
+			return nil, err
+		}
 	case "/rest/v1.0/balance/transfer_send":
 		if f.BatchNo == "" || f.BatchNo != input["batchNo"] || f.OrderID == "" || f.OrderID != input["orderId"] {
 			return nil, ErrIdentity
@@ -309,12 +313,14 @@ func resultCode(route string, f resultFields) error {
 	expected := ""
 	code, message := f.Code, f.Message
 	switch route {
-	case orderQueryPath, refundPath, refundQueryPath, tradeClosePath, aggregateClosePath:
+	case orderPath, orderQueryPath, refundPath, refundQueryPath, tradeClosePath, aggregateClosePath:
 		expected = "OPR00000"
 	case "/rest/v1.0/balance/transfer_send", "/rest/v1.0/balance/transfer_query":
 		expected, code, message = "BAC001", f.ErrorCode, f.ErrorMsg
 	case cashierPath, aggregatePath:
 		expected = YeepaySuccessCode
+	case yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest", yjzfRoot + "sendsms", yjzfRoot + "paymentconfirm":
+		expected = "CAS00000"
 	case cardBINPath:
 		expected = "NOP00000"
 	case accountPayoutPath, accountPayoutQueryPath, supplierPayoutPath:

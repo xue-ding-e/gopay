@@ -52,3 +52,37 @@ if err = json.Unmarshal(result, &row); err != nil {
 ## YOP 版本与编码
 
 固定依赖 `yop-go-sdk v1.4.49`，请求使用 `yop-auth-v3`，产品路径中的 `v1.0` 独立于鉴权版本。签名使用官方 `utils.GetCanonicalQueryString` 对编码后的完整键值对排序。GET 将规范串写入签名的查询部分，POST 对规范表单串取 SHA-256。实际传输遵循 [YOP 的 GET 编码修复](https://github.com/yop-platform/yop-go-sdk/pull/12)。调用方只传原始值，不能预先对百分号或中文转义。重复大小写参数、错误商户及无效 UTF-8 在请求签名前拒绝。见[编码与响应关闭回归](../yeepay/interop_test.go)。
+
+## 下单与一键支付
+
+| 操作 | 请求字段 | 调起凭证 |
+| --- | --- | --- |
+| 收银台统一下单 | `parentMerchantNo`、`merchantNo`、`orderId`、`orderAmount`、`goodsName`、`notifyUrl` | `00000`、`uniqueOrderNo`、HTTPS `cashierUrl` |
+| 聚合预支付 | 在收款字段上添加 `channel`、`payWay`、`scene`、`userIp` | `00000`、`uniqueOrderNo`、`prePayTn`。按支付产品检查调起格式 |
+| 直连统一下单 | 收款字段，通知地址由产品选择 | `OPR00000`、原订单号、原金额、`uniqueOrderNo`、`token` |
+| 首次用卡 | `token`、`version`、`userIp`、`userNo`、`userType`、`cardNo`、`owner`、`idNo`、`phoneNo` | `CAS00000`、`recordId` |
+| 绑卡支付 | `token`、`version`、`userIp`、`userNo`、`userType`、`bindId` | `CAS00000`、`recordId` |
+| 发短信、确认 | 原 `token`、`version`、`recordId`。短信确认还需 `verifyCode` | `CAS00000`，如回显 `recordId` 则必须一致 |
+
+[收银台统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__cashier__unified__order)允许经 `Extra` 传入 `memo`（85 字符）、`limitPayType`（256 字符）、`payerInfo`（JSON 对象，1024 字符）、`fundProcessType`、`returnUrl`、`csNotifyUrl` 和 `expiredTime`。按原交易固定到期时间，格式为 `yyyy-MM-dd HH:mm:ss`，商户需保证符合最长 30 天等约定。直连按 YJZF 1.0 支持的产品组合测试，确认方式以本次应答为准。对应[模拟报文](../yeepay/order_test.go)。
+
+```mermaid
+flowchart TD
+    A[固定商户、订单、金额和截止时间] --> B{收款产品}
+    B -->|收银台| C[返回收银台链接]
+    B -->|聚合| D[返回预支付参数]
+    B -->|直连| E[核对订单与金额，保存令牌]
+    E --> F{是否已绑卡}
+    F -->|否| G[首次用卡]
+    F -->|是| H[使用绑卡标识]
+    G --> I[读取本次确认要求]
+    H --> I
+    I -->|短信| J[发短信后提交验证码]
+    I -->|无需短信| K[按产品要求确认]
+    I -->|未知| L[保留原请求，查询核对]
+    J --> L
+    K --> L
+    C --> L
+    D --> L
+    L --> M[验签并核对商户、原单和金额]
+```

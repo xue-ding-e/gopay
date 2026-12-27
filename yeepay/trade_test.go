@@ -33,7 +33,7 @@ func TestTradeRoutesWithIndependentSignedResponses(t *testing.T) {
 	}{
 		{"POST", "cashier/unified/order", cash, "parentMerchantNo", "P", func(c *Client) (json.RawMessage, error) { return c.CashierOrder(ctx, order) }},
 		{"POST", "aggpay/pre-pay", `{"code":"00000","prePayTn":"ticket","uniqueOrderNo":"Y"}`, "payWay", "USER_SCAN", func(c *Client) (json.RawMessage, error) { return c.AggregatePrepay(ctx, order) }},
-		{"POST", "trade/order", ack, "orderId", "O", func(c *Client) (json.RawMessage, error) { return c.TradeOrder(ctx, order) }},
+		{"POST", "trade/order", `{"code":"OPR00000","merchantNo":"M","orderId":"O","uniqueOrderNo":"Y","token":"token","orderAmount":1.00}`, "orderId", "O", func(c *Client) (json.RawMessage, error) { return c.TradeOrder(ctx, order) }},
 		{"POST", "aggpay/close-order", ack, "merchantNo", "M", func(c *Client) (json.RawMessage, error) { return c.CloseAggregate(ctx, "O") }},
 		{"POST", "trade/order/close", ack, "uniqueOrderNo", "Y", func(c *Client) (json.RawMessage, error) { return c.CloseTrade(ctx, "", "Y") }},
 		{"POST", "trade/refund", refund, "refundAmount", "1.00", func(c *Client) (json.RawMessage, error) {

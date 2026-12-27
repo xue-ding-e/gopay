@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-pay/gopay"
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 const (
@@ -49,6 +51,9 @@ func (c *Client) order(ctx context.Context, path string, r Order) (json.RawMessa
 			return nil, ErrInput
 		}
 		data[k] = v
+	}
+	if err := validateOrderExtra(path, r.Extra); err != nil {
+		return nil, err
 	}
 	if path == aggregatePath && (data["channel"] == "" || data["payWay"] == "" || data["scene"] == "" || net.ParseIP(data["userIp"]) == nil) {
 		return nil, ErrInput
@@ -120,7 +125,7 @@ func (c *Client) QueryRefund(ctx context.Context, orderID, refundID string) (jso
 }
 
 func (c *Client) yjzf(ctx context.Context, action string, p map[string]string, required ...string) (json.RawMessage, error) {
-	if p["token"] == "" || p["version"] == "" {
+	if strings.TrimSpace(p["token"]) == "" || strings.TrimSpace(p["version"]) == "" {
 		return nil, gopay.MissParamErr
 	}
 	for _, name := range required {
@@ -148,4 +153,77 @@ func (c *Client) SendSMS(ctx context.Context, p map[string]string) (json.RawMess
 }
 func (c *Client) ConfirmPayment(ctx context.Context, p map[string]string) (json.RawMessage, error) {
 	return c.yjzf(ctx, "paymentconfirm", p, "recordId")
+}
+
+// validateOrderExtra 对已使用的可选参数执行产品级检查，不替商户重新计算到期时间。
+func validateOrderExtra(path string, params map[string]string) error {
+	if v := params["expiredTime"]; v != "" {
+		parsed, err := time.Parse(time.DateTime, v)
+		if err != nil || parsed.Format(time.DateTime) != v {
+			return ErrInput
+		}
+	}
+	if path != cashierPath {
+		return nil
+	}
+	if utf8.RuneCountInString(params["memo"]) > 85 || utf8.RuneCountInString(params["limitPayType"]) > 256 {
+		return ErrInput
+	}
+	if v := params["payerInfo"]; v != "" && (utf8.RuneCountInString(v) > 1024 || paywire.Object([]byte(v), 4096) != nil) {
+		return ErrInput
+	}
+	if v := params["csNotifyUrl"]; v != "" && !callbackURL(v) {
+		return ErrInput
+	}
+	return nil
+}
+
+// checkOrderResult 校验各产品的调起凭证。跨产品成功码或不完整的响应不能用于调起。
+func checkOrderResult(route string, input map[string]string, raw json.RawMessage) error {
+	var r struct {
+		OrderID, UniqueOrderNo, Token, CashierURL, PrePayTn, RecordID string
+		OrderAmount                                                   json.Number
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return paywire.ErrMessage
+	}
+	if input["orderAmount"] != "" && r.OrderAmount != "" && !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
+		return ErrIdentity
+	}
+	switch route {
+	case cashierPath:
+		u, err := url.Parse(r.CashierURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || strings.TrimSpace(r.UniqueOrderNo) == "" {
+			return paywire.ErrMessage
+		}
+	case aggregatePath:
+		if strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.PrePayTn) == "" {
+			return paywire.ErrMessage
+		}
+	case orderPath:
+		if r.OrderID == "" || r.OrderID != input["orderId"] || strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.Token) == "" || r.OrderAmount == "" {
+			return ErrIdentity
+		}
+	case yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest":
+		if strings.TrimSpace(r.RecordID) == "" {
+			return paywire.ErrMessage
+		}
+	case yjzfRoot + "sendsms", yjzfRoot + "paymentconfirm":
+		if r.RecordID != "" && r.RecordID != input["recordId"] {
+			return ErrIdentity
+		}
+	}
+	return nil
+}
+
+// sameAmount 只比较正的十进制元金额，不改变签名原文或使用浮点数。
+func sameAmount(a, b string) bool {
+	if !validAmount(a) || !validAmount(b) {
+		return false
+	}
+	cents := func(s string) string {
+		whole, frac, _ := strings.Cut(s, ".")
+		return strings.TrimLeft(whole+(frac + "00")[:2], "0")
+	}
+	return cents(a) == cents(b)
 }
