@@ -89,6 +89,34 @@ sequenceDiagram
     end
 ```
 
+### 按原支付单查询所有退款
+
+`/tradeRt/queryRefundInfo` 用于对账。它和按退款号查询的 `/tradeRt/queryRefund` 有不同的入参和应答。选择与商户协议一致的入口，只发一次。
+
+| 入口 | 请求字段（按签名顺序） | 依据 |
+| --- | --- | --- |
+| `QueryRefundInfo(ctx, orderNo)` | `p0_Version=2.3`、`p1_MerchantNo`、`p2_OrderNo` | [官方协议矩阵](https://github.com/Joinpay-Official/hj-payment-skills/blob/233220248e8d2d77ef74b7e8565d421c6c6d5c38/hj-payment-integration/shared-rules/protocol-version-matrix.md) |
+| `QueryRefundInfoWithoutVersion(ctx, orderNo)` | `p1_MerchantNo`、`p2_OrderNo` | [官方 Go 示例](https://github.com/Joinpay-Official/hj-payment-skills/blob/233220248e8d2d77ef74b7e8565d421c6c6d5c38/hj-joinpay-aggregation-base/references/示例代码/Go/SDK工具类/joinpay_client.go) |
+
+```go
+info, err := client.QueryRefundInfo(ctx, orderNo)
+if err != nil {
+    return err
+}
+if info.Code != "100" {
+    // 20090022 表示没有退款记录。保留返回码，不据此补发退款。
+    return errors.New("未取得可核对的退款明细")
+}
+if !info.MatchesOrderAmount(originalYuan) {
+    return errors.New("退款汇总与原支付金额不符")
+}
+// info.Records 保留原始顺序。单笔退款的最终状态另查退款号。
+```
+
+按[官方 Java 示例](https://github.com/Joinpay-Official/hj-payment-skills/blob/233220248e8d2d77ef74b7e8565d421c6c6d5c38/hj-joinpay-aggregation-base/references/示例代码/Java/5-退款信息查询/QueryRefundInfoExample.java)与[聚合签名规则](https://github.com/Joinpay-Official/hj-payment-skills/blob/233220248e8d2d77ef74b7e8565d421c6c6d5c38/hj-joinpay-pay-shared-base/protocol/signing-rules.md)整理，按 `r0_Version`（如有）、`r1_MerchantNo`、`r2_OrderNo`、`r3_OrderAmount`、`r4_MarketAmount`、`r5_RemainOrderAmount`、`r6_RemainMarketAmount`、`r7_RefundInfo`、`rb_Code`、`rc_CodeMsg` 的值拼接验签。原单金额与剩余可退本金分别核对，营销金与剩余营销金成对校验。未回传的版本、金额或状态不从本地补造。
+
+**验证范围**　V2.6.12 没有本接口的完整明细表。以上是按公开资料实现的两个明确请求格式和严格应答格式，尚需用签约商户的脱敏平台样本或沙箱交叉验证。SDK 只接受字符串形式的 `r7_RefundInfo`，签名通过后才解析数组。明细以 `[]gopay.BodyMap` 保留，数字类型为 `json.Number`。不假定行字段含义，不把汇总当作某笔退款的成功证明。详见[签名、金额与原单测试](../huiju/refund_info_test.go)。
+
 ## 聚合通知
 
 V2.6.12 的收款、退款、资金解冻、平台退款分别调用 VerifyPaymentNotify、VerifyRefundNotify、VerifyUnfreezeNotify、VerifyPlatformRefundNotify。传入原始 GET 查询串（不含问号）、POST 表单或 JSON 字节。不要在传入前做 URL 解码。只使用签名字段，另行比对原单和已冻结的金额、产品、状态。退款通知 2.4 的 rf_RefundDiscountAmount 也参与验签。QueryFunds 用于查询发货管理订单资金状态。
