@@ -1,0 +1,99 @@
+# 首信易支付
+
+正确名称是 **首信易支付**，Go 包名为 `shouxinyi`。这个 provider 封装首信易统一收单协议、订单查询、退款、分账模型、单笔代付和异步回调信封。
+
+## 初始化
+
+```go
+client, err := shouxinyi.NewClient(
+    merchantID,
+    partnerID,
+    merchantPrivateKey,
+    platformPublicKey,
+    "", // 空值使用首信易官方 HTTPS 地址
+)
+if err != nil {
+    return err
+}
+client.SetHTTPClient(&http.Client{Timeout: 30 * time.Second})
+```
+
+私钥和平台公钥以已经解析的 `*rsa.PrivateKey`、`*rsa.PublicKey` 传入。`baseURL` 可用于受控联调环境。生产环境应使用官方 HTTPS 地址，并保持证书校验开启。
+
+## 统一收单、查单和退款
+
+```go
+pay := &shouxinyi.PayOrder{
+    MerchantId:    merchantID,
+    PartnerId:     partnerID,
+    RequestId:     orderID,
+    OrderAmount:   "0.01",
+    OrderCurrency: "CNY",
+    NotifyUrl:     notifyURL,
+}
+var response shouxinyi.PayOrderBacks
+if err := client.ExecuteRequestContext(ctx, shouxinyi.Pay, pay, &response); err != nil {
+    return err
+}
+```
+
+`ExecuteRequest` 会完成以下步骤
+
+1. 按首信易字段排序规则生成请求签名
+2. 生成随机 AES 密钥并用平台公钥加密
+3. 使用 AES-ECB/PKCS7 加密请求 JSON
+4. 发送 `encryptKey`、商户号、服务商号和加密 body
+5. 解密平台响应、验签响应数据并分类业务错误
+
+查单、退款和撤单使用同一个执行入口，分别传入 `QueryOrder`、`RefundOrder` 等请求结构和对应响应结构。业务不要把没有签名的成功响应当作支付或退款证据。
+
+## 单笔代付
+
+```go
+result, err := client.SingleTransfer(&shouxinyi.TransferOrder{
+    RequestId: orderID,
+    Amount:    "100",
+    Currency:  "CNY",
+    NotifyUrl: notifyURL,
+    Payee: shouxinyi.TransferPayee{
+        Name:        payeeName,
+        BankCardNum: bankCardNo,
+    },
+})
+```
+
+`TransferStatusSuccess` 在提交同步响应中只表示请求已受理。到账状态应以终态异步通知或 `SingleTransferQuery` 为准。SDK 会复制并补充商户身份，不改变调用方传入的 `TransferOrder` 对象。
+
+## 回调验签
+
+首信易回调包含两部分
+
+* HTTP 头 `encryptKey`，使用商户 RSA 私钥解出 AES 密钥
+* JSON body 的 `data`，使用 AES-ECB/PKCS7 解出明文 JSON，明文中的 `hmac` 再按首信易规则验签
+
+支付回调用 `VerifyCallback`，代付回调用 `VerifyTransferCallback`。
+
+```go
+payment, err := client.VerifyCallback(rawBody, request.Header.Get("encryptKey"))
+if err != nil {
+    return err
+}
+if payment.Status == "SUCCESS" {
+    // 业务层继续核对订单号、金额、商户身份和幂等状态。
+}
+
+transfer, err := client.VerifyTransferCallback(rawBody, request.Header.Get("encryptKey"))
+```
+
+验签成功不会自动入账或更新订单。业务层仍然要核对本地原单、金额、币种、requestId 和当前状态。
+
+## 状态边界
+
+SDK 只负责首信易协议层。它不负责以下业务语义
+
+* 订单、充值、退款或提现的数据库状态机
+* 回调幂等、入账和资金账本
+* 自动重试、查单调度和风控决策
+* 商户密钥的持久化和部署权限
+
+网络结果不明确时，业务层应查询原订单或代付单，不能盲目重新发送可能已经受理的资金请求。

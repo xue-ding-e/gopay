@@ -1,3 +1,18 @@
+## 版本号：v1.5.127
+
+* 修改记录：
+    * 新增首信易支付 SDK。
+        * `shouxinyi.NewClient()`，初始化商户号、服务商号、RSA 密钥、官方地址和可注入 HTTP 策略。
+        * `client.ExecuteRequest()` / `ExecuteRequestContext()`，覆盖首信易加密请求、响应解密、响应验签和业务错误分类。
+        * `client.SingleTransfer()` / `SingleTransferQuery()`，覆盖单笔代付提交和查单。
+        * `client.VerifyCallback()` / `VerifyTransferCallback()`，统一处理 `encryptKey` 信封、AES 解密、hmac 验签和商户身份绑定。
+        * 保留 `PayOrder`、`QueryOrder`、`RefundOrder`、`SplitOrder` 等协议模型，用于统一收单、查单、退款和分账扩展。
+    * 安全与回归：
+        * 响应体大小限制、HTTP 错误脱敏、非法 AES 填充拒绝和错误业务响应不误报成功。
+        * 回调按协议签名原文验签，支付通知和代付通知使用不同结构，商户号和 requestId 均校验。
+        * 单笔代付不会改写调用方传入的请求对象。
+        * context 取消、响应签名缺失/错误、敏感响应错误和加密回调 fixture 均有离线测试。
+
 ## 版本号：v1.5.126
 
 * 修改记录：
