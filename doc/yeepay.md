@@ -44,3 +44,7 @@ if err = json.Unmarshal(result, &row); err != nil {
 | `AccountPreparationContext`、`QueryCardBIN` | 账户、记账簿、个体申请及进度、银行卡识别 | BIN 返回结果不含卡号 |
 
 `Extra` 可传产品扩展参数，不能重写核心字段。聚合预下单还要传入真实报备的 channel、payWay、scene、userIp。调用示例见 [trade_test.go](../yeepay/trade_test.go)。不要在 CI 中用真实账户调用。
+
+## 收银台主扫链接
+
+`FetchCashierQRCodeURLContext(ctx, httpClient, yeepay.CashierSiteBaseURL, cashierURL, payType)` 是收银台页面的可选辅助能力。仅使用受信任的 `cash.yeepay.com/cashier/uc` 入口和 `ALIPAY` 或 `WECHAT`。单元测试可显式指定回环地址。SDK 只读取同源 302 的目标路径，不会请求跳转页面，第二步禁用跳转，两步共享最长三秒的期限。网关故障或产品未开通时不补发支付请求。返回的链接只用于调起，支付状态仍需通知或原单查询确认。见[换码测试](../yeepay/cashier_security_test.go)。
