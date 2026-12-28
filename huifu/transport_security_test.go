@@ -131,6 +131,9 @@ func TestHuifuRejectsNonStringIdentityFields(t *testing.T) {
 	if _, err := client.decodeResponse(http.StatusOK, []byte(`{"sign":"a","sys_id":123,"data":{"resp_code":"00000000"}}`)); err == nil {
 		t.Fatal("numeric sys_id was accepted")
 	}
+	if _, err := client.decodeResponse(http.StatusOK, []byte(`{"sign":"a","sys_id":"","data":{"resp_code":"00000000"}}`)); err == nil {
+		t.Fatal("empty sys_id was accepted")
+	}
 	if _, err := client.VerifyCallback([]byte(`{"sign":"a","product_id":123,"resp_data":"{}"}`)); err == nil {
 		t.Fatal("numeric callback product_id was accepted")
 	}

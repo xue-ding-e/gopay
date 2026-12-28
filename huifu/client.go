@@ -298,10 +298,10 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	if !productPresent {
 		productID = ""
 	}
-	if sysID != "" && sysID != c.SysID {
+	if sysPresent && sysID != c.SysID {
 		return nil, &SignatureError{Message: "响应商户身份不匹配"}
 	}
-	if productID != "" && productID != c.ProductID {
+	if productPresent && productID != c.ProductID {
 		return nil, &SignatureError{Message: "响应产品身份不匹配"}
 	}
 	return &Response{
