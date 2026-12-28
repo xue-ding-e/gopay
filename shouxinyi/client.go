@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
@@ -91,7 +92,7 @@ func (c *Client) New(MerchantID, PartnerID string, privateKey *rsa.PrivateKey, p
 
 // NewClient is the idiomatic constructor for a configured 首信易 client.
 func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, baseURL string) (*Client, error) {
-	if strings.TrimSpace(merchantID) == "" {
+	if !validHeaderIdentity(merchantID, true) || !validHeaderIdentity(partnerID, false) {
 		return nil, errors.New("首信易商户号不能为空")
 	}
 	if privateKey == nil || publicKey == nil {
@@ -305,7 +306,7 @@ func (c *Client) ExecuteRequest(apiPath string, req Request, resPtr Response) er
 
 // ExecuteRequestContext sends a signed request and verifies the signed response.
 func (c *Client) ExecuteRequestContext(ctx context.Context, apiPath string, req Request, resPtr Response) error {
-	if c == nil || c.privateKey == nil || c.publicKey == nil {
+	if c == nil || c.privateKey == nil || c.publicKey == nil || !validHeaderIdentity(c.MerchantID, true) || !validHeaderIdentity(c.PartnerID, false) {
 		return errors.New("首信易客户端或密钥未配置")
 	}
 	if ctx == nil || isNilValue(req) || isNilValue(resPtr) {
@@ -385,4 +386,11 @@ func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
 		return errors.New("首信易成功响应缺少requestId")
 	}
 	return nil
+}
+
+func validHeaderIdentity(value string, required bool) bool {
+	if !utf8.ValidString(value) || value != strings.TrimSpace(value) || strings.ContainsAny(value, "\x00\r\n") || len(value) > 128 {
+		return false
+	}
+	return required && value != "" || !required
 }

@@ -255,6 +255,25 @@ func TestNewClientRejectsUnsafeGatewayAddress(t *testing.T) {
 	}
 }
 
+func TestNewClientRejectsUnsafeHeaderIdentity(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		merchant, partner string
+	}{
+		{merchant: " merchant", partner: "partner"},
+		{merchant: "merchant\r\nInjected", partner: "partner"},
+		{merchant: "merchant", partner: " partner"},
+		{merchant: "merchant", partner: "partner\nInjected"},
+	} {
+		if client, err := NewClient(tc.merchant, tc.partner, key, &key.PublicKey, "https://fixture.invalid"); client != nil || err == nil {
+			t.Fatalf("unsafe 首信易 header identity was accepted: %#v", tc)
+		}
+	}
+}
+
 func TestExecuteRequestRejectsUnsafePath(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

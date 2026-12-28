@@ -22,6 +22,8 @@ client.SetHTTPClient(&http.Client{Timeout: 30 * time.Second})
 
 `NewClient` 和 `SetBaseURL` 会拒绝带查询串、片段、用户信息或路径穿越的网关地址。`ExecuteRequestContext` 只接受固定 API 路径。成功响应在 hmac 验证后还要绑定商户号和原请求号，跨商户、跨请求或重复 JSON 字段会被拒绝。平台 `ERROR` 报文可以按协议缺少 hmac，但公开错误只保留稳定业务码，不返回平台描述或 `cause` 原文。
 
+商户号和服务商号会进入 HTTP header，初始化和每次请求都会拒绝空白、控制字符、无效 UTF-8 和过长身份值。
+
 ## 统一收单、查单和退款
 
 ```go
