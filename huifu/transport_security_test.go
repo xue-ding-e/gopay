@@ -145,3 +145,9 @@ func TestHuifuRejectsNonStringIdentityFields(t *testing.T) {
 		t.Fatal("numeric callback product_id was accepted")
 	}
 }
+
+func TestDecodeResponseRequiresInitializedClient(t *testing.T) {
+	if response, err := (&Client{}).decodeResponse(http.StatusOK, []byte(`{"sign":"x","data":{}}`)); response != nil || err == nil {
+		t.Fatal("uninitialized response decoder did not return an error")
+	}
+}
