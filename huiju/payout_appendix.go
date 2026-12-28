@@ -1,8 +1,14 @@
 package huiju
 
-// 产品类型
+// ProductCodeDailyOrder is the 7x24 settlement-account remit product.
+const ProductCodeDailyOrder = "BANK_PAY_DAILY_ORDER"
+
+// ProductCodeMatEndowmentOrder is the remit product using the receiving-account balance.
+const ProductCodeMatEndowmentOrder = "BANK_PAY_MAT_ENDOWMENT_ORDER"
+
+// O朝夕付 is kept for compatibility with the original SDK naming.
 const (
-	O朝夕付 = "BANK_PAY_DAILY_ORDER"
+	O朝夕付 = ProductCodeDailyOrder
 )
 
 // 账户类型

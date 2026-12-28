@@ -17,8 +17,6 @@ const (
 
 var batchRemitOrder = aggregateOrder
 
-const batchRemitProductR = "BANK_PAY_MAT_ENDOWMENT_ORDER"
-
 // BatchRemitDetail is one detail in a V2.0 batch remit. Account and name are
 // encrypted inside the SDK and never appear in the JSON envelope as plaintext.
 type BatchRemitDetail struct {
@@ -86,7 +84,7 @@ func (r BatchRemitRequest) validate() error {
 	if r.CallbackURL != "" && (utf8.RuneCountInString(r.CallbackURL) > 140 || !validOrderURL(r.CallbackURL)) {
 		return ErrInput
 	}
-	if r.FirstProductCode != "" && r.FirstProductCode != O朝夕付 && r.FirstProductCode != batchRemitProductR {
+	if r.FirstProductCode != "" && r.FirstProductCode != ProductCodeDailyOrder && r.FirstProductCode != ProductCodeMatEndowmentOrder {
 		return ErrInput
 	}
 	seen := make(map[string]struct{}, len(r.Details))
@@ -228,7 +226,7 @@ func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[s
 		putIf(item, "receiver_bank_channel_no", d.ReceiverBankChannelNo)
 		details = append(details, item)
 	}
-	data := map[string]any{"product_code": O朝夕付, "merchant_batch_no": req.MerchantBatchNo, "details": details}
+	data := map[string]any{"product_code": ProductCodeDailyOrder, "merchant_batch_no": req.MerchantBatchNo, "details": details}
 	putIf(data, "callback_url", req.CallbackURL)
 	putIf(data, "first_product_code", req.FirstProductCode)
 	return data, nil

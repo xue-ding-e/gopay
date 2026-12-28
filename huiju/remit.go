@@ -66,7 +66,7 @@ func (c *FastpayClient) SubmitRemit(ctx context.Context, x RemitRequest) (*Remit
 	if err := x.validate(); err != nil {
 		return nil, err
 	}
-	data := map[string]any{"merchant_order_no": x.OrderNo, "product_code": O朝夕付, "receiver_account_type": x.AccountType,
+	data := map[string]any{"merchant_order_no": x.OrderNo, "product_code": ProductCodeDailyOrder, "receiver_account_type": x.AccountType,
 		"paid_amount": x.Amount, "is_checked": "201", "paid_desc": x.Description, "paid_use": x.Use}
 	putIf(data, "trade_merchant_no", x.TradeMerchant)
 	putIf(data, "callback_url", x.CallbackURL)
