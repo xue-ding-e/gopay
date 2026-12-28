@@ -34,9 +34,14 @@ func (c *Client) VerifyCallback(raw []byte) (*AsyncNotify, error) {
 	var respCode, respDesc, sign string
 	_ = json.Unmarshal(envelope["resp_code"], &respCode)
 	_ = json.Unmarshal(envelope["resp_desc"], &respDesc)
-	var sysID, productID string
-	_ = json.Unmarshal(envelope["sys_id"], &sysID)
-	_ = json.Unmarshal(envelope["product_id"], &productID)
+	sysID, _, err := optionalStringField(envelope, "sys_id")
+	if err != nil {
+		return nil, &SignatureError{Message: "回调sys_id类型无效"}
+	}
+	productID, _, err := optionalStringField(envelope, "product_id")
+	if err != nil {
+		return nil, &SignatureError{Message: "回调product_id类型无效"}
+	}
 	if sysID != "" && sysID != c.SysID || productID != "" && productID != c.ProductID {
 		return nil, &SignatureError{Message: "回调外层商户身份不匹配"}
 	}

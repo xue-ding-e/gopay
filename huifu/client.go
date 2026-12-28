@@ -284,9 +284,20 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	if err := decoder.Decode(&data); err != nil {
 		return nil, fmt.Errorf("汇付响应data解析失败: %w", err)
 	}
-	var sysID, productID string
-	_ = json.Unmarshal(outer["sys_id"], &sysID)
-	_ = json.Unmarshal(outer["product_id"], &productID)
+	sysID, sysPresent, err := optionalStringField(outer, "sys_id")
+	if err != nil {
+		return nil, &SignatureError{Message: "响应sys_id类型无效"}
+	}
+	productID, productPresent, err := optionalStringField(outer, "product_id")
+	if err != nil {
+		return nil, &SignatureError{Message: "响应product_id类型无效"}
+	}
+	if !sysPresent {
+		sysID = ""
+	}
+	if !productPresent {
+		productID = ""
+	}
 	if sysID != "" && sysID != c.SysID {
 		return nil, &SignatureError{Message: "响应商户身份不匹配"}
 	}
@@ -302,6 +313,18 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 		SysID:      sysID,
 		ProductID:  productID,
 	}, nil
+}
+
+func optionalStringField(fields map[string]json.RawMessage, name string) (string, bool, error) {
+	raw, ok := fields[name]
+	if !ok || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return "", false, nil
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", true, err
+	}
+	return value, true, nil
 }
 
 // VerifyDataSignature verifies a provider signature over an exact data JSON

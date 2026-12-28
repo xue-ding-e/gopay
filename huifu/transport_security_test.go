@@ -121,3 +121,17 @@ func TestHuifuRejectsSignedResponseFromAnotherProduct(t *testing.T) {
 		t.Fatal("response from another product was accepted")
 	}
 }
+
+func TestHuifuRejectsNonStringIdentityFields(t *testing.T) {
+	_, _, merchantPriv, _, _, platformPub := huifuFixtureKeys(t)
+	client, err := NewClient(Config{ProductID: "PRODUCT", SysID: "MERCHANT", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.decodeResponse(http.StatusOK, []byte(`{"sign":"a","sys_id":123,"data":{"resp_code":"00000000"}}`)); err == nil {
+		t.Fatal("numeric sys_id was accepted")
+	}
+	if _, err := client.VerifyCallback([]byte(`{"sign":"a","product_id":123,"resp_data":"{}"}`)); err == nil {
+		t.Fatal("numeric callback product_id was accepted")
+	}
+}
