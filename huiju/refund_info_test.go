@@ -67,6 +67,10 @@ func TestQueryRefundInfo(t *testing.T) {
 			}
 		})
 	}
+	wrongMerchant := strings.Replace(refundInfo23, `"r1_MerchantNo":"M"`, `"r1_MerchantNo":"OTHER"`, 1)
+	if r, err := refundInfoClient(t, wrongMerchant, true).QueryRefundInfo(t.Context(), "ORDER"); r != nil || !errors.Is(err, ErrIdentity) {
+		t.Fatal("refund info from another merchant was accepted")
+	}
 	const none = `{"r0_Version":"2.3","r1_MerchantNo":"M","r2_OrderNo":"ORDER","rb_Code":"20090022","rc_CodeMsg":"none","hmac":"b248fa74586bfada09d2f5bf20cc462b"}`
 	r, err := refundInfoClient(t, none, true).QueryRefundInfo(t.Context(), "ORDER")
 	if err != nil || r.Code != "20090022" || r.Records != nil || r.MatchesOrderAmount("1.00") || r.RemainOrderAmount != "" {

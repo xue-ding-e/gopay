@@ -64,7 +64,7 @@ func (c *JoinClient) queryRefundInfo(ctx context.Context, orderNo, version strin
 	if err != nil {
 		return nil, err
 	}
-	if v["r2_OrderNo"] != orderNo || v["r0_Version"] != "" && v["r0_Version"] != "2.3" || v["rb_Code"] == "" {
+	if v["r1_MerchantNo"] != c.MerchantNo || v["r2_OrderNo"] != orderNo || v["r0_Version"] != "" && v["r0_Version"] != "2.3" || v["rb_Code"] == "" {
 		return nil, ErrIdentity
 	}
 	var r = RefundInfoResponse{
