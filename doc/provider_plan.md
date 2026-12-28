@@ -40,6 +40,45 @@ Provider 使用协议或机构的稳定英文名作为 Go 包名。
 
 SDK 需要为网关层提供足够细的协议方法，并允许调用方注入 HTTP 策略、上下文和必要的签验实现。SDK 不应把业务数据库、订单状态机、渠道熔断或资金记账放入 Provider 包。后续拆分网络 IO 服务和签验服务时，业务侧可以替换实现，业务接口保持稳定。
 
+```mermaid
+flowchart LR
+    B[支付业务服务] --> C[支付能力契约]
+    C --> P[GoPay Provider]
+    P --> IO[网络 IO 边界]
+    P --> S[签名与验签边界]
+    P --> F[离线协议 fixture]
+    IO --> G[支付机构网关]
+    S --> K[本地密钥服务或受控签验服务]
+    G --> IO
+    IO --> P
+    P --> C
+    C --> B
+```
+
+业务服务只保存支付意图、幂等键和已核对的状态。支付能力契约以细粒度方法表达下单、查单、退款、关单、通知验签和代付查询。Provider 只组合协议字段和已认证证据，网络 IO 与签验服务可以在后续拆分中独立替换。
+
+```mermaid
+sequenceDiagram
+    participant B as 业务服务
+    participant C as 能力契约
+    participant P as Provider
+    participant S as 签验边界
+    participant I as IO 边界
+    participant G as 支付机构
+    B->>C: 固定订单、金额、产品和幂等意图
+    C->>P: 调用一个细粒度协议方法
+    P->>S: 请求签名或响应验签
+    S-->>P: 签名结果或认证结论
+    P->>I: 发送一次受控 HTTP 请求
+    I->>G: 协议报文
+    G-->>I: 原始响应或通知
+    I-->>P: 原始字节和安全元数据
+    P->>S: 验证签名和字段字面量
+    P->>P: 核对商户、原单、金额和状态
+    P-->>C: 已认证证据或未知结果
+    C-->>B: 业务状态机继续处理
+```
+
 ## 5. 协议和安全规则
 
 1. 金额和签名字段使用字符串或 `json.Number` 保留原始字面量。禁止先转成 `float64` 再重建签名串。
