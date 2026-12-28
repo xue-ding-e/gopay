@@ -261,6 +261,9 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 }
 
 func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
+	if c == nil || c.merchantConfig == nil {
+		return nil, errors.New("汇付客户端未初始化")
+	}
 	var outer map[string]json.RawMessage
 	if err := paywire.DecodeObject(raw, MaxResponseBody, &outer); err != nil {
 		return nil, fmt.Errorf("汇付响应JSON解析失败: %w", err)
