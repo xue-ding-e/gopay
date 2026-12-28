@@ -1,6 +1,7 @@
 package yeepay
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -58,5 +59,18 @@ func TestPayoutNilClient(t *testing.T) {
 	}
 	if _, err := client.QueryPayout("PAYOUTTEST_1"); err == nil {
 		t.Fatal("nil client must fail before I/O")
+	}
+}
+
+func TestPayoutQueryContextCancellation(t *testing.T) {
+	var service offlineService
+	c, err := NewClientWithSecurity(Config{AppKey: "a", MerchantNo: "m"}, &service)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.QueryPayoutContext(ctx, "PAYOUTTEST_1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("payout query cancellation lost: %v", err)
 	}
 }

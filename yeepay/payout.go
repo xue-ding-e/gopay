@@ -33,6 +33,11 @@ func (c *Client) CreatePayoutContext(ctx context.Context, params map[string]stri
 
 // QueryPayout 按原请求号查询企业付款结果，不触发重新付款。
 func (c *Client) QueryPayout(requestNo string) (json.RawMessage, error) {
+	return c.QueryPayoutContext(context.Background(), requestNo)
+}
+
+// QueryPayoutContext queries one original payout request with caller cancellation.
+func (c *Client) QueryPayoutContext(ctx context.Context, requestNo string) (json.RawMessage, error) {
 	if c == nil {
 		return nil, errors.New("易宝客户端未初始化")
 	}
@@ -42,7 +47,7 @@ func (c *Client) QueryPayout(requestNo string) (json.RawMessage, error) {
 	if requestNo == "" || len(requestNo) > 32 {
 		return nil, errors.New("易宝付款请求号必须为 1 至 32 个字符")
 	}
-	var data, err = c.GetQuery(accountPayoutQueryPath, map[string]string{
+	var data, err = c.GetQueryContext(ctx, accountPayoutQueryPath, map[string]string{
 		"merchantNo": c.MerchantNo, "requestNo": requestNo,
 	})
 	return parsePayoutResponse(data, err)
