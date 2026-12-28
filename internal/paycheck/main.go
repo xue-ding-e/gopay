@@ -18,7 +18,7 @@ import (
 
 const prefix = "github.com/go-pay/gopay/"
 
-var packages = []string{"yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "internal/paycheck", "internal/paywire"}
+var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "internal/paycheck", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 
 func main() {
@@ -51,7 +51,7 @@ func main() {
 func run(stage string) error {
 	switch stage {
 	case "fmt-check":
-		cmd := exec.Command("gofmt", "-l", "yeepay", "huiju", "huifu", "shouxinyi", "internal/paycheck", "internal/paywire")
+		cmd := exec.Command("gofmt", "-l", "body_map.go", "body_map_test.go", "constant.go", "error.go", "gopay_test.go", "yeepay", "huiju", "huifu", "shouxinyi", "internal/paycheck", "internal/paywire")
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()
 		if err != nil {
@@ -77,7 +77,7 @@ func run(stage string) error {
 			args = append(args, "-cover")
 		}
 		for _, p := range packages {
-			args = append(args, "./"+p)
+			args = append(args, packageGoPath(p))
 		}
 		var buf bytes.Buffer
 		cmd := exec.Command("go", args...)
@@ -107,7 +107,7 @@ type counts struct {
 func report(r io.Reader, paths []string) error {
 	results := make(map[string]*counts)
 	for _, p := range paths {
-		results[prefix+p] = new(counts)
+		results[packageImportPath(p)] = new(counts)
 	}
 	decoder := json.NewDecoder(r)
 	for {
@@ -154,11 +154,25 @@ func report(r io.Reader, paths []string) error {
 	}
 	var err error
 	for _, p := range paths {
-		c := results[prefix+p]
+		c := results[packageImportPath(p)]
 		fmt.Printf("package %s ran=%d passed=%d skipped=%d failed=%d %s %s\n", p, c.ran, c.passed, c.skipped, c.failed, c.coverage, c.seed)
 		if !c.done || c.ran == 0 || c.passed != c.ran || c.skipped+c.failed != 0 {
 			err = errors.Join(err, fmt.Errorf("%s: incomplete or unsuccessful tests", p))
 		}
 	}
 	return err
+}
+
+func packageGoPath(path string) string {
+	if path == "." {
+		return "."
+	}
+	return "./" + path
+}
+
+func packageImportPath(path string) string {
+	if path == "." {
+		return strings.TrimSuffix(prefix, "/")
+	}
+	return prefix + path
 }
