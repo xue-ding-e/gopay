@@ -17,7 +17,7 @@ type BusinessError struct {
 }
 
 func (e *BusinessError) Error() string {
-	return fmt.Sprintf("首信易业务错误[%s]: %s", e.Code, e.Message)
+	return fmt.Sprintf("首信易业务错误[%s]", e.Code)
 }
 
 func businessResponseError(data, merchantID, partnerID, requestID string) error {
@@ -43,13 +43,7 @@ func businessResponseError(data, merchantID, partnerID, requestID string) error 
 	if code == "" {
 		return errors.New("首信易异常响应缺少错误码")
 	}
-	message := strings.TrimSpace(response.ErrorMsg)
-	if message == "" {
-		message = strings.TrimSpace(response.Error)
-	}
-	if message == "" {
-		message = "渠道返回业务异常"
-	}
-	// cause may contain submitted personal/bank fields; preserve it only in the decoded response.
-	return &BusinessError{Code: code, Message: message, MerchantID: response.MerchantID, RequestID: response.RequestID}
+	// Provider descriptions and causes may contain submitted personal or bank
+	// fields. Keep only the documented code in the public error string.
+	return &BusinessError{Code: code, Message: "渠道返回业务异常", MerchantID: response.MerchantID, RequestID: response.RequestID}
 }

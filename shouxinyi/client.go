@@ -100,6 +100,9 @@ func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicK
 	if strings.TrimSpace(baseURL) == "" {
 		baseURL = BaseUrl
 	}
+	if !paywire.BaseURL(baseURL) {
+		return nil, errors.New("首信易网关地址无效")
+	}
 	return &Client{
 		MerchantID: merchantID,
 		PartnerID:  partnerID,
@@ -115,8 +118,9 @@ func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicK
 // SetBaseURL overrides the provider origin for a controlled test or approved
 // environment. Production should keep the official HTTPS origin.
 func (c *Client) SetBaseURL(baseURL string) {
-	if c != nil && strings.TrimSpace(baseURL) != "" {
-		c.baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	baseURL = strings.TrimSpace(baseURL)
+	if c != nil && baseURL != "" && paywire.BaseURL(baseURL) {
+		c.baseURL = strings.TrimRight(baseURL, "/")
 	}
 }
 
@@ -280,6 +284,9 @@ func (c *Client) verifyResponse(response, rhmac string) error {
 // 通用响应处理函数
 func (c *Client) processResponse(responseData string, resPtr Response) error {
 	// 解析响应
+	if err := paywire.Object([]byte(responseData), maxResponseBody); err != nil {
+		return fmt.Errorf("解析响应失败: %w", err)
+	}
 	if err := json.Unmarshal([]byte(responseData), resPtr); err != nil {
 		return fmt.Errorf("解析响应失败: %v", err)
 	}
@@ -304,6 +311,9 @@ func (c *Client) ExecuteRequestContext(ctx context.Context, apiPath string, req 
 	if ctx == nil || isNilValue(req) || isNilValue(resPtr) {
 		return errors.New("首信易请求参数为空")
 	}
+	if !paywire.Path(apiPath) {
+		return errors.New("首信易请求路径无效")
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -326,13 +336,19 @@ func (c *Client) ExecuteRequestContext(ctx context.Context, apiPath string, req 
 	if err := c.processResponse(responseData, resPtr); err != nil {
 		return err
 	}
+	if strings.TrimSpace(resPtr.GetHmac()) == "" {
+		if err := businessResponseError(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
+			return err
+		}
+		return errors.New("首信易成功响应缺少签名")
+	}
+	if err := bindResponseIdentity(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
+		return err
+	}
 	// 官方异常协议的 ERROR 可以无 hmac；先保留业务错误，不把它误报成成功响应缺签。
 	// processResponse 已验证所有非空签名，因此带有无效签名的 ERROR 也不能通过。
 	if err := businessResponseError(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
 		return err
-	}
-	if strings.TrimSpace(resPtr.GetHmac()) == "" {
-		return errors.New("首信易成功响应缺少签名")
 	}
 	return nil
 }
@@ -347,4 +363,26 @@ func isNilValue(value any) bool {
 	default:
 		return false
 	}
+}
+
+func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
+	var response struct {
+		MerchantID string `json:"merchantId"`
+		PartnerID  string `json:"partnerId"`
+		RequestID  string `json:"requestId"`
+		Status     string `json:"status"`
+	}
+	if err := paywire.DecodeObject([]byte(raw), maxResponseBody, &response); err != nil {
+		return fmt.Errorf("首信易响应身份解析失败: %w", err)
+	}
+	if response.MerchantID != merchantID || response.PartnerID != "" && response.PartnerID != partnerID {
+		return errors.New("首信易响应商户身份不一致")
+	}
+	if response.RequestID != "" && response.RequestID != requestID {
+		return errors.New("首信易响应订单号不一致")
+	}
+	if response.Status != TransferStatusError && response.RequestID == "" {
+		return errors.New("首信易成功响应缺少requestId")
+	}
+	return nil
 }

@@ -20,6 +20,8 @@ client.SetHTTPClient(&http.Client{Timeout: 30 * time.Second})
 
 私钥和平台公钥以已经解析的 `*rsa.PrivateKey`、`*rsa.PublicKey` 传入。`baseURL` 可用于受控联调环境。生产环境应使用官方 HTTPS 地址，并保持证书校验开启。
 
+`NewClient` 和 `SetBaseURL` 会拒绝带查询串、片段、用户信息或路径穿越的网关地址。`ExecuteRequestContext` 只接受固定 API 路径。成功响应在 hmac 验证后还要绑定商户号和原请求号，跨商户、跨请求或重复 JSON 字段会被拒绝。平台 `ERROR` 报文可以按协议缺少 hmac，但公开错误只保留稳定业务码，不返回平台描述或 `cause` 原文。
+
 ## 统一收单、查单和退款
 
 ```go

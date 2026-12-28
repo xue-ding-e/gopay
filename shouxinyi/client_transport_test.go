@@ -64,7 +64,7 @@ func encryptedReply(t *testing.T, w http.ResponseWriter, key *rsa.PrivateKey, pa
 
 func signedReply(t *testing.T, key *rsa.PrivateKey) string {
 	t.Helper()
-	payload := `{"status":"SUCCESS","code":"0000"}`
+	payload := `{"status":"SUCCESS","code":"0000","merchantId":"merchant","partnerId":"partner","requestId":"test-request"}`
 	sorted, err := utils.GetMapSortJson(payload)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func signedReply(t *testing.T, key *rsa.PrivateKey) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(map[string]string{"status": "SUCCESS", "code": "0000", "hmac": signature})
+	data, err := json.Marshal(map[string]string{"status": "SUCCESS", "code": "0000", "merchantId": "merchant", "partnerId": "partner", "requestId": "test-request", "hmac": signature})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,55 @@ func TestBusinessErrorPreservesObservedFieldsWithoutLeakingCause(t *testing.T) {
 	if business.RequestID != "" {
 		t.Fatal("request context was invented as a provider-returned request ID")
 	}
-	if strings.Contains(err.Error(), "private-bank-field") {
+	if strings.Contains(err.Error(), "private-bank-field") || strings.Contains(err.Error(), "订单不存在") {
 		t.Fatal("provider diagnostic cause leaked into public error")
+	}
+}
+
+func TestNewClientRejectsUnsafeGatewayAddress(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, baseURL := range []string{
+		"http://gateway.example",
+		"https://gateway.example/?next=https://other.example",
+		"https://gateway.example/../other",
+		"https://gateway.example/path#fragment",
+	} {
+		if client, err := NewClient("merchant", "partner", key, &key.PublicKey, baseURL); client != nil || err == nil {
+			t.Fatalf("unsafe 首信易 gateway was accepted: %q", baseURL)
+		}
+	}
+}
+
+func TestExecuteRequestRejectsUnsafePath(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient("merchant", "partner", key, &key.PublicKey, "https://fixture.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response ResponseObject
+	for _, path := range []string{"", "test", "/test?query=1", "/test/../other", "/路径"} {
+		if err := client.ExecuteRequestContext(t.Context(), path, testRequest(), &response); err == nil {
+			t.Fatalf("unsafe 首信易 path was accepted: %q", path)
+		}
+	}
+}
+
+func TestShouxinyiRejectsDuplicateResponseAndWrongIdentity(t *testing.T) {
+	client := &Client{MerchantID: "merchant", PartnerID: "partner"}
+	var response ResponseObject
+	if err := client.processResponse(`{"status":"SUCCESS","status":"FAILED"}`, &response); err == nil {
+		t.Fatal("duplicate response field was accepted")
+	}
+	if err := bindResponseIdentity(`{"status":"SUCCESS","merchantId":"other","requestId":"test-request"}`, "merchant", "partner", "test-request"); err == nil {
+		t.Fatal("response from another merchant was accepted")
+	}
+	if err := bindResponseIdentity(`{"status":"SUCCESS","merchantId":"merchant","requestId":"other"}`, "merchant", "partner", "test-request"); err == nil {
+		t.Fatal("response for another request was accepted")
 	}
 }
