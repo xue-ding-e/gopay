@@ -176,7 +176,7 @@ func TestExecuteRequestContextTransport(t *testing.T) {
 			}
 			if tc.status != 200 {
 				var httpErr *HTTPError
-				if !errors.As(err, &httpErr) || httpErr.StatusCode != 502 || strings.Contains(err.Error(), "6222") {
+				if !errors.As(err, &httpErr) || httpErr.StatusCode != 502 || strings.Contains(err.Error(), "6222") || strings.Contains(err.Error(), "test-request") {
 					t.Fatalf("unsafe HTTP error: %v", err)
 				}
 			}

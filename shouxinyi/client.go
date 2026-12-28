@@ -29,7 +29,7 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("首信易HTTP错误: status=%d requestId=%s code=%s message=%s", e.StatusCode, e.RequestID, e.Code, e.Message)
+	return fmt.Sprintf("首信易HTTP错误: status=%d code=%s", e.StatusCode, e.Code)
 }
 
 type Client struct {
