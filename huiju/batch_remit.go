@@ -3,6 +3,8 @@ package huiju
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/go-pay/gopay/internal/paywire"
@@ -14,6 +16,8 @@ const (
 )
 
 var batchRemitOrder = aggregateOrder
+
+const batchRemitProductR = "BANK_PAY_MAT_ENDOWMENT_ORDER"
 
 // BatchRemitDetail is one detail in a V2.0 batch remit. Account and name are
 // encrypted inside the SDK and never appear in the JSON envelope as plaintext.
@@ -82,7 +86,7 @@ func (r BatchRemitRequest) validate() error {
 	if r.CallbackURL != "" && (utf8.RuneCountInString(r.CallbackURL) > 140 || !validOrderURL(r.CallbackURL)) {
 		return ErrInput
 	}
-	if r.FirstProductCode != "" && r.FirstProductCode != "BANK_PAY_DAILY_ORDER" && r.FirstProductCode != "BANK_PAY_MAT_ENDOW" {
+	if r.FirstProductCode != "" && r.FirstProductCode != O朝夕付 && r.FirstProductCode != batchRemitProductR {
 		return ErrInput
 	}
 	seen := make(map[string]struct{}, len(r.Details))
@@ -99,13 +103,14 @@ func (r BatchRemitRequest) validate() error {
 }
 
 func (d BatchRemitDetail) validate() error {
-	if !batchRemitOrder.MatchString(d.MerchantOrderNo) || len(d.MerchantOrderNo) > 30 || d.ReceiverAccountNo == "" || d.ReceiverName == "" || !requestAmount.MatchString(d.PaidAmount) || aggregateCents(d.PaidAmount) == "" {
+	whole, _, _ := strings.Cut(d.PaidAmount, ".")
+	if !batchRemitOrder.MatchString(d.MerchantOrderNo) || len(d.MerchantOrderNo) > 30 || d.ReceiverAccountNo == "" || d.ReceiverName == "" || !requestAmount.MatchString(d.PaidAmount) || len(whole) > 10 || aggregateCents(d.PaidAmount) == "" {
 		return ErrInput
 	}
 	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || d.ReceiverAccountType == "204" && d.ReceiverBankChannelNo == "" {
 		return ErrInput
 	}
-	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || utf8.RuneCountInString(d.PaidDesc) > 30 || len(d.ReceiverBankChannelNo) > 15 {
+	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || d.PaidDesc == "" || utf8.RuneCountInString(d.PaidDesc) > 30 || len(d.TradeMerchantNo) > 15 || len(d.ReceiverBankChannelNo) > 15 {
 		return ErrInput
 	}
 	return nil
@@ -123,6 +128,12 @@ func validRemitUse(value string) bool {
 // SubmitBatchRemit submits a V2.0 batch. It requires local RSA/AES keys
 // because each detail has its own encrypted sensitive fields.
 func (c *FastpayClient) SubmitBatchRemit(ctx context.Context, req BatchRemitRequest) (*BatchRemitResult, error) {
+	if ctx == nil {
+		return nil, ErrInput
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := req.validate(); err != nil || c == nil || c.security != nil {
 		if err != nil {
 			return nil, err
@@ -145,7 +156,14 @@ func (c *FastpayClient) SubmitBatchRemit(ctx context.Context, req BatchRemitRequ
 	if err != nil {
 		return nil, err
 	}
-	return parseBatchRemitResult(resp, req.MerchantBatchNo)
+	result, err := parseBatchRemitResult(resp, req.MerchantBatchNo)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateBatchRemitAcknowledgement(result, req); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // QueryBatchRemit queries the original immutable batch number.
@@ -157,7 +175,14 @@ func (c *FastpayClient) QueryBatchRemit(ctx context.Context, batchNo string) (*B
 	if err != nil {
 		return nil, err
 	}
-	return parseBatchRemitResult(resp, batchNo)
+	result, err := parseBatchRemitResult(resp, batchNo)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateBatchRemitResult(result, true, false); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // VerifyBatchRemitNotify verifies an asynchronous batch notification and
@@ -173,7 +198,14 @@ func (c *FastpayClient) VerifyBatchRemitNotify(ctx context.Context, raw []byte, 
 	if resp.Method != "" && resp.Method != MethodBatchRemit || resp.RespCode != "" {
 		return nil, ErrIdentity
 	}
-	return parseBatchRemitResult(resp, batchNo)
+	result, err := parseBatchRemitResult(resp, batchNo)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateBatchRemitResult(result, false, true); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[string]any, error) {
@@ -223,4 +255,191 @@ func parseBatchRemitResult(resp *FastpayResp, batchNo string) (*BatchRemitResult
 		return nil, ErrIdentity
 	}
 	return &result, nil
+}
+
+func validateBatchRemitAcknowledgement(result *BatchRemitResult, req BatchRemitRequest) error {
+	if result == nil || result.SubmitStatus == "" || result.Status != result.SubmitStatus || result.Status != "201" && result.Status != "204" {
+		return ErrIdentity
+	}
+	requestCount, err := batchRemitCount(result.RequestCount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	acceptCount, err := batchRemitCount(result.AcceptCount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	requestAmount, err := batchRemitAmount(result.RequestAmount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	acceptAmount, err := batchRemitAmount(result.AcceptAmount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	expectedAmount, err := batchRemitRequestAmount(req)
+	if err != nil || requestCount != len(req.Details) || requestAmount != expectedAmount || acceptCount > requestCount || acceptAmount > requestAmount {
+		return ErrIdentity
+	}
+	if result.Status == "201" && (acceptCount != requestCount || acceptAmount != requestAmount) {
+		return ErrIdentity
+	}
+	return nil
+}
+
+func validateBatchRemitResult(result *BatchRemitResult, requireProcess, requireCompleteTime bool) error {
+	if result == nil || result.Status != "201" && result.Status != "202" && result.Status != "203" && result.Status != "204" || len(result.Details) == 0 {
+		return ErrIdentity
+	}
+	if !requireProcess && result.Status != "203" {
+		return ErrIdentity
+	}
+	requestCount, err := batchRemitCount(result.RequestCount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	acceptCount, err := batchRemitCount(result.AcceptCount, true)
+	if err != nil || acceptCount != len(result.Details) || acceptCount > requestCount {
+		return ErrIdentity
+	}
+	requestAmount, err := batchRemitAmount(result.RequestAmount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	acceptAmount, err := batchRemitAmount(result.AcceptAmount, true)
+	if err != nil || acceptAmount > requestAmount {
+		return ErrIdentity
+	}
+	successCount, err := batchRemitCount(result.SuccessCount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	failCount, err := batchRemitCount(result.FailCount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	processCount, err := batchRemitCount(result.ProcessCount, requireProcess)
+	if err != nil {
+		return ErrIdentity
+	}
+	successAmount, err := batchRemitAmount(result.SuccessAmount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	failAmount, err := batchRemitAmount(result.FailAmount, true)
+	if err != nil {
+		return ErrIdentity
+	}
+	processAmount, err := batchRemitAmount(result.ProcessAmount, requireProcess)
+	if err != nil {
+		return ErrIdentity
+	}
+	if !requireProcess {
+		processCount = 0
+		processAmount = 0
+	}
+	if successCount+failCount+processCount != acceptCount || successAmount+failAmount+processAmount != acceptAmount {
+		return ErrIdentity
+	}
+	if result.Status == "203" && processCount != 0 {
+		return ErrIdentity
+	}
+
+	var actualSuccessCount, actualFailCount, actualProcessCount int
+	var actualSuccessAmount, actualFailAmount, actualProcessAmount int64
+	seen := make(map[string]struct{}, len(result.Details))
+	for _, detail := range result.Details {
+		if !batchRemitOrder.MatchString(detail.MerchantOrderNo) || len(detail.MerchantOrderNo) > 30 || detail.PlatformSerialNo == "" || detail.ReceiverAccountNo == "" || detail.ReceiverName == "" || detail.CompleteTime == "" && requireCompleteTime {
+			return ErrIdentity
+		}
+		if _, ok := seen[detail.MerchantOrderNo]; ok {
+			return ErrIdentity
+		}
+		seen[detail.MerchantOrderNo] = struct{}{}
+		amount, amountErr := batchRemitAmount(detail.PaidAmount, true)
+		if amountErr != nil {
+			return ErrIdentity
+		}
+		if _, feeErr := batchRemitAmount(detail.Fee, true); feeErr != nil {
+			return ErrIdentity
+		}
+		switch detail.Status {
+		case "205":
+			actualSuccessCount++
+			actualSuccessAmount += amount
+		case "204", "208", "214":
+			actualFailCount++
+			actualFailAmount += amount
+		case "201", "202", "203", "210", "211", "212", "213":
+			actualProcessCount++
+			actualProcessAmount += amount
+		default:
+			return ErrIdentity
+		}
+	}
+	if result.Status == "203" && actualProcessCount != 0 || actualSuccessCount != successCount || actualFailCount != failCount || actualProcessCount != processCount || actualSuccessAmount != successAmount || actualFailAmount != failAmount || actualProcessAmount != processAmount {
+		return ErrIdentity
+	}
+	if _, err := batchRemitAmount(result.FeeSum, false); err != nil {
+		return ErrIdentity
+	}
+	return nil
+}
+
+func batchRemitCount(value FlexString, required bool) (int, error) {
+	s := strings.TrimSpace(value.String())
+	if s == "" {
+		if required {
+			return 0, ErrIdentity
+		}
+		return 0, nil
+	}
+	if len(s) > 9 {
+		return 0, ErrIdentity
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, ErrIdentity
+		}
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, ErrIdentity
+	}
+	return n, nil
+}
+
+func batchRemitAmount(value FlexString, required bool) (int64, error) {
+	s := strings.TrimSpace(value.String())
+	if s == "" {
+		if required {
+			return 0, ErrIdentity
+		}
+		return 0, nil
+	}
+	if !aggregateYuan.MatchString(s) {
+		return 0, ErrIdentity
+	}
+	whole, fraction, _ := strings.Cut(s, ".")
+	normalized := strings.TrimLeft(whole+(fraction + "00")[:2], "0")
+	if normalized == "" {
+		normalized = "0"
+	}
+	amount, err := strconv.ParseInt(normalized, 10, 64)
+	if err != nil {
+		return 0, ErrIdentity
+	}
+	return amount, nil
+}
+
+func batchRemitRequestAmount(req BatchRemitRequest) (int64, error) {
+	var total int64
+	for _, detail := range req.Details {
+		amount, err := batchRemitAmount(FlexString(detail.PaidAmount), true)
+		if err != nil {
+			return 0, err
+		}
+		total += amount
+	}
+	return total, nil
 }

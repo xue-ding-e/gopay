@@ -180,3 +180,30 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 ## 委托付款 V2.0.1
 
 此版走 `/remit`，报文版本为 `2.0`。用 `FastpayClient.SubmitRemit(ctx, instruction)` 提交一次，`201` 仅表示受理。`QueryRemit` 和 `VerifyRemitNotify` 均传入已冻结的同一份指令。查单请求只发送原订单标识和可选报备商户号。终态核对加密收款人、卡号、金额和平台流水，不把明文带回结果。通过 `WithTransport` 为此产品设置独立网络出口，不允许失败后换出口补发。调用示例见 [remit_test.go](../huiju/remit_test.go)。
+
+批量委托付款使用 `SubmitBatchRemit`、`QueryBatchRemit` 和 `VerifyBatchRemitNotify`。`details` 最多 200 条，批量提交同步应答的 `201` 只表示批次已受理。SDK 会把原始请求的笔数和金额与受理应答绑定，并在查询或通知中核对受理汇总、成功/失败/处理中汇总和逐笔明细。批量明细包含收款账户和收款人加密字段，因此批量提交要求本地 RSA/AES 客户端，远程 `FastpaySecurity` 客户端会明确拒绝该能力。
+
+```go
+batch, err := fastpay.SubmitBatchRemit(ctx, huiju.BatchRemitRequest{
+    MerchantBatchNo: batchNo,
+    Details: []huiju.BatchRemitDetail{
+        {
+            MerchantOrderNo:     orderNo,
+            ReceiverAccountNo:   accountNo,
+            ReceiverName:        name,
+            ReceiverAccountType: "201",
+            PaidAmount:          "0.01",
+            IsChecked:           "201",
+            PaidDesc:            "货款",
+            PaidUse:             "204",
+        },
+    },
+})
+if err != nil {
+    return err
+}
+// batch.Status 为 201 只代表受理。随后用 batch.MerchantBatchNo 查询终态。
+_ = batch
+```
+
+批量通知验签成功后，业务层仍需按 `MerchantBatchNo` 做幂等处理，并回写协议要求的小写 `success`。`batch_status=203` 表示批次处理完成，其中可以包含失败明细。网络超时、验签失败或字段不一致都保持未知，不生成新的批次号重试。

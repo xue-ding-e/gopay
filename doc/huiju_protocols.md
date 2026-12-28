@@ -24,7 +24,7 @@
 | 旧聚合 | `www.joinpay.com/trade/*.action` | form 请求，JSON 或页面响应 | MD5，旧接口字段顺序独立 | 通常没有卡资料 | 兼容入口已隔离 |
 | 快捷 | `api.joinpay.com/fastpay`、`/netpay` | JSON envelope | RSA、AES/ECB、`sec_key` | 卡号、姓名、证件、手机号 | 已有主要协议客户端，按商户开通使用 |
 | 人脸 | `api.joinpay.com/fastpay` | JSON envelope | RSA，回调另有签名 | 人脸核身链路字段 | 已有申请、查询、回调验签 |
-| 委托付款 | `api.joinpay.com/remit` | JSON envelope | RSA，敏感字段 AES/ECB | 收款卡号、收款人 | 已有单笔 V2 |
+| 委托付款 | `api.joinpay.com/remit` | JSON envelope | RSA，敏感字段 AES/ECB | 收款卡号、收款人 | 已接入单笔与批量 V2 |
 
 ```mermaid
 flowchart TB
@@ -263,3 +263,136 @@ stateDiagram-v2
 4. 对处理中、未知和冲退状态继续查证
 5. 只有业务事务完成后才向平台回复成功
 6. 不用页面跳转、受理码或 `success` 文本直接增加余额
+
+## 附件逐份整理与官网核对
+
+这一节是本次离线资料整理的长期索引。附件 PDF 是协议证据，网站产品页是产品定位和接入方式证据。网站上的产品介绍不能替代 PDF 的字段、签名顺序、状态码和回调确认规则。密钥配置资料只描述配置步骤，不把密钥、证书、商户号、银行卡、身份证或真实报文写入仓库。
+
+| 资料 | 归属协议 | 已整理内容 | 代码入口 |
+| --- | --- | --- | --- |
+| `汇聚支付聚合支付API接口文档V2.6.12.pdf` | 聚合支付、查单、退款、资金解冻、发货管理 | 版本变更、签名字段、生命周期和回调边界 | `AggregatePrepay`、`AggregateQuery`、`SubmitRefund`、`AggregateClose`、通知验证 |
+| `聚合支付（关单）API接口文档 V1.2.pdf` | 旧关单 `.action` | `p1_MerchantNo`、`p2_OrderNo`、`p3_FrpCode`、`p4_TrxNo` 和 `ra_Status` | `LegacyClose` |
+| `汇聚支付快捷协议支付API文档V1.6.pdf` | 快捷协议、直接支付、网银及公共 JSON envelope | RSA/RSA2、AES/ECB、签名顺序和产品方法矩阵 | `FastpayClient` 及 `fastpay_*` |
+| `快捷人脸核身对接指引.pdf` | 快捷签约和有短支付前置核身 | 页面跳转、异步通知、结果查询及 `face_trx_no` 传递 | `FaceApply`、`FaceQuery`、`VerifyFaceCallback` |
+| `汇聚支付人脸核身接口V1.0.2.pdf` | `faceId.apply`、`faceId.query` 和回调 | 申请、查询、状态、签名与 RSA2 规则 | `fastpay_face.go` |
+| `委托付款API接口V2.0.1.pdf` | 单笔、批量委托付款及批次查询 | 2.0 envelope、单笔与批量字段、状态和回写确认 | `SubmitRemit`、`SubmitBatchRemit`、`QueryBatchRemit` |
+| `配置及获取密钥` | 密钥管理操作 | PKCS8、2048 位 RSA、商户私钥和平台公钥的配置边界 | 不进入运行时 fixture |
+| `secret_key_tools_RSA_win(1).zip` | 密钥生成工具 | 只记录为外部工具输入，不执行、不提交生成结果 | 不进入 SDK |
+
+### 官网产品入口逐级核对
+
+本次使用汇聚支付官网的产品入口逐项核对，入口保留为可复查链接。
+
+1. [官网首页](https://www.joinpay.com/) 的产品中心进入 [产品大全](https://www.joinpay.com/pages/product.html)。
+2. [聚合支付产品页](https://www.joinpay.com/pages/aggregatePay.html) 宣传的场景包括 native 扫码、公众号、小程序、APP 和 H5。官网说明“一次对接支持多款产品”，SDK 仍按协议方法和签名版本分开实现。
+3. [网银支付产品页](https://www.joinpay.com/pages/netSilverPay.html) 说明个人网银和企业网银两类场景，并区分 API 自定义页面和汇聚收银台接入模式。网银跳转页面只能作为调起凭证，不能作为付款成功证据。
+4. [委托付款产品页](https://www.joinpay.com/pages/alternativePay.html) 说明委托付款 P、委托付款 Z、后台/API、单笔/批量和复核能力。官网产品介绍写“API 最大 3000 笔/批”，而 `委托付款API接口V2.0.1.pdf` 的批量字段表及错误码 `300002012` 写 200 笔/批。本 SDK 以当前协议 PDF 的 200 笔接口限制为准，并保留此差异记录，直到商户协议或平台接口版本给出更高上限的正式字段证据。
+
+```mermaid
+flowchart LR
+    H[汇聚官网产品中心] --> A[聚合支付产品页]
+    H --> N[网银支付产品页]
+    H --> R[委托付款产品页]
+    A --> AP[聚合 PDF V2.6.12]
+    N --> FP[快捷协议 PDF V1.6]
+    R --> RP[委托付款 PDF V2.0.1]
+    AP --> SDK[GoPay huiju]
+    FP --> SDK
+    RP --> SDK
+```
+
+## 委托付款 V2.0.1 字段与状态边界
+
+### 公共报文
+
+`pay.singlePay`、`pay.singlePayQuery`、`pay.batchPay` 和 `pay.batchPayQuery` 都通过 `https://api.joinpay.com/remit`，`version` 固定为 `2.0`。公共 envelope 字段按文档参与签名，`sign` 和 `sec_key` 不参与签名。`data` 是 JSON 字符串，批量报文的 `details` 是 JSON 数组。
+
+敏感字段 `receiver_account_no` 和 `receiver_name` 使用同一批次会话 AES 密钥加密，AES 密钥再用汇聚平台 RSA 公钥加密到 `sec_key`。批量场景必须使用持有商户私钥的平台客户端，当前 `FastpaySecurity` 只覆盖顶层敏感字段，因此 `SubmitBatchRemit` 明确拒绝远程签验客户端，避免把明细加密降级成明文或不完整封装。
+
+### 批量提交
+
+PDF 的 `details` 上限为 200 条。每条明细要求订单号、收款账户、收款人、账户类型、金额、复核标记、付款说明和用途。金额是元字符串，最多十位整数和两位小数。对公账户必须填写联行号，`first_product_code` 只接受 `BANK_PAY_DAILY_ORDER` 或 `BANK_PAY_MAT_ENDOWMENT_ORDER`。
+
+同步应答里的 `status=201` 只表示批量请求已受理。SDK 还要求签名后的 `request_count`、`request_amount`、`accept_count` 和 `accept_amount` 与本次请求的冻结批次一致。受理应答不被当成每笔付款成功。
+
+### 批量查询和异步通知
+
+查询返回 `batch_status`、批次汇总和明细。`batch_status=203` 表示批次处理完成，仍然需要逐笔汇总成功、失败和处理中金额。通知资料没有查询响应中的 `process_count` 和 `process_amount`，因此通知只接受 `batch_status=203`，并核对明细全为成功或失败终态。
+
+SDK 对签名通过的响应继续检查以下不变量。
+
+* `accept_count` 等于明细条数，且不超过请求笔数。
+* `accept_amount` 等于明细金额总和，且不超过请求金额。
+* 成功、失败和处理中笔数之和等于受理笔数。
+* 成功、失败和处理中金额之和等于受理金额。
+* 明细订单号唯一，平台流水、加密收款账户、加密收款人和协议要求的金额字段不能为空。
+* `205` 归为成功，`204`、`208`、`214` 归为失败，`201`、`202`、`203`、`210`、`211`、`212`、`213` 归为处理中或中间态。
+
+```mermaid
+stateDiagram-v2
+    [*] --> Accepted: status=201
+    Accepted --> Processing: batch_status=202
+    Accepted --> Completed: batch_status=203
+    Accepted --> Missing: batch_status=204
+    Processing --> Completed: 查询或通知确认逐笔终态
+    Completed --> Success: 明细 205 全部成功
+    Completed --> Mixed: 明细含 204/208/214
+    Completed --> Failed: 明细全部失败
+    Success --> [*]
+    Mixed --> [*]
+    Failed --> [*]
+    Missing --> [*]
+```
+
+收到平台通知并验签后，商户按 PDF 要求回写小写 `success`。这个回写只表示商户已经完成验签和幂等接收，不代表 SDK 自动修改业务余额。
+
+## 旧关单 V1.2
+
+《聚合支付（关单）API接口文档 V1.2.pdf》使用 `https://www.joinpay.com/trade/closeOrder.action`。请求签名顺序是 `p1_MerchantNo`、`p2_OrderNo`、`p3_FrpCode`、`p4_TrxNo`，响应签名顺序是 `r1_MerchantNo`、`ra_Status`、`rb_Code`、`rc_CodeMsg`。MD5 或 RSA 由商户配置决定，签名字段按原始值拼接，不能 URL 编码后再签名。
+
+`LegacyClose` 只返回经过签名的关单受理结果。`ra_Status=100` 也只说明关单请求成功受理，业务仍应使用原订单查单确认最终状态。已付款订单、快捷协议订单和退款流程不能套用旧关单接口。
+
+## 快捷协议和人脸核身
+
+《汇聚支付快捷协议支付API文档V1.6.pdf》规定公共 JSON envelope 按 ASCII 字段名排序签名，`sign` 和 `sec_key` 排除在签名之外。`sign_type=2` 使用 RSA，`sign_type=3` 使用 RSA2，也就是 SHA-512 with RSA。敏感字段使用 AES/ECB/PKCS5Padding 加密，AES 会话密钥使用平台 RSA 公钥加密。SDK 按原始 `data` 字符串验签，再解析业务 JSON。
+
+《快捷人脸核身对接指引.pdf》规定签约前申请 `faceId.apply`，用户完成页面核身后通过异步通知或查询取得 `face_trx_no`，再将它传入快捷签约短信接口。协议有短支付或直接支付短信接口返回 `JS100043` 时，需先走人脸核身流程。核身链接的跳转成功不等于核身成功，`status=100` 或查询确认的认证成功才可以继续下一步。
+
+《汇聚支付人脸核身接口V1.0.2.pdf》规定申请入口为 `/user`，申请方法是 `faceId.apply`，查询方法是 `faceId.query`，回调方法是 `faceId.apply.callback`。核身结果中的 `face_trx_no`、商户订单号、商户号和状态都要绑定原始请求。状态查询包括成功、失败、未认证、认证中和订单已创建等状态，处理中结果不能当作签约成功。
+
+```mermaid
+sequenceDiagram
+    participant U as 用户
+    participant B as 业务系统
+    participant G as GoPay
+    participant J as 汇聚
+    B->>G: faceId.apply 原订单、姓名、证件和回调地址
+    G->>J: 验签后的申请请求
+    J-->>G: face_url 和 face_trx_no
+    G-->>U: 仅用于跳转的核身链接
+    U->>J: 完成人脸核身
+    J->>B: faceId.apply.callback
+    B->>G: 原始回调和已保存原订单
+    G->>G: 验签并核对商户、订单、face_trx_no、status
+    G-->>B: 认证成功或继续查证
+    B->>G: 快捷签约短信或支付短信
+```
+
+## 密钥配置和资料处理边界
+
+《配置及获取密钥》要求在商户后台完成短信验证，使用密钥工具生成 PKCS8、2048 位 RSA 密钥，上传商户公钥，再获取汇聚平台公钥。快捷、委托付款和聚合支付使用的后台密钥管理区域可能不同，接入时必须按产品协议选择对应区域。
+
+密钥工具 ZIP 只作为人工准备阶段的外部输入。本仓库不执行其中的 GUI 工具，不保存生成的私钥，不读取真实商户密钥，不把平台公钥或商户证书放入测试 fixture。测试只使用进程内生成的临时 RSA 密钥，并在测试结束后丢弃。
+
+```mermaid
+flowchart TD
+    A[商户后台短信验证] --> B[本地生成 PKCS8 RSA 2048 密钥]
+    B --> C[上传商户公钥]
+    C --> D[获取汇聚平台公钥]
+    D --> E{产品}
+    E --> F[聚合签验配置]
+    E --> G[快捷或委托付款新密钥配置]
+    F --> H[只注入运行时密钥存储]
+    G --> H
+    H --> I[日志和仓库禁止出现明文密钥]
+```
