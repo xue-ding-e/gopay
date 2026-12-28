@@ -22,6 +22,8 @@ if err != nil {
 
 `BaseURL` 可以覆盖默认生产或联调地址。生产环境应使用 HTTPS。RSA 是默认模式。商户明确开通国密协议时，设置 `SignType` 为 `BsPaySdk.SIGN_TYPE_SM2`，并提供 SM2 商户私钥与汇付公钥。
 
+自定义 `BaseURL` 只允许 HTTPS、无用户信息、无查询串和无片段的网关地址，测试可以使用回环 HTTP。请求路径必须是不含查询串和路径穿越的固定 API 路径。响应如果回传 `sys_id` 或 `product_id`，GoPay 会绑定当前客户端身份，跨商户或跨产品的签名回包会被拒绝。
+
 `SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。每个请求使用调用方 context，不会修改进程级 `http.DefaultClient`。
 
 ## 聚合支付、查单和退款

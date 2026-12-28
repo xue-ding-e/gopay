@@ -118,6 +118,9 @@ func NewClient(cfg Config) (*Client, error) {
 			baseURL = TestBaseURL
 		}
 	}
+	if !paywire.BaseURL(baseURL) {
+		return nil, errors.New("汇付网关地址无效")
+	}
 	httpClient := cfg.HTTPClient
 	httpClient = huifuHTTPClient(httpClient)
 
@@ -189,7 +192,7 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(path) == "" || !strings.HasPrefix(path, "/") {
+	if !paywire.Path(path) {
 		return nil, errors.New("汇付请求路径无效")
 	}
 	payload, err := requestMap(request)
@@ -286,6 +289,9 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	_ = json.Unmarshal(outer["product_id"], &productID)
 	if sysID != "" && sysID != c.SysID {
 		return nil, &SignatureError{Message: "响应商户身份不匹配"}
+	}
+	if productID != "" && productID != c.ProductID {
+		return nil, &SignatureError{Message: "响应产品身份不匹配"}
 	}
 	return &Response{
 		HTTPStatus: status,

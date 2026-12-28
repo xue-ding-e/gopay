@@ -11,6 +11,8 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 | 请求模型 | 官方 SDK 结构体加 `ExtendInfos` |
 | 响应证据 | `Response.DataRaw` 保留原始 JSON，数字用 `json.Number` |
 | 网络 | 每个客户端可注入独立 `http.Client` 和 context |
+| Endpoint 边界 | 自定义网关必须通过 HTTPS/回环校验，路径不允许查询串、片段或路径穿越 |
+| 回包身份 | 签名通过后继续绑定存在的 `sys_id` 和 `product_id` |
 | 不做的事 | 不写业务订单，不做自动重试，不把受理当成到账 |
 
 ## 当前能力矩阵

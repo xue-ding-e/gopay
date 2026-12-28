@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
 )
 
 func TestInjectedHTTPClientDisablesRedirects(t *testing.T) {
@@ -25,6 +27,44 @@ func TestInjectedHTTPClientDisablesRedirects(t *testing.T) {
 	copyClient, err := client.WithHttpClient(&http.Client{Timeout: time.Second})
 	if err != nil || copyClient.httpClient.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
 		t.Fatal("copied HTTP policy was not restricted")
+	}
+}
+
+func TestNewClientRejectsUnsafeGatewayAddress(t *testing.T) {
+	_, _, merchantPriv, _, _, platformPub := huifuFixtureKeys(t)
+	for _, baseURL := range []string{
+		"http://gateway.example",
+		"https://gateway.example/?next=https://other.example",
+		"https://gateway.example/../other",
+		"https://gateway.example/path#fragment",
+	} {
+		if client, err := NewClient(Config{ProductID: "PRODUCT", SysID: "MERCHANT", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub, BaseURL: baseURL}); client != nil || err == nil {
+			t.Fatalf("unsafe Huifu gateway was accepted: %q", baseURL)
+		}
+	}
+}
+
+func TestExecuteRejectsUnsafePathBeforeTransport(t *testing.T) {
+	_, _, merchantPriv, _, _, platformPub := huifuFixtureKeys(t)
+	var calls int
+	client, err := NewClient(Config{
+		ProductID: "PRODUCT", SysID: "MERCHANT", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub,
+		BaseURL: "https://fixture.invalid",
+		HTTPClient: &http.Client{Transport: huifuRoundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls++
+			return nil, errors.New("unexpected transport")
+		})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"", "foo", "/path?query=1", "/path/../other", "/路径"} {
+		if _, err := client.Execute(t.Context(), path, map[string]any{}); err == nil {
+			t.Fatalf("unsafe Huifu path was accepted: %q", path)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("unsafe path reached transport %d times", calls)
 	}
 }
 
@@ -61,5 +101,23 @@ func TestHuifuRejectsDuplicateEnvelopeFields(t *testing.T) {
 	}
 	if _, err := client.VerifyCallback([]byte(`{"sign":"a","sign":"b","resp_data":"{}"}`)); err == nil {
 		t.Fatal("duplicate callback field accepted")
+	}
+}
+
+func TestHuifuRejectsSignedResponseFromAnotherProduct(t *testing.T) {
+	_, _, merchantPriv, _, platformPriv, platformPub := huifuFixtureKeys(t)
+	platformSigner := &BsPaySdk.MerchSysConfig{RsaMerchPrivateKey: platformPriv, RsaHuifuPublicKey: platformPub}
+	client, err := NewClient(Config{ProductID: "PRODUCT", SysID: "MERCHANT", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const data = `{"resp_code":"00000000","huifu_id":"MERCHANT"}`
+	sign, err := BsPaySdk.Sign(data, platformSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"sign":"` + sign + `","sys_id":"MERCHANT","product_id":"OTHER","data":` + data + `}`
+	if _, err := client.decodeResponse(http.StatusOK, []byte(raw)); err == nil {
+		t.Fatal("response from another product was accepted")
 	}
 }
