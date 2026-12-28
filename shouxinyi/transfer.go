@@ -1,6 +1,9 @@
 package shouxinyi
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // 代付(transferDomestic)API:单笔代付提交/查询 + 异步通知结构。
 // 文档:markdown/支付/首信易/代付API/API_transferDomestic_transferDomestic_single_order.md、
@@ -96,6 +99,11 @@ type TransferNotify struct {
 
 // SingleTransfer 单笔代付提交(签名/AES 加密/发送/解密/验签由 ExecuteRequest 收口)。
 func (c *Client) SingleTransfer(req *TransferOrder) (*TransferOrderResponse, error) {
+	return c.SingleTransferContext(context.Background(), req)
+}
+
+// SingleTransferContext submits one transfer with the caller's deadline and cancellation.
+func (c *Client) SingleTransferContext(ctx context.Context, req *TransferOrder) (*TransferOrderResponse, error) {
 	if c == nil {
 		return nil, errors.New("首信易客户端未初始化")
 	}
@@ -106,7 +114,7 @@ func (c *Client) SingleTransfer(req *TransferOrder) (*TransferOrderResponse, err
 	copyReq.MerchantId = c.MerchantID
 	copyReq.PartnerId = c.PartnerID
 	var resp TransferOrderResponse
-	if err := c.ExecuteRequest(TransferSingleOrder, &copyReq, &resp); err != nil {
+	if err := c.ExecuteRequestContext(ctx, TransferSingleOrder, &copyReq, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
@@ -114,12 +122,17 @@ func (c *Client) SingleTransfer(req *TransferOrder) (*TransferOrderResponse, err
 
 // SingleTransferQuery 单笔代付查询。
 func (c *Client) SingleTransferQuery(requestId string) (*TransferQueryResponse, error) {
+	return c.SingleTransferQueryContext(context.Background(), requestId)
+}
+
+// SingleTransferQueryContext queries one transfer with the caller's deadline and cancellation.
+func (c *Client) SingleTransferQueryContext(ctx context.Context, requestId string) (*TransferQueryResponse, error) {
 	if c == nil {
 		return nil, errors.New("首信易客户端未初始化")
 	}
 	req := &TransferQuery{MerchantId: c.MerchantID, PartnerId: c.PartnerID, RequestId: requestId}
 	var resp TransferQueryResponse
-	if err := c.ExecuteRequest(TransferSingleQuery, req, &resp); err != nil {
+	if err := c.ExecuteRequestContext(ctx, TransferSingleQuery, req, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil

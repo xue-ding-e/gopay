@@ -68,6 +68,8 @@ result, err := client.SingleTransfer(&shouxinyi.TransferOrder{
 
 `TransferStatusSuccess` 在提交同步响应中只表示请求已受理。到账状态应以终态异步通知或 `SingleTransferQuery` 为准。SDK 会复制并补充商户身份，不改变调用方传入的 `TransferOrder` 对象。
 
+需要设置调用方 deadline 或取消请求时使用 `SingleTransferContext` 和 `SingleTransferQueryContext`。无 context 的旧方法保留为 background context 包装。
+
 ## 回调验签
 
 首信易回调包含两部分

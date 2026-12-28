@@ -1,6 +1,7 @@
 package shouxinyi
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -111,5 +112,24 @@ func TestNilClientTransferHelpersReturnErrors(t *testing.T) {
 	}
 	if _, err := client.SingleTransferQuery("REQ-1"); err == nil {
 		t.Fatal("nil client transfer query accepted")
+	}
+}
+
+func TestTransferContextCancellation(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient("MERCHANT", "PARTNER", key, &key.PublicKey, "https://fixture.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := client.SingleTransferContext(ctx, &TransferOrder{RequestId: "REQ-1"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("transfer cancellation lost: %v", err)
+	}
+	if _, err := client.SingleTransferQueryContext(ctx, "REQ-1"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("transfer query cancellation lost: %v", err)
 	}
 }
