@@ -15,6 +15,8 @@
     * 汇付拒绝未知签名类型、空或非字符串身份字段，并递归拒绝回调 `resp_data` 的重复键。
     * 首信易增加代付 context 入口，校验进入 HTTP header 的身份值并脱敏 HTTP 错误中的请求号。
     * 易宝增加企业付款 context 查单入口，并把 requestId 随机数生成失败纳入签名错误边界。
+    * 增加公共 JSON/form、易宝 envelope、汇聚退款列表、汇付回包和首信易 AES 解密的 fuzz seed。
+    * fuzz seed 发现并修复汇付未初始化响应解析的 nil panic，修复后普通/race 门禁均通过。
     * GitHub Actions 改用 `internal/paycheck ci`，与本地和内网门禁保持一致。
     * 办公室 75 已用 Go 1.25.11 和 Go 1.26.10 完成禁网构建、普通测试和竞态测试。
 
