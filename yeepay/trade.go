@@ -198,11 +198,17 @@ func checkOrderResult(route string, input map[string]string, raw json.RawMessage
 	}
 	switch route {
 	case cashierPath:
+		if r.OrderID != input["orderId"] || r.OrderAmount == "" || !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
+			return ErrIdentity
+		}
 		u, err := url.Parse(r.CashierURL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || strings.TrimSpace(r.UniqueOrderNo) == "" {
 			return paywire.ErrMessage
 		}
 	case aggregatePath:
+		if r.OrderID != input["orderId"] || r.OrderAmount == "" || !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
+			return ErrIdentity
+		}
 		if strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.PrePayTn) == "" {
 			return paywire.ErrMessage
 		}

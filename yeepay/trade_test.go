@@ -14,7 +14,7 @@ func TestTradeRoutesWithIndependentSignedResponses(t *testing.T) {
 	m, p := testKeys(t)
 	ctx := t.Context()
 	order := Order{OrderID: "O", Amount: "1.00", GoodsName: "测试", NotifyURL: "https://callback.invalid/notify", Extra: map[string]string{"payWay": "USER_SCAN", "scene": "OFFLINE", "channel": "ALIPAY", "userIp": "192.0.2.1"}}
-	const cash = `{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/fixture"}`
+	const cash = `{"code":"00000","orderId":"O","orderAmount":"1.00","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/fixture"}`
 	const ack = `{"code":"OPR00000","merchantNo":"M","orderId":"O"}`
 	const refund = `{"code":"OPR00000","merchantNo":"M","orderId":"O","refundRequestId":"R","status":"PROCESSING"}`
 	const payout = `{"returnCode":"UA00000","merchantNo":"M","requestNo":"A","status":"REQUEST_ACCEPT"}`
@@ -32,7 +32,7 @@ func TestTradeRoutesWithIndependentSignedResponses(t *testing.T) {
 		call                          func(*Client) (json.RawMessage, error)
 	}{
 		{"POST", "cashier/unified/order", cash, "parentMerchantNo", "P", func(c *Client) (json.RawMessage, error) { return c.CashierOrder(ctx, order) }},
-		{"POST", "aggpay/pre-pay", `{"code":"00000","prePayTn":"ticket","uniqueOrderNo":"Y"}`, "payWay", "USER_SCAN", func(c *Client) (json.RawMessage, error) { return c.AggregatePrepay(ctx, order) }},
+		{"POST", "aggpay/pre-pay", `{"code":"00000","orderId":"O","orderAmount":"1.00","prePayTn":"ticket","uniqueOrderNo":"Y"}`, "payWay", "USER_SCAN", func(c *Client) (json.RawMessage, error) { return c.AggregatePrepay(ctx, order) }},
 		{"POST", "trade/order", `{"code":"OPR00000","merchantNo":"M","orderId":"O","uniqueOrderNo":"Y","token":"token","orderAmount":1.00}`, "orderId", "O", func(c *Client) (json.RawMessage, error) { return c.TradeOrder(ctx, order) }},
 		{"POST", "aggpay/close-order", ack, "merchantNo", "M", func(c *Client) (json.RawMessage, error) { return c.CloseAggregate(ctx, "O") }},
 		{"POST", "trade/order/close", ack, "uniqueOrderNo", "Y", func(c *Client) (json.RawMessage, error) { return c.CloseTrade(ctx, "", "Y") }},

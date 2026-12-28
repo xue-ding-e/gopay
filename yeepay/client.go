@@ -290,11 +290,18 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		if err := checkOrderResult(route, input, raw); err != nil {
 			return nil, err
 		}
+	case accountPayoutPath, supplierPayoutPath:
+		if f.MerchantNo != c.MerchantNo || f.RequestNo == "" || f.RequestNo != input["requestNo"] {
+			return nil, ErrIdentity
+		}
 	case "/rest/v1.0/balance/transfer_send":
 		if f.BatchNo == "" || f.BatchNo != input["batchNo"] || f.OrderID == "" || f.OrderID != input["orderId"] {
 			return nil, ErrIdentity
 		}
 	case refundPath:
+		if f.RefundRequestID == "" || f.RefundRequestID != input["refundRequestId"] {
+			return nil, ErrIdentity
+		}
 		var reply struct{ RefundAmount json.Number }
 		if json.Unmarshal(raw, &reply) != nil {
 			return nil, paywire.ErrMessage

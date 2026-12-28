@@ -38,11 +38,11 @@ func TestOrderResponseBoundaries(t *testing.T) {
 		route, reply string
 		ok           bool
 	}{
-		{cashierPath, `{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=fake"}`, true},
+		{cashierPath, `{"code":"00000","orderId":"O","orderAmount":"1.00","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=fake"}`, true},
 		{cashierPath, `{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"javascript:alert(0)"}`, false},
-		{cashierPath, `{"code":"00000","cashierUrl":"https://cash.yeepay.com/"}`, false},
-		{aggregatePath, `{"code":"00000","uniqueOrderNo":"Y","prePayTn":""}`, false},
-		{aggregatePath, `{"code":"00000","uniqueOrderNo":"Y","prePayTn":"qr","orderAmount":"10.00"}`, false},
+		{cashierPath, `{"code":"00000","orderId":"O","orderAmount":"1.00","cashierUrl":"https://cash.yeepay.com/"}`, false},
+		{aggregatePath, `{"code":"00000","orderId":"O","orderAmount":"1.00","uniqueOrderNo":"Y","prePayTn":""}`, false},
+		{aggregatePath, `{"code":"00000","orderId":"O","uniqueOrderNo":"Y","prePayTn":"qr","orderAmount":"10.00"}`, false},
 		{orderPath, `{"code":"OPR00000","orderId":"O","uniqueOrderNo":"Y","token":"T","orderAmount":1.0}`, true},
 		{orderPath, `{"code":"OPR00000","orderId":"O","uniqueOrderNo":"Y","token":"T","orderAmount":0.01}`, false},
 		{orderPath, `{"code":"OPR00000","orderId":"O","uniqueOrderNo":"Y","orderAmount":"1.00"}`, false},
@@ -75,7 +75,7 @@ func TestOrderResponseBoundaries(t *testing.T) {
 
 func TestCashierFrozenOptionalFields(t *testing.T) {
 	m, p := testKeys(t)
-	c := signedYOPFixture(t, m, p, `{"result":{"code":"00000","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/test"}}`)
+	c := signedYOPFixture(t, m, p, `{"result":{"code":"00000","orderId":"O","orderAmount":"1.00","uniqueOrderNo":"Y","cashierUrl":"https://cash.yeepay.com/test"}}`)
 	var data = map[string]string{"memo": "order_1", "limitPayType": "YJZF", "payerInfo": `{"userID":"fixture"}`, "fundProcessType": "REAL_TIME", "returnUrl": "https://notify.invalid/return", "expiredTime": "2030-02-01 12:00:00"}
 	rt := c.httpClient.Transport
 	c.SetHttpClient(&http.Client{Transport: yeepayRoundTripFunc(func(r *http.Request) (*http.Response, error) {
