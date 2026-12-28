@@ -171,8 +171,6 @@ func (c *Client) doProdPost(path string, req Request) (string, error) {
 }
 
 func (c *Client) doProdPostContext(ctx context.Context, path string, req Request) (string, error) {
-	//req := c.Req() // default json //TODO:doProdPost go-pay的方式
-
 	// 序列化请求数据
 	orderJson, err := json.Marshal(req)
 	if err != nil {
