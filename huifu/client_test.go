@@ -223,6 +223,24 @@ func TestVerifyCallbackUsesExactRespDataAndBindsMerchant(t *testing.T) {
 	}
 }
 
+func TestVerifyCallbackRejectsDuplicateFieldsInsideRespData(t *testing.T) {
+	_, _, merchantPriv, _, platformPriv, platformPub := huifuFixtureKeys(t)
+	platformSigner := &BsPaySdk.MerchSysConfig{RsaMerchPrivateKey: platformPriv, RsaHuifuPublicKey: platformPub}
+	client, err := NewClient(Config{ProductID: "PRODUCT", SysID: "MERCHANT", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const data = `{"huifu_id":"MERCHANT","huifu_id":"OTHER","trans_stat":"S"}`
+	sign, err := BsPaySdk.Sign(data, platformSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"resp_code":"00000000","sign":"` + sign + `","resp_data":` + mustJSONQuote(t, data) + `}`
+	if _, err := client.VerifyCallback([]byte(raw)); err == nil {
+		t.Fatal("duplicate callback data field was accepted")
+	}
+}
+
 func mustJSONQuote(t *testing.T, value string) string {
 	t.Helper()
 	b, err := json.Marshal(value)

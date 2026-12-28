@@ -61,7 +61,7 @@ func (c *Client) VerifyCallback(raw []byte) (*AsyncNotify, error) {
 	var data map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(respData))
 	decoder.UseNumber()
-	if err := decoder.Decode(&data); err != nil {
+	if err := paywire.DecodeObject(respData, MaxResponseBody, &data); err != nil {
 		return nil, fmt.Errorf("汇付回调resp_data解析失败: %w", err)
 	}
 	if merchant, _ := data["huifu_id"].(string); merchant != "" && merchant != c.SysID {

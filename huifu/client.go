@@ -321,6 +321,9 @@ func (c *Client) VerifyDataSignature(data []byte, sign string) error {
 	if err != nil || !ok {
 		return &SignatureError{Message: "data验签失败"}
 	}
+	if err := paywire.Object(data, MaxResponseBody); err != nil {
+		return &SignatureError{Message: "data JSON不合法"}
+	}
 	return nil
 }
 
