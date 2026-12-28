@@ -44,6 +44,13 @@ func TestNewClientRejectsUnsafeGatewayAddress(t *testing.T) {
 	}
 }
 
+func TestNewClientRejectsUnknownSignType(t *testing.T) {
+	_, _, merchantPriv, _, _, platformPub := huifuFixtureKeys(t)
+	if client, err := NewClient(Config{ProductID: "PRODUCT", SysID: "MERCHANT", SignType: "UNKNOWN", RsaMerchantPrivateKey: merchantPriv, RsaHuifuPublicKey: platformPub}); client != nil || err == nil {
+		t.Fatal("unknown Huifu sign type was accepted")
+	}
+}
+
 func TestExecuteRejectsUnsafePathBeforeTransport(t *testing.T) {
 	_, _, merchantPriv, _, _, platformPub := huifuFixtureKeys(t)
 	var calls int

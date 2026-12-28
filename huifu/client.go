@@ -102,6 +102,9 @@ func NewClient(cfg Config) (*Client, error) {
 	if cfg.SignType == "" {
 		cfg.SignType = BsPaySdk.SIGN_TYPE_RSA
 	}
+	if cfg.SignType != BsPaySdk.SIGN_TYPE_RSA && cfg.SignType != BsPaySdk.SIGN_TYPE_SM2 {
+		return nil, errors.New("汇付签名类型无效")
+	}
 	if cfg.SignType == BsPaySdk.SIGN_TYPE_SM2 {
 		if strings.TrimSpace(cfg.Sm2MerchantPrivateKey) == "" || strings.TrimSpace(cfg.Sm2HuifuPublicKey) == "" {
 			return nil, errors.New("汇付SM2密钥配置不完整")
