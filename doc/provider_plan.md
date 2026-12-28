@@ -132,7 +132,7 @@ go run -mod=readonly ./internal/paycheck ci
 
 ## 8. 上游审查结论
 
-审查基线为 2026-12-27。官方 `go-pay/gopay` 的 `origin/main` 当时为 `v1.5.123`，没有 `yeepay`、`huiju`、`huifu` 或 `shouxinyi` provider 目录。当前私有分支在保留官方 `origin` 的同时维护更高版本号和四家 Provider。
+审查基线为 2026-12-28。官方 `go-pay/gopay` 的 `origin/main` 当前核实提交为 `68245f4`，版本仍为 `v1.5.123`，没有 `yeepay`、`huiju`、`huifu` 或 `shouxinyi` provider 目录。当前私有分支在保留官方 `origin` 的同时维护更高版本号和四家 Provider。
 
 官方汇聚支持 Issue [#518](https://github.com/go-pay/gopay/issues/518) 的维护者回复是暂时没有计划支持类似的聚合供应商。官方仓库当前没有与这四家 Provider 对应的公开 PR。这个结论支持先在私有 CNB fork 中维护协议实现，再决定是否向上游提交可公开的通用改进。
 
