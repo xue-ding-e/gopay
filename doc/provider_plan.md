@@ -167,6 +167,7 @@ go run -mod=readonly ./internal/paycheck ci
 | 状态 | 受理、处理中、成功、失败、撤销和未知分开 | 把受理码、页面跳转或 HTTP 200 当成到账成功 |
 | IO | context、超时、响应上限、重定向策略和错误脱敏 | 重定向转发签名请求、超大响应、响应原文进入错误 |
 | 回调 | 原始字节验签、幂等前的业务身份核对和协议应答 | 同步响应当通知、回调重复字段、未验签先解析资金字段 |
+| 解析器稳健性 | 为 JSON、form、AES/JSON envelope 保留 fuzz seed，可在专门 job 中延长 fuzz 时间 | 任意截断、随机字节、重复字段或错误填充触发 panic |
 | 质量 | 本地 `internal/paycheck ci`、竞态测试和内网禁网复验 | 0 个测试、跳过测试、只在云端成功、未核实制品 |
 
 ```mermaid
