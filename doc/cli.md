@@ -265,6 +265,21 @@ gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --ver
 
 退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
 
+### 汇聚快捷支付和网银
+
+下单时间必须与原指令一致，使用完整的 `yyyy-MM-dd HH:mm:ss`，不带时区后缀。快捷和网银查单分别核对自己的产品字段。网银查单使用 1.1 报文，签名类型固定为 2。
+
+```sh
+gopay huiju fastpay-query --merchant-no DEMO --order-no FAST01 --request-time "2026-12-01 10:11:12" --amount 1.20
+gopay huiju fastpay-refund-submit --merchant-no DEMO --order-no FAST01 --request-time "2026-12-01 10:11:12" --original-amount 1.20 --refund-no FR01 --amount 0.10 --notify-url https://merchant.invalid/refund
+gopay huiju fastpay-refund-query --merchant-no DEMO --refund-no FR01 --amount 0.10
+gopay huiju netbank-query --merchant-no DEMO --order-no BANK01 --request-time "2026-12-01 10:11:12" --amount 1.20 --product NET_B2C
+gopay huiju netbank-refund-submit --merchant-no DEMO --order-no BANK01 --request-time "2026-12-01 10:11:12" --original-amount 1.20 --refund-no NR01 --amount 0.10 --notify-url https://merchant.invalid/refund
+gopay huiju netbank-refund-query --merchant-no DEMO --refund-no NR01 --amount 0.10
+```
+
+退款命令的 `--amount` 只表示本次退款。申请时 `--original-amount` 为原交易金额，两者分别在结果中显示为 `amount` 和 `originalAmount`。可选 `--funds-account SETTLED` 或 `ADVANCE`。查询和通知可用 `--transaction` 指定同一产品的平台流水，退款时应使用退款流水。查证前请阅读[快捷协议说明](huiju_fastpay.md)和[网银说明](huiju_netbank.md)。
+
 ## 七、汇付
 
 默认 `--environment test`，生产环境必须显式指定 `--environment production`。默认 RSA，已开通国密的商户可用 `--sign-type SM2`，相同的密钥路径或环境变量应提供匹配的 SM2 密钥。渠道模式同时提供系统号 `--sys-id` 和独立的交易商户号 `--merchant-no`。
@@ -348,6 +363,8 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | --- | --- | --- |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
+| `huiju fastpay-notify`、`netbank-notify` | 原始签名 JSON | 原单和金额。快捷支付另核对可选 `--trade-merchant-no`，网银要求 `--product NET_B2C` 或 `NET_B2B` |
+| `huiju fastpay-refund-notify`、`netbank-refund-notify` | 原始签名 JSON | 退款号、金额、终态和可选的退款流水、资金账户 |
 | `huiju batch-remit-notify` | 原批次 JSON 数组，另用 `--notify-file` 传通知 | 原批次号、明细、收款人、金额、手续费与终态。两个输入不能同时占用 stdin |
 | `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
 | `huifu payment-notify` | 含 `sign` 和 `resp_data` 的原始 JSON，表单使用 `--format form` | 只读取平台公钥。核对商户、`--request-date`、`--request-no`、`--amount`、状态与可选 `--transaction` |

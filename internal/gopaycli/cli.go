@@ -54,6 +54,8 @@ type call struct {
 
 // 仅 plan 中的公开字段可进入标准输出。私密参数留在本次调用内。
 type plan struct {
+	OriginalReference   string    `json:"originalReference,omitempty"`
+	OriginalAmount      string    `json:"originalAmount,omitempty"`
 	Command             string    `json:"command"`
 	Provider            string    `json:"provider"`
 	Environment         string    `json:"environment"`
@@ -115,7 +117,7 @@ func ExitCode(err error) int {
 func invalid(message string) error { return &commandError{2, message} }
 
 func commands() []command {
-	return slices.Concat(yeepayCommands(), huijuCommands(), huifuCommands(), shouxinyiCommands())
+	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), huifuCommands(), shouxinyiCommands())
 }
 
 // Run 向标准输出写一份 JSON。错误不包含输入原文、密钥、上游报文或文件路径。
