@@ -37,27 +37,47 @@ func callbackURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && len(raw) <= 256
 }
 
+// ValidateCashierOrder 离线校验收银台统一下单参数。
+func ValidateCashierOrder(r Order) error { return r.validate(cashierPath) }
+
+// ValidateAggregatePrepay 离线校验聚合预支付参数。
+func ValidateAggregatePrepay(r Order) error { return r.validate(aggregatePath) }
+
+func (r Order) validate(path string) error {
+	if !orderIDPattern.MatchString(r.OrderID) || !validAmount(r.Amount) || !utf8.ValidString(r.GoodsName) || strings.TrimSpace(r.GoodsName) == "" || utf8.RuneCountInString(r.GoodsName) > 85 || path != orderPath && r.NotifyURL == "" || r.NotifyURL != "" && !callbackURL(r.NotifyURL) {
+		return ErrInput
+	}
+	seen := make(map[string]bool, len(r.Extra))
+	for k, v := range r.Extra {
+		switch strings.ToLower(k) {
+		case "orderid", "orderamount", "goodsname", "notifyurl", "merchantno", "parentmerchantno":
+			return ErrInput
+		}
+		key := strings.ToLower(k)
+		if seen[key] || !tokenID.MatchString(k) || !utf8.ValidString(v) {
+			return ErrInput
+		}
+		seen[key] = true
+	}
+	if err := validateOrderExtra(path, r.Extra); err != nil {
+		return err
+	}
+	if path == aggregatePath && (r.Extra["channel"] == "" || r.Extra["payWay"] == "" || r.Extra["scene"] == "" || net.ParseIP(r.Extra["userIp"]) == nil) {
+		return ErrInput
+	}
+
+	return nil
+}
+
 func (c *Client) order(ctx context.Context, path string, r Order) (json.RawMessage, error) {
 	if c == nil {
 		return nil, ErrConfig
 	}
-	if !orderIDPattern.MatchString(r.OrderID) || !validAmount(r.Amount) || strings.TrimSpace(r.GoodsName) == "" || utf8.RuneCountInString(r.GoodsName) > 85 || path != orderPath && r.NotifyURL == "" || r.NotifyURL != "" && !callbackURL(r.NotifyURL) {
-		return nil, ErrInput
-	}
-	data := map[string]string{"orderId": r.OrderID, "orderAmount": r.Amount, "goodsName": r.GoodsName, "notifyUrl": r.NotifyURL, "merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo}
-	for k, v := range r.Extra {
-		switch strings.ToLower(k) {
-		case "orderid", "orderamount", "goodsname", "notifyurl", "merchantno", "parentmerchantno":
-			return nil, ErrInput
-		}
-		data[k] = v
-	}
-	if err := validateOrderExtra(path, r.Extra); err != nil {
+	if err := r.validate(path); err != nil {
 		return nil, err
 	}
-	if path == aggregatePath && (data["channel"] == "" || data["payWay"] == "" || data["scene"] == "" || net.ParseIP(data["userIp"]) == nil) {
-		return nil, ErrInput
-	}
+	data := map[string]string{"orderId": r.OrderID, "orderAmount": r.Amount, "goodsName": r.GoodsName, "notifyUrl": r.NotifyURL, "merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo}
+	maps.Copy(data, r.Extra)
 	return c.PostFormContext(ctx, path, data)
 }
 
@@ -104,17 +124,26 @@ type RefundRequest struct {
 	OrderID, UniqueOrderNo, RefundRequestID, Amount, Reason, NotifyURL string
 }
 
+// Validate 校验退款标识、金额、说明和回调地址，不发起请求。
+func (r RefundRequest) Validate() error {
+	if r.OrderID == "" && r.UniqueOrderNo == "" || r.OrderID != "" && !orderIDPattern.MatchString(r.OrderID) ||
+		r.UniqueOrderNo != "" && (len(r.UniqueOrderNo) > 32 || !tokenID.MatchString(r.UniqueOrderNo)) ||
+		!orderIDPattern.MatchString(r.RefundRequestID) || !validAmount(r.Amount) || len(r.Amount) > 12 ||
+		len(r.Amount) < 4 || r.Amount[len(r.Amount)-3] != '.' || !utf8.ValidString(r.Reason) || len(r.Reason) > 256 ||
+		r.NotifyURL != "" && (len(r.NotifyURL) > 200 || !callbackURL(r.NotifyURL)) {
+		return ErrInput
+	}
+
+	return nil
+}
+
 // Refund sends one request. Never issue a new refund ID on an unknown outcome.
 func (c *Client) Refund(ctx context.Context, r RefundRequest) (json.RawMessage, error) {
 	if c == nil {
 		return nil, ErrConfig
 	}
-	if r.OrderID == "" && r.UniqueOrderNo == "" || r.OrderID != "" && !orderIDPattern.MatchString(r.OrderID) ||
-		r.UniqueOrderNo != "" && (len(r.UniqueOrderNo) > 32 || !tokenID.MatchString(r.UniqueOrderNo)) ||
-		!orderIDPattern.MatchString(r.RefundRequestID) || !validAmount(r.Amount) || len(r.Amount) > 12 ||
-		len(r.Amount) < 4 || r.Amount[len(r.Amount)-3] != '.' || len(r.Reason) > 256 ||
-		r.NotifyURL != "" && (len(r.NotifyURL) > 200 || !callbackURL(r.NotifyURL)) {
-		return nil, ErrInput
+	if err := r.Validate(); err != nil {
+		return nil, err
 	}
 	return c.PostFormContext(ctx, refundPath, map[string]string{"merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo, "orderId": r.OrderID, "uniqueOrderNo": r.UniqueOrderNo, "refundRequestId": r.RefundRequestID, "refundAmount": r.Amount, "description": r.Reason, "notifyUrl": r.NotifyURL})
 }

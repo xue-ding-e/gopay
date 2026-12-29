@@ -31,6 +31,29 @@ func TestOrderInputsBeforeSigning(t *testing.T) {
 	}
 }
 
+func TestOrderValidationWithoutCredentials(t *testing.T) {
+	var order = Order{OrderID: "O", Amount: "0.01", GoodsName: "demo", NotifyURL: "https://merchant.invalid/notify"}
+	if ValidateCashierOrder(order) != nil || ValidateAggregatePrepay(order) == nil {
+		t.Fatal("order product requirements")
+	}
+	order.Extra = map[string]string{"channel": "ALIPAY", "payWay": "USER_SCAN", "scene": "OFFLINE", "userIp": "192.0.2.1"}
+	if err := ValidateAggregatePrepay(order); err != nil {
+		t.Fatal(err)
+	}
+	order.Extra["OrderID"] = "other"
+	if err := ValidateAggregatePrepay(order); err == nil {
+		t.Error("protected field overwritten")
+	}
+	var r = RefundRequest{OrderID: "O", RefundRequestID: "R", Amount: "0.01"}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.Amount = "0"
+	if r.Validate() == nil {
+		t.Fatal("zero refund")
+	}
+}
+
 func TestOrderResponseBoundaries(t *testing.T) {
 	m, p := testKeys(t)
 	var o = Order{OrderID: "O", Amount: "1.00", GoodsName: "demo", NotifyURL: "https://notify.invalid", Extra: map[string]string{"channel": "ALIPAY", "payWay": "USER_SCAN", "scene": "OFFLINE", "userIp": "192.0.2.1"}}
