@@ -6,6 +6,8 @@
 
 新接入优先使用当前 `tradeRt` 协议。
 
+`ValidateAggregatePrepay(merchantNo, bm)` 使用与渠道请求相同的产品字段检查。使用[聚合下单字段表](huiju_protocols.md#下单产品条件)选择产品码、终端与扩展信息。开票时还可单独调用 [ValidateAggregateInvoice](huiju_invoice.md)。扩展 JSON 按输入原文参与签名。
+
 ```go
 client, err := huiju.NewClient(merchantNo, apiKey, true)
 if err != nil {

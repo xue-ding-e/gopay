@@ -73,7 +73,7 @@ func (c *JoinClient) UnionAppPrepay(ctx context.Context, b BodyMap) (OrderQueryE
 	if !IsUnionAppProduct(product) {
 		return nil, ErrInput
 	}
-	form, err := c.prepayForm(b)
+	form, err := c.aggregatePrepayForm(b)
 	if err != nil {
 		return nil, err
 	}

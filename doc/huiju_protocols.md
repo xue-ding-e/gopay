@@ -93,6 +93,41 @@ sequenceDiagram
 | `queryRefund` 2.3 | `p0_Version`、`p1_MerchantNo`、`p2_RefundOrderNo` | 13 个字段，最后是 `re_FundsAccount` |
 | `queryRefund` 2.4 | `p0_Version`、`p1_MerchantNo`、`p2_RefundOrderNo` | 14 个字段，末尾增加 `rf_RefundDiscountAmount` |
 
+## 下单产品条件
+
+按 V2.6.12 第 20–31、73–76 个 PDF 页面整理。当前 `tradeRt/uniPay` 请求的 `p0_Version` 固定为 `2.6`。商户号最多 15 字符，原单号由字母、数字和下划线组成，最长 50 位。`p3_Amount` 为正数元字符串，两位小数。币种 `p4_Cur=1`，`p5_ProductName`、`qa_TradeMerchantNo` 必填。`p6_ProductDesc` 最长 300 字符，`p7_Mp` 最长 100 字符，`p9_NotifyUrl` 使用 HTTPS。
+
+| 产品或条件 | 需要检查的字段 |
+| --- | --- |
+| `WEIXIN_GZH`、`WEIXIN_XCX` | `q5_OpenId` 与 `q7_AppId` 均必填 |
+| `WEIXIN_APP`、`WEIXIN_APPMAX`、`WEIXIN_H5MAX`、`UNIONPAY_WXMP` | `q7_AppId` 必填，最长 50 字符。MAX 产品使用已报备的小程序应用标识 |
+| 微信、支付宝、京东、QQ、银联付款码 | `q6_AuthCode` 为最多 80 位数字。微信与支付宝还需 `q8_TerminalNo` 和 `ql_TerminalIp` |
+| `ALIPAY_FWC` | `qb_buyerId` 为 2088 开头的 16 位数字 |
+| `ALIPAY_H5` | `q9_TransactionModel` 可选 `MODEL1`、`MODEL2`、`MODEL3`，对应 HTML、直接跳转和 URL |
+| 主扫产品 | `q4_IsShowPic` 为空或 1，只在 `_NATIVE` 产品申请二维码图片 |
+| `UNIONPAY_H5`、`UNIONPAY_WXMP` | 支持 `p8_ReturnUrl`，云微小程序也可使用小程序页面路径。`qm_ContractId` 只用于云微小程序 |
+| 花呗分期 | `qh_HbFqNum` 为正整数，`qi_FqSellerPercen` 如提供只能是 0。具体期数取决于商户签约 |
+
+`qk_DisablePayModel` 使用产品表中的单个代码。微信和非聚分期银联支持 `no_credit`，支付宝支持 `balance`、`moneyFund`、`debitCardExpress`、`creditCard`、`pcredit`、`pcreditpayInstallment`、`credit_group`。兼容产品码 `WEIXIN_APP3`、`WEIXIN_H5_PLUS` 保持原值，不重写成新版产品。原 `.action` 关单仍按独立附录选码。
+
+### 原始 JSON 扩展
+
+`qj_DJPlan` 是最多 500 字符的点金计划。主标题最长 10 字符，两条副标题各 19 字符，备注 22 字符。`hyperlink_location` 需指向实际给出的主标题、副标题或备注，并同时提供 `hyperlink`。
+
+`qn_SpecialInfo` 按本次请求选择字段，SDK 只检查原始数据的解析视图，签名和发送仍用传入的字符串。
+
+| 字段 | 场景 |
+| --- | --- |
+| `trade_component_order_id` | 支付宝服务窗交易组件 |
+| `front_url`、`supp_bank_name`、`limit_num` | `UNIONPAY_JFQCOM` 或 `UNIONPAY_JFQMCH` 聚分期。银行和期数分别使用逗号分隔 |
+| `user_ip`、`logo_url` | 用户 IP。LOGO 适用于微信 APPMAX、H5MAX |
+| `order_push_identity` | 微信或支付宝。仅传已获授权的 `name`、`cert_type=IDCARD` 和 `cert_no`，不记录证件资料 |
+| `unionpay_Ebankcode` | 银联 App 或统一收银台直通银行代码，字段大小写按原协议 |
+| `scene_info`、`discount_code` | 云微小程序，03 小程序或 04 公众号，优惠码按活动提供 |
+| `is_invoice` 等开票字段 | 见[开票字段表、金额和折扣行](huiju_invoice.md) |
+
+[产品条件和签名原文测试](../huiju/aggregate_validate_test.go) · [开票校验测试](../huiju/aggregate_invoice_test.go)
+
 ## 退款版本矩阵
 
 | 操作 | 2.3 | 2.4 |

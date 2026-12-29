@@ -77,7 +77,7 @@ func (c *JoinClient) prepayForm(body BodyMap) (url.Values, error) {
 		if form.Get("q5_OpenId") == "" || form.Get("q7_AppId") == "" {
 			return nil, ErrInput
 		}
-	case "WEIXIN_APP", "WEIXIN_APPMAX", "WEIXIN_H5MAX", "UNIONPAY_WXMP":
+	case TradeType_Wx_AppV26, TradeType_Wx_AppMax, TradeType_Wx_H5Max, TradeType_Unionpay_Wxmp:
 		if form.Get("q7_AppId") == "" {
 			return nil, ErrInput
 		}
@@ -110,7 +110,7 @@ func (c *JoinClient) AggregatePrepay(ctx context.Context, body BodyMap) (OrderQu
 	if IsUnionAppProduct(body.Get("q1_FrpCode")) {
 		return c.UnionAppPrepay(ctx, body)
 	}
-	form, err := c.prepayForm(body)
+	form, err := c.aggregatePrepayForm(body)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func ValidateAggregatePrepay(merchant string, body BodyMap) error {
 		return ErrInput
 	}
 	c := &JoinClient{MerchantNo: merchant}
-	_, err := c.prepayForm(body)
+	_, err := c.aggregatePrepayForm(body)
 	return err
 }
 
