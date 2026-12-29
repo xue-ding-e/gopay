@@ -2,6 +2,25 @@
 
 本文整理 GoPay `yeepay` Provider 当前使用的 YOP 协议和收银台配套协议。金额使用元字符串，保留原始字面量。收银台链接、预支付串和令牌只能用于调起，不能作为付款成功凭证。
 
+## 聚合预下单的渠道条件
+
+按[易宝聚合支付统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__aggpay__pre-pay)与[交易下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__trade__order)的字段表整理。`AggregatePrepay` 使用本次商户订单号、商品、金额、通知地址、`channel`、`payWay` 与真实用户 IP。已有支付令牌时不要混用新订单参数。
+
+| 渠道 | 支付方式 | 附加条件 |
+| --- | --- | --- |
+| `WECHAT` | `USER_SCAN`、`WECHAT_OFFIACCOUNT`、`MINI_PROGRAM`、`SDK_PAY` | 公众号和小程序要有 `userId`。小程序和 SDK 支付必填 `appId`。已配置公众号应用的商户也要填写相符的 `appId` |
+| `ALIPAY` | `USER_SCAN`、`MINI_PROGRAM`、`ALIPAY_LIFE`、`H5_PAY` | 小程序和生活号要有支付宝 `userId`。场景为 `OFFLINE`、`LARGE` 或 `REGISTRATION` |
+| `UNIONPAY` | `USER_SCAN`、`JS_PAY`、`SDK_PAY`、`H5_PAY`、`UNCONSCIOUS_PAY`、`DIRECT_PAY` | 场景可省略。非云梯计划的 JS 支付在 `userId` 和 `userAuthCode` 中二选一，云梯计划的 `appUpIdentifier` 为 `MicroMessenger`。无感支付要有 `agreementId` |
+| `DCEP` | `USER_SCAN` | 必须提供银行编码 `bankCode` |
+| `JD_BT` | 按签约方式填写 | 场景可省略，订单金额至少 10.00 元。该页没有列出完整方式枚举，不推断具体产品开通情况 |
+| `HUAWEI` | `SDK_PAY` | `scene=DIRECT` 与移动应用标识 |
+| `TIKTOK_DIRECT` | `SDK_PAY`、`H5_PAY` | 实物 `ENTITY` 或虚拟 `VIRTUAL` |
+| `TIKTOK` | `MINI_PROGRAM`、`JSAPI`、`H5_PAY` | `scene=OFFLINE`，提交 `channelSpecifiedInfo`。小程序和 JSAPI 还需 `appId` 与 `userId` |
+
+微信及抖音用户的 OpenID 使用 `userId` 上送。为兼容本版本以前的输入，这两个渠道接受 `openId` 作为别名，不能同时填写。微信间连 B2B 活动指定 `promotionType=WECHAT_B2B`、`scene=REGISTRATION` 和渠道指定信息。主扫预下单不能混入商家扫码的 `authCode`。
+
+实时分账 `fundProcessType=REAL_TIME_DIVIDE` 要求非空 JSON 数组 `divideDetail`。每一项至少提供 `ledgerNo` 和十进制元字符串 `amount`。SDK 按整数分复算合计，不能超过订单金额。平台实际可分金额还受实收手续费影响。单笔交易下单的金额字段限定 12 字符及两位小数。见[渠道条件、标识转换和分账预检测试](../yeepay/aggregate_test.go)。
+
 ## 账户查询
 
 易宝开放平台的服务商解决方案在“账户服务”提供前两种查询，在“记账簿服务”提供第三种。每个方法只发起一次已签名的 GET。所有商户号来自初始化时的客户端配置。

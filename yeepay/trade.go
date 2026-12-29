@@ -43,6 +43,9 @@ func ValidateCashierOrder(r Order) error { return r.validate(cashierPath) }
 // ValidateAggregatePrepay 离线校验聚合预支付参数。
 func ValidateAggregatePrepay(r Order) error { return r.validate(aggregatePath) }
 
+// ValidateTradeOrder 离线校验单笔交易下单，不会发起支付。
+func ValidateTradeOrder(r Order) error { return r.validate(orderPath) }
+
 func (r Order) validate(path string) error {
 	if !orderIDPattern.MatchString(r.OrderID) || !validAmount(r.Amount) || !utf8.ValidString(r.GoodsName) || strings.TrimSpace(r.GoodsName) == "" || utf8.RuneCountInString(r.GoodsName) > 85 || path != orderPath && r.NotifyURL == "" || r.NotifyURL != "" && !callbackURL(r.NotifyURL) {
 		return ErrInput
@@ -62,10 +65,15 @@ func (r Order) validate(path string) error {
 	if err := validateOrderExtra(path, r.Extra); err != nil {
 		return err
 	}
-	if path == aggregatePath && (r.Extra["channel"] == "" || r.Extra["payWay"] == "" || r.Extra["scene"] == "" || net.ParseIP(r.Extra["userIp"]) == nil) {
+	if err := validateOrderFunds(r); err != nil {
+		return err
+	}
+	if path == orderPath && (len(r.Amount) < 4 || len(r.Amount) > 12 || r.Amount[len(r.Amount)-3] != '.') {
 		return ErrInput
 	}
-
+	if path == aggregatePath {
+		return validateAggregateOrder(r)
+	}
 	return nil
 }
 
@@ -76,8 +84,15 @@ func (c *Client) order(ctx context.Context, path string, r Order) (json.RawMessa
 	if err := r.validate(path); err != nil {
 		return nil, err
 	}
+	if len(c.MerchantNo) > 11 || len(c.ParentMerchantNo) > 11 {
+		return nil, ErrInput
+	}
 	data := map[string]string{"orderId": r.OrderID, "orderAmount": r.Amount, "goodsName": r.GoodsName, "notifyUrl": r.NotifyURL, "merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo}
 	maps.Copy(data, r.Extra)
+	if path == aggregatePath && data["openId"] != "" {
+		data["userId"] = data["openId"]
+		delete(data, "openId")
+	}
 	return c.PostFormContext(ctx, path, data)
 }
 
@@ -86,7 +101,7 @@ func (c *Client) CashierOrder(ctx context.Context, r Order) (json.RawMessage, er
 	return c.order(ctx, cashierPath, r)
 }
 
-// AggregatePrepay requires the registered channel, payWay, scene and userIp.
+// AggregatePrepay 以当前商户的渠道、支付方式和终端信息预下单。按产品检查场景与用户标识。
 func (c *Client) AggregatePrepay(ctx context.Context, r Order) (json.RawMessage, error) {
 	return c.order(ctx, aggregatePath, r)
 }
@@ -135,7 +150,7 @@ func validateOrderExtra(path string, params map[string]string) error {
 			return ErrInput
 		}
 	}
-	if path != cashierPath {
+	if path != cashierPath && path != orderPath {
 		return nil
 	}
 	if utf8.RuneCountInString(params["memo"]) > 85 || utf8.RuneCountInString(params["limitPayType"]) > 256 {

@@ -12,6 +12,10 @@
 
 按产品区分调起、受理和终态。收银台返回链接和易宝收款单号，聚合预支付返回支付参数和易宝收款单号。两者同步响应都可能没有金额。企业付款按原请求号、退款申请按退款请求号核对受理回执。报文回显的商户、原单或金额与请求冲突时拒绝。对账另查原单和金额，详见[应答字段表](yeepay_protocols.md#同步应答与终态证据)。
 
+## 收款参数预检
+
+根据实际产品分别调用 `ValidateTradeOrder`、`ValidateCashierOrder` 或 `ValidateAggregatePrepay`。微信和抖音用户的 OpenID 通过 `Extra["userId"]` 上送。渠道、场景、分账和银行参数见[聚合产品字段表](yeepay_protocols.md#聚合预下单的渠道条件)。
+
 ## JSON 请求
 
 `BuildJSONRequest(ctx, route, body)` 用原始 JSON 对象的字节计算 `x-yop-content-sha256`，只生成签名 HTTP 请求。由独立网络服务发送时保留 body、请求头和目标路径，禁止重定向和重试。仅 HTTP 200 才把响应头与原始字节交给 `VerifyResponse`。`PostJSONContext` 可一次完成发送和验签。
