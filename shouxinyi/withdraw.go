@@ -109,7 +109,7 @@ func (c *Client) VerifyWithdrawCallback(body []byte, encryptKey string, original
 	if err := original.Validate(); err != nil {
 		return nil, err
 	}
-	raw, fields, err := c.authenticatedCallback(body, encryptKey)
+	raw, fields, err := c.authenticatedPayload(body, encryptKey)
 	if err != nil {
 		return nil, err
 	}

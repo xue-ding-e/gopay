@@ -83,6 +83,36 @@ sequenceDiagram
 
 `ERROR` 按异常响应处理，可能缺少签名，只能作为诊断信息。退款和代付的通知可能具有完全相同的字段。按已配置的独立通知地址进入对应验签方法，分开保存各产品的请求号和流水。若缺少已保存的原单、金额或产品依据，先按原请求号查证。不要依次尝试不同产品的验签方法来推断交易种类。
 
+## 余额查询
+
+依据首信易《报文头》《商户余额查询》《商户日终余额查询》和代付 API《余额查询》。账户余额与交易终态独立。三种方法均使用已配置的商户、服务商和 v3.0 加密协议，每次调用只查一个产品。
+
+| SDK 和路径 | 额外请求字段 | 应答检查 |
+| --- | --- | --- |
+| `QueryBalance`，`/member/balanceQuery` | `currency`、`dateTime`、可选 `accountType` 和 `requestId` | `status=SUCCESS`、`merchantId`、`dateTime` 和指定币种的唯一一行 `accountList`。`balance`、`availableBalance`、`transitFund` 分别为总额、可用和冻结 |
+| `QueryAccountSnapshot`，`/member/queryAccountSnapshot` | `snapshotDate`、`currency`、`queryAccountType`、`requestTime`，无订单号 | `queryStatus=SUCCESS`、商户、服务商、原日期、币种和账户类型，以及 `snapshotBalance` 与 `responseTime` |
+| `QueryTransferBalance`，`/transferDomestic/account/availableTransferBalance` | 必填 `requestId` | `status=SUCCESS`、原商户与请求号、`availableTransferBalance`、`dateTime`。只返回人民币分 |
+
+日期为 `yyyy-MM-dd`，时间戳为 `yyyy-MM-dd HH:mm:ss`。快照日期必须早于请求日期。实时余额和日终余额可选 `allAccount`、`fundAccount`、`settlementAccount`、`reserveAccount`，默认总账户。支持 CNY、USD、EUR、JPY、GBP、HKD、AUD、CAD、CHF、DKK、NOK、SGD、SEK、MOP、TWD、THB、KRW、NZD。按首信易这两个接口的字段表，日元按元，其余按分。余额允许零和负数，不按正数交易金额解析。
+
+实时余额响应表没有要求返回请求号和账户类型。平台回显时必须与查询一致，未回显时不能据此证明响应对应某次特定的请求或账户。查询时段与外部对账由接入方控制。可代付余额参数表指定 `availableTransferBalance`，而同页示例为 `accountList` 字符串。本实现只采用字段表，缺项返回错误，避免将错误值计为额度。
+
+~~~mermaid
+flowchart TD
+    A[确认需要的账户和统计时间] --> B{查询目的}
+    B -->|实时余额| C[指定账户和币种]
+    B -->|日终余额| D[指定此前日期和账户]
+    B -->|可代付额度| E[单独的查询请求号]
+    C --> F[验签并核对 accountList]
+    D --> G[验签并核对 queryStatus 和 snapshotDate]
+    E --> H[验签并核对 availableTransferBalance]
+    F --> I[按平台最小单位保留原值]
+    G --> I
+    H --> I
+~~~
+
+[余额、快照和缺失回显回归](../shouxinyi/balance_test.go)
+
 ## 商户提现
 
 本节对应首信易提现 API 中的《商户账户提现》《商户提现查询》《退票通知》。商户结算卡由平台配置，下单不接收外部传入的目标卡号。

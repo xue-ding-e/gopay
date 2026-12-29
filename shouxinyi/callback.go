@@ -49,7 +49,7 @@ func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*Transf
 }
 
 func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byte, error) {
-	raw, fields, err := c.authenticatedCallback(body, encryptKey)
+	raw, fields, err := c.authenticatedPayload(body, encryptKey)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byt
 	return raw, nil
 }
 
-func (c *Client) authenticatedCallback(body []byte, encryptKey string) ([]byte, map[string]json.RawMessage, error) {
+func (c *Client) authenticatedPayload(body []byte, encryptKey string) ([]byte, map[string]json.RawMessage, error) {
 	raw, err := c.openEnvelope(body, encryptKey)
 	if err != nil {
 		return nil, nil, err

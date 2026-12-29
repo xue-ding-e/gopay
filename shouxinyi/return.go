@@ -34,7 +34,7 @@ func (c *Client) verifyReturn(body []byte, encryptKey, requestID, transaction, a
 	if !validRequestID(requestID) || !validHeaderIdentity(transaction, true) || !validFen(amount) {
 		return nil, ErrInput
 	}
-	raw, fields, err := c.authenticatedCallback(body, encryptKey)
+	raw, fields, err := c.authenticatedPayload(body, encryptKey)
 	if err != nil {
 		return nil, err
 	}

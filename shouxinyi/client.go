@@ -165,11 +165,25 @@ func (c *Client) BuildRequest(ctx context.Context, path string, req Request) (*h
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	id := req.ReqID()
+	if !validRequestID(id) {
+		return nil, ErrInput
+	}
+	return c.buildEnvelope(ctx, path, id, req)
+}
+
+// 只有商户余额和日终快照协议允许不带 requestId。交易接口仍由 BuildRequest 强制检查。
+func (c *Client) buildEnvelope(ctx context.Context, path, id string, req any) (*http.Request, error) {
+	if !c.configured() || ctx == nil || isNilValue(req) {
+		return nil, ErrInput
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !paywire.Path(path) || !paywire.BaseURL(c.BaseURL()) {
 		return nil, paywire.ErrEndpoint
 	}
-	id := req.ReqID()
-	if !validHeaderIdentity(id, true) || len(id) > 50 {
+	if !(id == "" && (path == BalanceQuery || path == AccountSnapshotQuery)) && !validRequestID(id) {
 		return nil, ErrInput
 	}
 	raw, err := json.Marshal(req)
@@ -218,7 +232,9 @@ func (c *Client) BuildRequest(ctx context.Context, path string, req Request) (*h
 	r.Header.Set("Content-Type", ContentType)
 	r.Header.Set("encryptKey", encryptedKey)
 	r.Header.Set("merchantId", c.MerchantID)
-	r.Header.Set("requestId", id)
+	if id != "" {
+		r.Header.Set("requestId", id)
+	}
 	if c.PartnerID != "" {
 		r.Header.Set("partnerId", c.PartnerID)
 	}
@@ -240,20 +256,29 @@ func (c *Client) ExecuteRequestContext(ctx context.Context, path string, req Req
 		return err
 	}
 	id := r.Header.Get("requestId")
-	status, header, body, err := paywire.Do(c.httpClient, r, maxResponseBody)
-	if errors.Is(err, paywire.ErrTooLarge) {
-		return fmt.Errorf("首信易响应超过1MiB限制: %w", err)
-	}
+	body, encryptKey, err := c.sendEnvelope(r)
 	if err != nil {
 		return err
 	}
+	return c.VerifyResponse(body, encryptKey, id, dst)
+}
+
+func (c *Client) sendEnvelope(r *http.Request) ([]byte, string, error) {
+	id := r.Header.Get("requestId")
+	status, header, body, err := paywire.Do(c.httpClient, r, maxResponseBody)
+	if errors.Is(err, paywire.ErrTooLarge) {
+		return nil, "", fmt.Errorf("首信易响应超过1MiB限制: %w", err)
+	}
+	if err != nil {
+		return nil, "", err
+	}
 	if status != http.StatusOK {
-		return &HTTPError{StatusCode: status, RequestID: id, Code: "HTTP_ERROR", Message: "gateway rejected request"}
+		return nil, "", &HTTPError{StatusCode: status, RequestID: id, Code: "HTTP_ERROR", Message: "gateway rejected request"}
 	}
 	if len(header.Values("encryptKey")) != 1 {
-		return errors.New("首信易响应缺少encryptKey或包含重复值")
+		return nil, "", errors.New("首信易响应缺少encryptKey或包含重复值")
 	}
-	return c.VerifyResponse(body, header.Get("encryptKey"), id, dst)
+	return body, header.Get("encryptKey"), nil
 }
 
 // VerifyResponse 解密并验证原始同步响应。ERROR 可缺签，只作为诊断错误返回。
@@ -301,16 +326,20 @@ func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
 // 核对收单和代付协议中不同的金额字段。同步回包不含产品标记时仍须依赖原请求路由。
 func checkResponseKind(raw []byte, dst Response) error {
 	var fields struct {
-		WithdrawAmount json.RawMessage `json:"withdrawAmount"`
-		ReceivedAmount json.RawMessage `json:"receivedAmount"`
-		WithdrawStatus json.RawMessage `json:"withdrawStatus"`
-		SerialNumber   json.RawMessage `json:"serialNumber"`
-		OrderID        json.RawMessage `json:"orderId"`
-		Reason         json.RawMessage `json:"reason"`
-		Amount         json.RawMessage `json:"amount"`
-		Currency       json.RawMessage `json:"currency"`
-		OrderAmount    json.RawMessage `json:"orderAmount"`
-		OrderCurrency  json.RawMessage `json:"orderCurrency"`
+		AvailableTransferBalance json.RawMessage `json:"availableTransferBalance"`
+		AccountList              json.RawMessage `json:"accountList"`
+		QueryStatus              json.RawMessage `json:"queryStatus"`
+		SnapshotBalance          json.RawMessage `json:"snapshotBalance"`
+		WithdrawAmount           json.RawMessage `json:"withdrawAmount"`
+		ReceivedAmount           json.RawMessage `json:"receivedAmount"`
+		WithdrawStatus           json.RawMessage `json:"withdrawStatus"`
+		SerialNumber             json.RawMessage `json:"serialNumber"`
+		OrderID                  json.RawMessage `json:"orderId"`
+		Reason                   json.RawMessage `json:"reason"`
+		Amount                   json.RawMessage `json:"amount"`
+		Currency                 json.RawMessage `json:"currency"`
+		OrderAmount              json.RawMessage `json:"orderAmount"`
+		OrderCurrency            json.RawMessage `json:"orderCurrency"`
 	}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return paywire.ErrMessage
@@ -318,6 +347,19 @@ func checkResponseKind(raw []byte, dst Response) error {
 	payment := fields.OrderAmount != nil || fields.OrderCurrency != nil
 	other := fields.Amount != nil || fields.Currency != nil
 	withdraw := fields.WithdrawAmount != nil || fields.WithdrawStatus != nil || fields.ReceivedAmount != nil
+	balance := fields.AccountList != nil || fields.QueryStatus != nil || fields.SnapshotBalance != nil
+	if _, ok := dst.(*TransferBalance); ok {
+		if fields.AvailableTransferBalance == nil || balance || payment || other || withdraw || fields.Reason != nil || fields.OrderID != nil || fields.SerialNumber != nil {
+			return ErrIdentity
+		}
+		return nil
+	}
+	if balance || fields.AvailableTransferBalance != nil {
+		switch dst.(type) {
+		case *WithdrawResponse, *withdrawResponse, *PayOrderBacks, *OrderResponse, *TransferQueryResponse, *TransferOrderResponse, *RefundResponse, *CancelOrderResponse:
+			return ErrIdentity
+		}
+	}
 	switch dst.(type) {
 	case *WithdrawResponse:
 		if payment || other || withdraw || fields.Reason != nil || fields.SerialNumber != nil || fields.OrderID == nil {

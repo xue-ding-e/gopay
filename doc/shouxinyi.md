@@ -90,6 +90,22 @@ detail, err := client.QueryRefundDetail(ctx, refundID, refund.Amount)
 
 归集时使用 `IsCollect="1"` 和 `RefundCollectDetail`。`SPLIT_ACC` 必须提供唯一的 `SubSplitRequestId`，`PLAT_ACC` 和 `WAIT_ACC` 不传该字段。补贴退款使用 `RefundSubsidy="1"` 和可选的 `SubsidyMoney`、`RefundSubsidyDetail`。以上金额均为整数分。
 
+## 账户余额
+
+从客户端调用三个彼此独立的方法，金额均保留原始整数。查询时间按商户约定时区提供。
+
+~~~go
+current, err := client.QueryBalance(ctx, shouxinyi.BalanceRequest{
+    RequestId: queryID, Currency: "CNY", AccountType: "fundAccount", DateTime: requestTime,
+})
+if err != nil {
+    return err
+}
+// current.AccountList[0] 分别提供 Balance、AvailableBalance、TransitFund。
+~~~
+
+`QueryAccountSnapshot` 查询指定账户日终余额，`QueryTransferBalance` 查询可代付余额。独立发送实时余额请求时使用 `BuildBalanceRequest` 和 `VerifyBalanceResponse`，只在 HTTP 200 后验签原始应答。字段与示例差异见[三类余额查询](shouxinyi_protocols.md#余额查询)。
+
 ## 商户账户提现
 
 商户提现到已绑定的结算卡。任意收款人的付款使用[单笔代付](#单笔代付)。下单前保存请求号与金额，近场支付按协议传经营位置。

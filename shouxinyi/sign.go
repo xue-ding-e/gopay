@@ -25,6 +25,8 @@ func validWireNames(fields map[string]json.RawMessage) bool {
 		for _, canonical := range []string{
 			"reason", "withdrawAmount", "withdrawStatus", "receivedAmount", "deputeMark", "accountType", "completeDateTime", "errorMessage",
 			"accountName", "bankCardNumberDec", "bankCode",
+			"accountList", "balance", "transitFund", "availableBalance", "dateTime", "availableTransferBalance",
+			"queryAccountType", "queryStatus", "snapshotBalance", "snapshotDate", "responseTime",
 			"hmac", "merchantId", "partnerId", "requestId", "amount",
 			"orderAmount", "orderCurrency", "currency", "serialNumber", "status",
 			"code", "orderId", "totalRefundAmount", "totalRefundCount", "feeAmount",
