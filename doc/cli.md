@@ -95,7 +95,7 @@ flowchart TD
 | 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`issued`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
 | 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
-| 3 | 受信报文显示失败、拒绝、取消、冲退、退款中断、要求身份核验或批量部分成功。按对应产品规则核查 |
+| 3 | 受信报文显示失败、拒绝、取消、冲退、退款中断、充值入账异常、要求身份核验或批量部分成功。按对应产品规则核查 |
 | 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
 | 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
 
@@ -156,6 +156,30 @@ gopay yeepay combined-close --parent-merchant-no PLATFORM --order-no MAIN_01
 - `aggregate-close` 在本地检查 `--channel WECHAT` 或 `--channel ALIPAY`，不把这个参数上送。请按原单确认渠道，微信直连 B2B 不支持该接口。
 - `combined-close` 关闭合单主单，使用发起方商编，命令不接受 `--merchant-no`。
 - 受理结果缺少可核对的商户订单号时返回 `unknown`。收到 `accepted` 后仍应查证原支付状态。`order-query` 对已核对的 `CLOSE` 返回 `closed`。合单查询按产品规则提供子单商户请求号。
+
+### 易宝商户账户充值
+
+先确认目标是向商户在易宝的账户充值。银行汇款的汇款备注码和个人或企业网银的收银台地址分别保存在 `--launch-file` 指定的新文件中。下列示例只校验参数，不写文件。
+
+```sh
+gopay yeepay recharge-submit --merchant-no DEMO --request-no RC_01 --pay-type BANK_TRANSFER --amount 1.20 --launch-file ./remittance.json
+gopay yeepay recharge-query --merchant-no DEMO --request-no RC_01 --pay-type BANK_TRANSFER --amount 1.20
+```
+
+示例文件 `recharge-bank.json`
+
+```json
+{"bankCode":"BOL","redirectUrl":"https://merchant.invalid/return"}
+```
+
+```sh
+gopay yeepay recharge-submit --merchant-no DEMO --request-no RC_02 --amount 1.20 --pay-type B2B --account-type FEE_ACCOUNT --fee-type INTER --notify-url https://merchant.invalid/recharge --request-file ./recharge-bank.json --launch-file ./recharge-start.json
+gopay yeepay recharge-query --merchant-no DEMO --request-no RC_02 --pay-type B2B --amount 1.20 --transaction YP_02
+```
+
+`--pay-type` 选择 `BANK_TRANSFER`、`B2B`、`B2C`、`BANK_PAY` 或 `QUICK_PUBLIC`。后三类银行操作和企业网银均须提供私有 JSON 文件或标准输入。按[充值方式字段表](yeepay_recharge.md#下单)直接填写扩展对象里的字段，可选附加 `remark` 和 `macAddress`。金额与商户身份只能从命令参数或商户配置取得。默认资金账户 `FUND_ACCOUNT`、外扣 `OUTER`。计划中会显示 `accountType`、`feeType` 和 `product`，请与授权指令逐项比对。
+
+下单即使同步返回 `PAY_SUCCESS` 或 `SUCCESS` 也只报告 `accepted`。用已保存的请求号查单，`--amount` 始终是原充值金额，可另给 `--transaction` 核对平台充值号。`creditAmount` 与 `fee` 分别为查单回显的入账金额和手续费。`accounting_exception` 表示入账异常，需核查原申请，禁止重发。`recharge-notify` 按原始表单、金额、支付方式与账户类型核对，非默认账户要提供 `--account-type`。
 
 ## 五、代付
 
@@ -487,6 +511,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `yeepay recharge-notify` | 原始 YOP 充值表单 | 原充值号、充值金额、`--pay-type`、`--account-type` 及可选平台单号 |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
 | `huiju agreement-notify` | 原始 JSON 加原商户签约号和 `--transaction` | 核对原始网关申请流水，成功后可用 `--receipt-file` 私密保存签约号 |

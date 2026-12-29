@@ -43,6 +43,8 @@ func (r runner) catalog(provider string) error {
 // 必填项按离线输入约定给出，商户配置可由 profile 补全。执行开关和密钥独立列出。
 func (cmd command) required(k string) bool {
 	switch k {
+	case "pay-type":
+		return true
 	case "merchant-no":
 		return !strings.HasPrefix(cmd.name, "huifu ")
 	case "merchant-id", "product-id", "sys-id", "order-no", "order-id", "batch-no", "refund-no", "request-no", "request-id", "amount-fen",
@@ -60,7 +62,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
 	case "request-file":
 		switch cmd.name {
-		case "yeepay cashier-order", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit":
+		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit":
 			return false
 		}
 		return true
@@ -158,6 +160,10 @@ func (h *commandHelp) describe(provider string) {
 		add("原请求文件和通知原文必须分开，不能同时从标准输入读取。")
 	}
 	switch h.Command {
+	case "yeepay recharge-submit":
+		add("--pay-type BANK_TRANSFER、B2B、B2C 需 --launch-file。网银、BANK_PAY 和 QUICK_PUBLIC 需 --request-file。默认 FUND_ACCOUNT 和 OUTER。")
+	case "yeepay recharge-query", "yeepay recharge-notify":
+		add("--amount 是充值申请金额。--transaction 只填易宝充值单号。ACCOUNTING_EXCEPTION 需要查证，禁止再次充值。")
 	case "yeepay trade-close", "yeepay combined-close":
 		add("定位键上限 32 位。商户订单号超过 32 位时另提供已核实的 --transaction，保留完整 --order-no。")
 	case "yeepay aggregate-close":

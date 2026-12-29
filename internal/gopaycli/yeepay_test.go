@@ -78,6 +78,7 @@ func TestYeePayNotificationCommands(t *testing.T) {
 	merchant, platform := gatewayKeys(t, "YEEPAY")
 	t.Setenv("GOPAY_YEEPAY_APP_KEY", "app")
 	for _, tc := range []struct{ cmd, raw string }{
+		{"recharge-notify --request-no R --pay-type B2C --account-type MARKET_ACCOUNT", `{"merchantNo":"M","requestNo":"R","orderNo":"Y","amount":"1.00","fee":"0.10","status":"SUCCESS","payType":"B2C","accountType":"MARKET_ACCOUNT","payerAccountNo":"private-account","payerAccountName":"private-name"}`},
 		{"order-notify --order-no O", `{"merchantNo":"M","parentMerchantNo":"M","orderId":"O","uniqueOrderNo":"Y","orderAmount":"1.00","payAmount":"0.90","status":"SUCCESS"}`},
 		{"refund-notify --order-no O --refund-no R", `{"merchantNo":"M","parentMerchantNo":"M","orderId":"O","uniqueOrderNo":"Y","refundRequestId":"R","uniqueRefundNo":"RF","refundAmount":"1.00","status":"SUCCESS"}`},
 		{"payout-notify --request-no R", `{"merchantNo":"M","requestNo":"R","orderNo":"Y","orderAmount":"1.00","status":"SUCCESS","isReversed":false}`},
@@ -105,6 +106,12 @@ func TestYeePayNotificationCommands(t *testing.T) {
 		args := strings.Fields("yeepay " + tc.cmd + " --merchant-no M --request-file - --amount 1.00")
 		if res := invoke(t, runner{}, args, wire, 0); res.Outcome != "succeeded" || res.Sent || res.Mode != "verify" {
 			t.Error("invalid callback result")
+		}
+		if strings.HasPrefix(tc.cmd, "recharge-notify") {
+			invoke(t, runner{}, append(args, "--transaction", "Y"), wire, 0)
+			invoke(t, runner{}, append(args, "--transaction", "OTHER"), wire, 4)
+			bad := strings.Replace(strings.Join(args, " "), "MARKET_ACCOUNT", "FUND_ACCOUNT", 1)
+			invoke(t, runner{}, strings.Fields(bad), wire, 4)
 		}
 		if strings.HasPrefix(tc.cmd, "refund-notify") {
 			invoke(t, runner{}, append(args, "--transaction", "Y", "--refund-transaction", "RF"), wire, 0)

@@ -69,6 +69,8 @@ type plan struct {
 	Amount              string    `json:"amount,omitempty"`
 	Unit                string    `json:"unit,omitempty"`
 	Product             string    `json:"product,omitempty"`
+	AccountType         string    `json:"accountType,omitempty"`
+	FeeType             string    `json:"feeType,omitempty"`
 	ProductTotalFen     string    `json:"productTotalFen,omitempty"`
 	BatchSize           int       `json:"batchSize,omitempty"`
 	merchant            string
@@ -87,6 +89,8 @@ type evidence struct {
 	ReturnCode       string        `json:"returnCode,omitempty"`
 	Transaction      string        `json:"transaction,omitempty"`
 	Remaining        string        `json:"remaining,omitempty"`
+	CreditAmount     string        `json:"creditAmount,omitempty"`
+	Fee              string        `json:"fee,omitempty"`
 	RecordCount      *int          `json:"recordCount,omitempty"`
 	IsReversed       bool          `json:"isReversed,omitempty"`
 	LaunchSaved      bool          `json:"launchSaved,omitempty"`
@@ -414,6 +418,8 @@ func (r runner) perform(ctx context.Context, c *call) error {
 		return r.fail(res, &commandError{3, "provider requires identity verification, no automatic retry"})
 	case "suspended":
 		return r.fail(res, &commandError{3, "refund suspended, review the original refund without resubmitting"})
+	case "accounting_exception":
+		return r.fail(res, &commandError{3, "recharge credit requires review, query the original request without resubmitting"})
 	case "partial":
 		return r.fail(res, &commandError{3, "batch partially completed, check individual results without resubmitting"})
 	case "failed", "cancelled", "reversed", "rejected":
