@@ -42,7 +42,9 @@ type runner struct {
 }
 
 type call struct {
-	attachments map[string][]byte
+	recordReceipt  bool
+	requireReceipt *receiptCheck
+	attachments    map[string][]byte
 	command
 	args    map[string]string
 	timeout time.Duration
@@ -70,6 +72,7 @@ type plan struct {
 	Unit                string    `json:"unit,omitempty"`
 	Product             string    `json:"product,omitempty"`
 	AccountType         string    `json:"accountType,omitempty"`
+	OrderType           string    `json:"orderType,omitempty"`
 	Currency            string    `json:"currency,omitempty"`
 	SnapshotDate        string    `json:"snapshotDate,omitempty"`
 	FeeType             string    `json:"feeType,omitempty"`
@@ -436,6 +439,9 @@ func (r runner) perform(ctx context.Context, c *call) error {
 		return r.fail(res, &commandError{4, "unexpected provider result"})
 	}
 	if file := c.args["receipt-file"]; file != "" && len(ev.receipt) > 0 {
+		if c.recordReceipt && recordReceipt(r.stateDir, c, ev.receipt) != nil {
+			return r.fail(res, &commandError{5, "cannot record receipt after submission, query the original request"})
+		}
 		if saveLaunch(file, ev.receipt) != nil {
 			return r.fail(res, &commandError{1, "cannot save private receipt, do not repeat the submission"})
 		}

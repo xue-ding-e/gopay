@@ -248,6 +248,12 @@ func reserve(dir string, c *call) error {
 		return err
 	}
 	defer root.Close()
+	if check := c.requireReceipt; check != nil {
+		name := c.reservationName(check.source)
+		if !recordedDigest(root, name, check.plan) || !recordedDigest(root, name+".receipt", check.digest) {
+			return errors.New("unconfirmed receipt origin")
+		}
+	}
 	names, err := c.reservationNames()
 	if err != nil {
 		return err

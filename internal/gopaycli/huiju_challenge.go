@@ -2,7 +2,6 @@ package gopaycli
 
 import (
 	"errors"
-	"io"
 	"maps"
 	"os"
 )
@@ -21,24 +20,6 @@ func (c *call) withoutFaceDigest() string {
 	return original.digest()
 }
 
-func recordedDigest(root *os.Root, name, digest string) bool {
-	info, err := root.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(digest)+1) {
-		return false
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) {
-		return false
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, int64(len(digest)+2)))
-	return err == nil && string(raw) == digest+"\n"
-}
-
 // markSMSChallenge 只在平台已验签、业务码要求核身且回显原订单时调用。
 // 原始占位永不解除。后续核身完成的申请使用另一个只写一次的占位。
 func markSMSChallenge(dir string, c *call) error {
@@ -55,13 +36,7 @@ func markSMSChallenge(dir string, c *call) error {
 	if !recordedDigest(root, name, digest) {
 		return errors.New("missing original reservation")
 	}
-	f, err := root.OpenFile(name+".challenge", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil {
-		return err
-	}
-	_, writeErr := io.WriteString(f, digest+"\n")
-	syncErr := f.Sync()
-	return errors.Join(writeErr, syncErr, f.Close())
+	return writeDigest(root, name+".challenge", digest)
 }
 
 func (c *call) afterFace(root *os.Root, name string) bool {
