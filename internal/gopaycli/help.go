@@ -67,7 +67,8 @@ func (cmd command) required(k string) bool {
 		}
 		return true
 	case "transaction":
-		return cmd.name == "huiju agreement-notify" || cmd.name == "huiju unfreeze-notify"
+		return cmd.name == "huiju agreement-notify" || cmd.name == "huiju unfreeze-notify" ||
+			cmd.name == "shouxinyi transfer-return-notify" || cmd.name == "shouxinyi withdraw-return-notify"
 	case "trade-merchant-no":
 		return cmd.name == "huiju aggregate-prepay"
 	case "operation":
@@ -202,5 +203,7 @@ func (h *commandHelp) describe(provider string) {
 		add("默认复算商品合计，优惠等场景另用 --product-total-fen 指明商品总额。")
 	case "shouxinyi refund-submit":
 		add("--order-id 为原支付平台流水，--request-id 为新的退款请求号。")
+	case "shouxinyi transfer-return-notify", "shouxinyi withdraw-return-notify":
+		add("只用于单独配置的银行退票地址。--transaction 填已保存的代付 serialNumber 或提现 orderId。退票成功返回 reversed 和退出码 3。")
 	}
 }

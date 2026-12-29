@@ -23,6 +23,8 @@ func shouxinyiCommands() []command {
 		{"shouxinyi transfer-submit", submit, "单笔代付，金额为整数分", auth + " request-file notify-url", prepareShouxinyi},
 		{"shouxinyi transfer-query", query, "按原请求号和金额核对单笔代付", auth + " transaction", prepareShouxinyi},
 		{"shouxinyi transfer-notify", verify, "解密并核对单笔代付通知", notify, prepareShouxinyi},
+		{"shouxinyi transfer-return-notify", verify, "校验银行退票并绑定原代付流水，退票成功返回 reversed", notify, prepareShouxinyi},
+		{"shouxinyi withdraw-return-notify", verify, "校验银行退票并绑定原提现流水，退票成功返回 reversed", notify, prepareShouxinyi},
 	}
 }
 
@@ -41,6 +43,9 @@ func prepareShouxinyi(c *call) error {
 	}
 	if v := a["transaction"]; v != "" && !validID(v, 128) {
 		return invalid("invalid transaction")
+	}
+	if (c.name == "shouxinyi transfer-return-notify" || c.name == "shouxinyi withdraw-return-notify") && a["transaction"] == "" {
+		return invalid("original platform transaction required for a bank return")
 	}
 	if c.kind == verify && len(c.body) == 0 {
 		return invalid("provide the original callback via --request-file")
@@ -122,6 +127,8 @@ func prepareShouxinyi(c *call) error {
 				return ev, err
 			}
 			ev.Status, ev.ReturnCode, ev.Transaction = v.Status, v.Code, v.SerialNumber
+		case "shouxinyi transfer-return-notify", "shouxinyi withdraw-return-notify":
+			return c.shouxinyiNotice(client)
 		case "shouxinyi transfer-notify", "shouxinyi payment-notify", "shouxinyi refund-notify":
 			ev, err = c.shouxinyiNotice(client)
 			if err != nil {
@@ -183,6 +190,17 @@ func (c *call) shouxinyiNotice(client *shouxinyi.Client) (evidence, error) {
 		return evidence{}, err
 	}
 	switch c.name {
+	case "shouxinyi transfer-return-notify", "shouxinyi withdraw-return-notify":
+		check := client.VerifyTransferReturnCallback
+		if c.name == "shouxinyi withdraw-return-notify" {
+			check = client.VerifyWithdrawReturnCallback
+		}
+		tx := c.args["transaction"]
+		n, err := check(c.body, key, c.Reference, tx, c.Amount)
+		if err != nil {
+			return evidence{}, err
+		}
+		return evidence{Transaction: tx, Status: n.Status, Outcome: "reversed", IsReversed: true}, nil
 	case "shouxinyi transfer-notify":
 		v, err := client.VerifyTransferCallback(c.body, key)
 		if err != nil || v.RequestId != c.Reference || v.Amount != c.Amount {

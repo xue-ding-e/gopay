@@ -527,6 +527,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `shouxinyi transfer-return-notify`、`withdraw-return-notify` | 各自退票地址接收的原始正文和独立的 `encryptKey` | 必填 `--request-id`、`--transaction` 和 `--amount-fen`。平台单号分别为原代付 `serialNumber` 和原提现 `orderId`。`status=SUCCESS` 在这里表示退票，输出 `outcome=reversed`、`isReversed=true` 并以 3 退出 |
 | `yeepay recharge-notify` | 原始 YOP 充值表单 | 原充值号、充值金额、`--pay-type`、`--account-type` 及可选平台单号 |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
