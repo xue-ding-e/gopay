@@ -99,29 +99,9 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 
 ## 快捷支付和绑卡
 
-```go
-result, err := client.QuickpayFrontpay(ctx, huifu.QuickpayFrontpayRequest{
-    ReqDate:   "20261228",
-    ReqSeqId:  orderNo,
-    HuifuId:   huifuID,
-    TransAmt:  "0.01",
-    NotifyUrl: notifyURL,
-    ExtendInfos: map[string]interface{}{
-        "order_type": "P",
-        "request_type": "P",
-    },
-})
-```
+卡基快捷流程说明用户号、绑卡号、短信申请和确认的关系。优先使用 `V3QuickpaySmsSend`、`VerifyQuickpaySMS` 和 `V3QuickpayPay`，以原交易日期、请求流水、商户、用户、绑卡标识和金额核对签名回执。短信申请成功后仍须验证支付结果。
 
-支持的细粒度能力包括以下内容
-
-* `QuickpayFrontpay`，汇付托管页快捷支付
-* `QuickpaySmsSend` 和 `QuickpayPay`，卡基快捷发短信和短信扣款
-* `OnekeyCardbind`，一键绑卡
-* `WithholdApply`，代扣绑卡
-* `QuickbuckleUnbind` 和 `QuickbuckleQuery`，解约和绑卡查询
-
-请求结构使用官方生成字段别名，调用方只需要导入 `github.com/go-pay/gopay/huifu`。SDK 对 `data` 签名。签名不提供保密性，产品文档要求单独加密的卡要素等字段须在提交前按相应协议处理。
+原 `QuickpayFrontpay` 走托管页，`QuickpaySmsSend`、`QuickpayPay` 是 BSPay 生成模型的直接调用。直接调用不自动核对上一步的凭据。`OnekeyCardbind`、`WithholdApply`、`QuickbuckleUnbind` 和 `QuickbuckleQuery` 分别支持一键绑卡、代扣绑卡、解绑和绑卡查询。模型由 GoPay 导出，无需接入方直接调用汇付依赖库。按各产品协议处理卡要素的单独加密，切勿打印银行卡、绑卡凭证或验证码。
 
 ## 回调验签
 
