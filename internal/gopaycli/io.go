@@ -174,6 +174,9 @@ func (c *call) digest() string {
 			fields[k] = v
 		}
 	}
+	for key, value := range c.attachments {
+		fields[key+"-digest"] = hash(value)
+	}
 	input, _ := json.Marshal(struct {
 		Version string
 		Host    string
@@ -215,28 +218,32 @@ func (c *call) reservationNames() ([]string, error) {
 	return names, nil
 }
 
-func reserve(dir string, c *call) error {
+func openStateRoot(dir string) (*os.Root, error) {
 	if dir == "" {
 		dir = os.Getenv("GOPAY_STATE_DIR")
 	}
 	if dir == "" {
 		path, err := os.UserConfigDir()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		dir = filepath.Join(path, "gopay", "operations")
 	}
 	if !filepath.IsAbs(dir) {
-		return errors.New("absolute state directory required")
+		return nil, errors.New("absolute state directory required")
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+		return nil, err
 	}
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
-		return errors.New("private state directory required")
+		return nil, errors.New("private state directory required")
 	}
-	root, err := os.OpenRoot(dir)
+	return os.OpenRoot(dir)
+}
+
+func reserve(dir string, c *call) error {
+	root, err := openStateRoot(dir)
 	if err != nil {
 		return err
 	}
@@ -244,6 +251,9 @@ func reserve(dir string, c *call) error {
 	names, err := c.reservationNames()
 	if err != nil {
 		return err
+	}
+	if len(names) == 1 && c.afterFace(root, names[0]) {
+		names[0] += ".after-face"
 	}
 	digest := c.digest() + "\n"
 	type entry struct {

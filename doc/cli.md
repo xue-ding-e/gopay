@@ -78,7 +78,7 @@ flowchart TD
 | 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`issued`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
 | 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
-| 3 | 受信报文显示失败、拒绝、取消、冲退或批量部分成功。按对应产品规则核查 |
+| 3 | 受信报文显示失败、拒绝、取消、冲退、要求身份核验或批量部分成功。按对应产品规则核查 |
 | 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
 | 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
 
@@ -290,6 +290,36 @@ gopay huiju agreement-query --merchant-no DEMO --order-no END01 --operation unsi
 网关签约文件使用 `payer_name`、`id_type`、`id_no`、`bank_card_type` 和 `bank_code`。确认提交后，`--launch-file` 只保存 `REDIRECT` 地址或 `POST` 所需的地址与字段。用户完成银行侧操作后，查询 `--operation sign` 或接收 `agreement-notify`。只有成功签约并收到签约号时，`--receipt-file` 才会保存绑定商户、申请号和平台流水的凭据。该文件含支付凭据，限制读取权限并妥善保管。
 
 解约申请使用新的商户订单号。可以使用上述凭据文件，或在私有输入里只提供 `sign_no` 或 `bank_card_no` 之一。解约提交受理后，用解约订单号查询 `--operation unsign`，不能用签约成功代替解约成功。
+
+### 汇聚协议支付、直接支付和签约短信
+
+支付申请与短信确认是两次明确的操作。每次各自生成计划，核实后再使用该动作的确认摘要。验证码、银行卡信息、证件号和签约号只走私有输入。禁止在示例、日志或工单里粘贴真实值。
+
+| 命令 | `--request-file` 数据 | 其他关键输入 |
+| --- | --- | --- |
+| `agreement-sign-sms` | 姓名、证件、银行卡、预留手机和可选 `sign_way` | 签约订单号、请求时间、短信回执输出路径。可选校验金额，不扣款 |
+| `agreement-sms-sign` | 仅 `sms_code` | 原签约订单号、`--sms-file`。可用 `--receipt-file` 保存签约号 |
+| `agreement-pay` | 同商户签约凭据，或 `sign_no`、`bank_card_no` 二选一 | 申请无短支付。只能用于已取得对应授权的产品 |
+| `agreement-pay-sms` | 同上 | 原支付信息和 `--receipt-file` |
+| `direct-pay-sms` | 姓名、证件、银行卡和预留手机 | 支付信息和 `--receipt-file`，只支持签名类型 2 |
+| `agreement-sms-pay`、`direct-sms-pay` | 仅 `sms_code` | 原请求时间、订单号、金额和 `--sms-file`。有报备号时必须保持相同 |
+
+卡要素输入为一个 JSON 对象，字段包括 `payer_name`、`id_type`、`id_no`、`bank_card_no` 和 `mobile_no`。信用卡另传 `expire_date`、`cvv`。不要把安全码或验证码持久化，建议使用受控的标准输入。付款申请可以传 `--ip-num` 与 `--ip-mode`，不要把分期数当作网络 IP。
+
+```sh
+gopay huiju agreement-sign-sms --merchant-no DEMO --order-no SIGN02 --request-time "2026-12-01 09:00:00" --request-file - --receipt-file ./sign-sms.json
+gopay huiju agreement-sms-sign --merchant-no DEMO --order-no SIGN02 --sms-file ./sign-sms.json --request-file - --receipt-file ./signed-card.json
+gopay huiju agreement-pay-sms --merchant-no DEMO --order-no FAST01 --request-time "2026-12-01 10:11:12" --amount 1.20 --product-name 图书 --notify-url https://merchant.invalid/pay --request-file ./signed-card.json --receipt-file ./pay-sms.json
+gopay huiju agreement-sms-pay --merchant-no DEMO --order-no FAST01 --request-time "2026-12-01 10:11:12" --amount 1.20 --sms-file ./pay-sms.json --request-file -
+```
+
+`--sms-file` 是上一步产生的私有回执，包含申请时保存的方法、原时间、请求号、汇聚流水与原始签名应答。Base64 编码不提供保密性。不要修改文件或从不可信来源接受申请记录。接口未回显的请求时间和方法由本地记录提供。离线计划绑定两份文件的内容。真正确认前还会用汇聚公钥复验应答和原交易信息。验证码和上送的明文卡资料不写入回执。短信申请受理、签约成功和扣款提交均不能代替支付查单。
+
+#### 核身后继续申请短信
+
+若支付短信返回 `JS100043`，检查 `faceContinuation`。仅经平台签名验证、明确要求核身且回显原单号的支付短信响应会记录一次继续机会。用户完成核身后，以同一状态目录、同一订单、相同原参数和相同输入字节，附上 `--face-file` 指向 `face-query` 或 `face-notify` 保存的已核验流水文件。重新生成计划并单独确认。不要传入原始跳转文件。
+
+继续申请不释放原始提交记录，只允许占用一个新的后续位置。未返回原单、未知结果、已附核身流水、已经继续过的请求及真正扣款均不适用此流程。SDK 和 CLI 不自动触发下一步，核身资料与用户、交易的关联由接入方确认。
 
 ### 汇聚快捷支付和网银
 

@@ -42,6 +42,7 @@ type runner struct {
 }
 
 type call struct {
+	attachments map[string][]byte
 	command
 	args    map[string]string
 	timeout time.Duration
@@ -73,19 +74,20 @@ type plan struct {
 	scope               string
 }
 type evidence struct {
-	Usable       *bool `json:"usable,omitempty"`
-	ReceiptSaved bool  `json:"receiptSaved,omitempty"`
-	receipt      map[string]string
-	Batch        *batchSummary `json:"batch,omitempty"`
-	Outcome      string        `json:"outcome"`
-	Status       string        `json:"status,omitempty"`
-	ReturnCode   string        `json:"returnCode,omitempty"`
-	Transaction  string        `json:"transaction,omitempty"`
-	Remaining    string        `json:"remaining,omitempty"`
-	RecordCount  *int          `json:"recordCount,omitempty"`
-	IsReversed   bool          `json:"isReversed,omitempty"`
-	LaunchSaved  bool          `json:"launchSaved,omitempty"`
-	launch       map[string]string
+	FaceContinuation bool  `json:"faceContinuation,omitempty"`
+	Usable           *bool `json:"usable,omitempty"`
+	ReceiptSaved     bool  `json:"receiptSaved,omitempty"`
+	receipt          map[string]string
+	Batch            *batchSummary `json:"batch,omitempty"`
+	Outcome          string        `json:"outcome"`
+	Status           string        `json:"status,omitempty"`
+	ReturnCode       string        `json:"returnCode,omitempty"`
+	Transaction      string        `json:"transaction,omitempty"`
+	Remaining        string        `json:"remaining,omitempty"`
+	RecordCount      *int          `json:"recordCount,omitempty"`
+	IsReversed       bool          `json:"isReversed,omitempty"`
+	LaunchSaved      bool          `json:"launchSaved,omitempty"`
+	launch           map[string]string
 }
 type result struct {
 	plan
@@ -122,7 +124,7 @@ func ExitCode(err error) int {
 func invalid(message string) error { return &commandError{2, message} }
 
 func commands() []command {
-	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), faceCommands(), agreementCommands(), huifuCommands(), shouxinyiCommands())
+	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), faceCommands(), agreementCommands(), smsCommands(), huifuCommands(), shouxinyiCommands())
 }
 
 // Run 向标准输出写一份 JSON。错误不包含输入原文、密钥、上游报文或文件路径。
@@ -177,6 +179,21 @@ func (r runner) run(ctx context.Context, args []string) error {
 			return r.fail(result{}, invalid("cannot read bounded request input"))
 		}
 		c.body = b
+	}
+	for _, k := range []string{"face-file", "sms-file"} {
+		if path := c.args[k]; path != "" {
+			if path == "-" {
+				return r.fail(result{}, invalid("use a private file for saved evidence"))
+			}
+			value, err := r.read(path, requestLimit)
+			if err != nil {
+				return r.fail(result{}, invalid("cannot read original receipt file"))
+			}
+			if c.attachments == nil {
+				c.attachments = make(map[string][]byte)
+			}
+			c.attachments[k] = value
+		}
 	}
 	if containsOption(c.command.flags, "notify-file") {
 		path := c.args["notify-file"]
@@ -383,6 +400,14 @@ func (r runner) perform(ctx context.Context, c *call) error {
 	case "accepted":
 		res.Accepted = true
 	case "succeeded", "pending", "closed", "observed":
+	case "verification_required":
+		if ev.FaceContinuation {
+			if err := markSMSChallenge(r.stateDir, c); err != nil {
+				res.FaceContinuation = false
+				return r.fail(res, &commandError{5, "cannot record verification challenge, check the original order"})
+			}
+		}
+		return r.fail(res, &commandError{3, "provider requires identity verification, no automatic retry"})
 	case "partial":
 		return r.fail(res, &commandError{3, "batch partially completed, check individual results without resubmitting"})
 	case "failed", "cancelled", "reversed", "rejected":
