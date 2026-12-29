@@ -113,6 +113,7 @@ gopay yeepay cashier-order --profile ./yeepay.json --order-no PAY_01 --amount 0.
 gopay yeepay order-query --profile ./yeepay.json --order-no PAY_01 --amount 0.01
 gopay huiju aggregate-prepay --merchant-no DEMO --order-no PAY_02 --trade-merchant-no SHOP --product WEIXIN_NATIVE --product-name 商品 --amount 0.01 --launch-file ./qr.json
 gopay huiju aggregate-query --merchant-no DEMO --order-no PAY_02 --amount 0.01 --product WEIXIN_NATIVE
+gopay huiju aggregate-close --merchant-no DEMO --order-no PAY_02 --product WEIXIN_NATIVE
 ```
 
 - 易宝 `aggregate-prepay` 与 `cashier-order` 使用同一组收款参数。聚合另传 `--request-file`，其中包含 `channel`、`payWay`、`scene` 和 `userIp`。收银台链接保存为 `cashierUrl`，聚合支付参数保存为 `prePayTn`。
@@ -180,6 +181,9 @@ gopay shouxinyi transfer-query --merchant-id DEMO --request-id OUT_03 --amount-f
 ```sh
 gopay yeepay refund-submit --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
 gopay yeepay refund-query --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
+gopay huiju refund-submit --merchant-no DEMO --order-no PAY_02 --refund-no REF_02 --amount 0.01 --version 2.4
+gopay huiju refund-query --merchant-no DEMO --refund-no REF_02 --amount 0.01 --version 2.4
+gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --version 2.3
 ```
 
 退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
@@ -213,5 +217,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
+| `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
+| `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
 
 只做验证，不回放通知或修改业务数据。详细参数请执行 `gopay help <渠道> <命令>`。开发回归使用 `go test -mod=readonly -count=1 ./cmd/gopay ./internal/gopaycli`，完整验证执行 `go run -mod=readonly ./internal/paycheck ci`。

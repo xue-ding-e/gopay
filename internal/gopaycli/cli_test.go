@@ -146,6 +146,7 @@ func TestReadOnlyCommandsDefaultToDryRun(t *testing.T) {
 	for _, line := range []string{
 		"yeepay payout-query --merchant-no M --request-no R --amount 1.00",
 		"huiju aggregate-query --merchant-no M --order-no O --amount 1.00",
+		"huiju refund-query --merchant-no M --refund-no R --amount 1.00",
 		"yeepay order-query --merchant-no M --order-no O --amount 1.00",
 		"shouxinyi transfer-query --merchant-id M --request-id Q --amount-fen 10",
 	} {
@@ -197,6 +198,7 @@ func TestOperatorInputRejectedBeforeNetwork(t *testing.T) {
 		"shouxinyi transfer-query --merchant-id M --request-id R --amount-fen 000", "shouxinyi transfer-query --merchant-id M --request-id R --amount 0.01",
 		"yeepay payout-query --merchant-no M --amount 1.00 --request-no R --server-root https://private-url.invalid",
 		"huiju aggregate-query --order-no O --merchant-no M --amount 1.00 --timeout untrusted-argument",
+		"huiju refund-submit --merchant-no M --order-no O --refund-no R --amount 1.00 --version 2.3",
 		"huiju aggregate-query --merchant-no M --order-no O --amount 1.00 --timeout 501ms",
 	} {
 		invoke(t, runner{}, strings.Fields(line), "", 2)
