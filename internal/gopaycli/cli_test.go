@@ -146,6 +146,7 @@ func TestReadOnlyCommandsDefaultToDryRun(t *testing.T) {
 	for _, line := range []string{
 		"yeepay payout-query --merchant-no M --request-no R --amount 1.00",
 		"huiju aggregate-query --merchant-no M --order-no O --amount 1.00",
+		"yeepay order-query --merchant-no M --order-no O --amount 1.00",
 		"shouxinyi transfer-query --merchant-id M --request-id Q --amount-fen 10",
 	} {
 		res := invoke(t, runner{}, strings.Fields(line), "", 0)

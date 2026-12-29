@@ -1,8 +1,15 @@
 package gopaycli
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/base64"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -14,16 +21,30 @@ func TestYeePayGateway(t *testing.T) {
 		cmd, path, data, outcome string
 		exit                     int
 	}{
+		{"cashier-order --goods-name demo --notify-url https://notify.invalid", "cashier/unified/order", `{"code":"00000","cashierUrl":"https://cash.yeepay.com/cashier/uc?token=private-token","uniqueOrderNo":"Y"}`, "accepted", 0},
+		{"aggregate-prepay --goods-name demo --notify-url https://notify.invalid --request-file -", "aggpay/pre-pay", `{"code":"00000","orderId":"O","uniqueOrderNo":"Y","prePayTn":"private-token"}`, "accepted", 0},
 		{"payout-submit", "account/pay/order", `{"returnCode":"UA00000","requestNo":"R","orderNo":"Y","status":"REQUEST_ACCEPT"}`, "accepted", 0},
 		{"payout-query --request-no R", "account/pay/system/query", `{"returnCode":"UA00000","requestNo":"R","orderNo":"Y","merchantNo":"M","status":"SUCCESS","isReversed":true,"orderAmount":"1.00"}`, "reversed", 3},
+		{"order-query --transaction Y", "trade/order/query", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","orderAmount":1.00,"uniqueOrderNo":"Y"}`, "succeeded", 0},
+		{"order-query", "trade/order/query", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","orderAmount":10.00,"uniqueOrderNo":"Y"}`, "unknown", 4},
+		{"refund-submit --refund-no R", "trade/refund", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueRefundNo":"Y"}`, "accepted", 0},
+		{"refund-query --refund-no R", "trade/refund/query", `{"code":"OPR00000","status":"PROCESSING","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueRefundNo":"Y"}`, "pending", 0},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			args := strings.Fields("yeepay " + tc.cmd + " --merchant-no M --amount 1.00")
-			var input string
+			if !strings.HasPrefix(tc.cmd, "payout") {
+				args = append(args, "--order-no", "O")
+			}
+			var input, launch string
 			switch args[1] {
 			case "payout-submit":
 				args = payoutArgs()
 				input = payoutBody
+			case "aggregate-prepay":
+				input = `{"userIp":"192.0.2.1","channel":"ALIPAY","payWay":"USER_SCAN","scene":"OFFLINE"}`
+			case "cashier-order":
+				launch = filepath.Join(privateDir(t), "launch.json")
+				args = append(args, "--launch-file", launch)
 			}
 			res := online(t, args, input, func(req *http.Request) *http.Response {
 				if req.URL.Host != "openapi.yeepay.com" || req.URL.Path != "/yop-center/rest/v1.0/"+tc.path || req.Header.Get("Authorization") == "" || req.ParseForm() != nil || req.Form.Get("merchantNo") != "M" {
@@ -40,6 +61,50 @@ func TestYeePayGateway(t *testing.T) {
 			if res.Outcome != tc.outcome || res.IsReversed != (tc.outcome == "reversed") {
 				t.Error("wrong outcome", res.Outcome)
 			}
+			if launch != "" {
+				raw, err := os.ReadFile(launch)
+				if err != nil || !res.LaunchSaved || !bytes.Contains(raw, []byte("private-token")) {
+					t.Fatal("no launch material")
+				}
+				invoke(t, runner{}, args, input, 2)
+			}
 		})
+	}
+}
+
+func TestYeePayNotificationCommands(t *testing.T) {
+	merchant, platform := gatewayKeys(t, "YEEPAY")
+	t.Setenv("GOPAY_YEEPAY_APP_KEY", "app")
+	for _, tc := range []struct{ cmd, raw string }{
+		{"order-notify --order-no O", `{"merchantNo":"M","parentMerchantNo":"M","orderId":"O","uniqueOrderNo":"Y","orderAmount":"1.00","payAmount":"0.90","status":"SUCCESS"}`},
+		{"refund-notify --order-no O --refund-no R", `{"merchantNo":"M","parentMerchantNo":"M","orderId":"O","uniqueOrderNo":"Y","refundRequestId":"R","uniqueRefundNo":"RF","refundAmount":"1.00","status":"SUCCESS"}`},
+		{"payout-notify --request-no R", `{"merchantNo":"M","requestNo":"R","orderNo":"Y","orderAmount":"1.00","status":"SUCCESS","isReversed":false}`},
+	} {
+		enc := base64.RawURLEncoding
+		key := make([]byte, 16)
+		if _, err := rand.Read(key); err != nil {
+			t.Fatal(err)
+		}
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg := []byte(tc.raw + "$" + sign256(t, platform, tc.raw, enc))
+		pad := 16 - len(msg)%16
+		msg = append(msg, bytes.Repeat([]byte{byte(pad)}, pad)...)
+		for i := 0; i < len(msg); i += 16 {
+			block.Encrypt(msg[i:], msg[i:])
+		}
+		sec, err := rsa.EncryptPKCS1v15(rand.Reader, &merchant.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire := url.Values{"customerIdentification": {"app"}, "response": {enc.EncodeToString(sec) + "$" + enc.EncodeToString(msg) + "$AES$SHA256"}}.Encode()
+		args := strings.Fields("yeepay " + tc.cmd + " --merchant-no M --request-file - --amount 1.00")
+		if res := invoke(t, runner{}, args, wire, 0); res.Outcome != "succeeded" || res.Sent || res.Mode != "verify" {
+			t.Error("invalid callback result")
+		}
+		args[len(args)-1] = "1.01"
+		invoke(t, runner{}, args, wire, 4)
 	}
 }

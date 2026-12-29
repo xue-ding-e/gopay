@@ -1,6 +1,6 @@
 # GoPay 命令行
 
-`gopay` 是 GoPay 的命令行入口。可在本地校验参数、创建临时收款单、取得调起链接、提交单笔付款、查询原单和通过指定接口申请退款。业务余额、提现审核、补账和重试调度仍由接入方负责。
+`gopay` 是 GoPay 的命令行入口。可在本地校验参数、创建临时收款单、取得调起链接、提交单笔付款、查询原单、申请退款和验证异步通知。业务余额、提现审核、补账和重试调度仍由接入方负责。
 
 ## 一、构建与帮助
 
@@ -104,13 +104,20 @@ flowchart TD
 
 RSA 私钥和平台公钥也可使用 `--merchant-private-key-file` 和 `--platform-public-key-file`。文件优先，读取失败直接报错。普通离线计划不读取签名密钥。除汇付默认联调外，这些渠道联网使用 SDK 固定的生产地址。没有自由填写网关、忽略证书或失败切换端点的命令行开关。密钥、商户资料、收款资料、回调和调起文件应保存在仓库以外的私有目录。
 
-## 四、临时收款
+## 四、收款与查单
 
-汇聚 `aggregate-prepay` 可以在离线校验和提交时同时指定 `--launch-file`，以私有 JSON 文件保存调起资料。完成支付后使用原单号和金额查单。
+以下示例在联网前都能独立校验。收款方先在自己的系统中创建真实且唯一的请求号。若用于临时充值，CLI 只负责创建渠道收款单并返回支付调起凭证。
 
 ```sh
-gopay huiju aggregate-query --merchant-no DEMO --order-no DEMO_01 --amount 0.01 --product WEIXIN_NATIVE
+gopay yeepay cashier-order --profile ./yeepay.json --order-no PAY_01 --amount 0.01 --goods-name 商品 --notify-url https://merchant.invalid/pay --launch-file ./checkout.json
+gopay yeepay order-query --profile ./yeepay.json --order-no PAY_01 --amount 0.01
+gopay huiju aggregate-prepay --merchant-no DEMO --order-no PAY_02 --trade-merchant-no SHOP --product WEIXIN_NATIVE --product-name 商品 --amount 0.01 --launch-file ./qr.json
+gopay huiju aggregate-query --merchant-no DEMO --order-no PAY_02 --amount 0.01 --product WEIXIN_NATIVE
 ```
+
+- 易宝 `aggregate-prepay` 与 `cashier-order` 使用同一组收款参数。聚合另传 `--request-file`，其中包含 `channel`、`payWay`、`scene` 和 `userIp`。收银台链接保存为 `cashierUrl`，聚合支付参数保存为 `prePayTn`。
+- 汇聚聚合可用 `--request-file` 提供产品扩展字段，如 `q5_OpenId` 和 `q7_AppId`。调起资料采用 `rc_Result` 和 `rd_Pic`。关单受理后查原单。查单可追加 `--transaction` 核对已保存的平台流水。
+- 把上面命令的 `--launch-file` 放在已经建好的私有目录。命令只负责保存调起信息，不会打开浏览器或消费链接。
 
 ## 五、代付
 
@@ -168,7 +175,16 @@ gopay shouxinyi transfer-query --merchant-id DEMO --request-id OUT_03 --amount-f
 
 按签约场景提供 `bankName`、`branchBankName` 和 `remark`。所有金额都是人民币分。提交同步应答的 `SUCCESS` 只作为受理保存。
 
-## 六、汇付
+## 六、退款与明细
+
+```sh
+gopay yeepay refund-submit --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
+gopay yeepay refund-query --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
+```
+
+退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
+
+## 七、汇付
 
 通用入口仅允许 GoPay 明确列出的路径。传入扁平业务 JSON，不带 `data`、`extend_infos`、签名、凭据或网关地址。示例查询文件与离线命令如下。
 
@@ -189,3 +205,13 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | `close` | `ScanpayClosePath` | 本次日期、请求号、原支付日期和原流水 |
 
 路径取值以 [SDK 常量](../huifu/models.go) 和 [CLI 字段表](../internal/gopaycli/huifu.go) 为准。客户端不接受任意 URL 或自定义请求头。回包缺少可核对的凭证时保留为未知。签名、商户开通条件和联调地址详见[汇付支付](huifu.md)。
+
+## 八、离线验签
+
+通知命令不支持 `--live`。提供收到的原始字节和从可信记录取得的预期值。不要先重排 JSON、解码表单、补金额或拼接 URL 参数。
+
+| 命令 | `--request-file` 与原始资料 | 本地核对 |
+| --- | --- | --- |
+| `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
+
+只做验证，不回放通知或修改业务数据。详细参数请执行 `gopay help <渠道> <命令>`。开发回归使用 `go test -mod=readonly -count=1 ./cmd/gopay ./internal/gopaycli`，完整验证执行 `go run -mod=readonly ./internal/paycheck ci`。
