@@ -193,7 +193,7 @@ func TestBatchRemitSignedContradictions(t *testing.T) {
 		func(m map[string]any, _ []map[string]any) { m["batch_status"] = "202" },
 		func(m map[string]any, _ []map[string]any) { m["success_count"] = 2 },
 		func(m map[string]any, _ []map[string]any) { m["accept_amount"] = "4.00" },
-		func(m map[string]any, _ []map[string]any) { m["batch_status"] = "202" },
+		func(m map[string]any, _ []map[string]any) { m["process_amount"] = "1.00" },
 		func(m map[string]any, _ []map[string]any) { m["success_amount"] = "0.01" },
 		func(_ map[string]any, d []map[string]any) { d[0]["status"] = "203" },
 		func(_ map[string]any, d []map[string]any) { d[0]["merchant_order_no"] = "ORDER1" },

@@ -213,8 +213,19 @@ batch, err := fastpay.SubmitBatchRemit(ctx, huiju.BatchRemitRequest{
 if err != nil {
     return err
 }
-// batch.Status 为 201 只代表受理。随后用 batch.MerchantBatchNo 查询终态。
+// batch.SubmitStatus 为 201 只代表受理。随后用 batch.MerchantBatchNo 查询终态。
 _ = batch
 ```
+
+提交只读取 `SubmitStatus`，旧代码若使用 `batch.Status` 判断提交成功，应改为读取 `batch.SubmitStatus`。查询和通知只读取 `Status`。同步应答须先通过外层 `resp_code=SUCCESS` 和 `biz_code=JS000000` 校验，再验证请求笔数和金额。
+
+| 位置 | 状态值 | 可以据此判断的结果 |
+| --- | --- | --- |
+| 提交的 `status` | 201、204 | 受理成功或受理失败，失败时受理笔数和金额必须为零 |
+| 查询的 `batch_status` | 201、202、203、204 | 已创建、处理中、处理完成、未受理且不存在。不存在不能同时有平台批次号、明细或已受理金额 |
+| 通知的 `batch_status` | 203 | 全部明细已明确。不接受仅查询才有的 `process_count` 和 `process_amount` |
+| 已受理明细的 `status` | 205、204、208 | 明细成功、失败、取消。处理中状态只能在查单中出现 |
+
+明细的订单号和平台流水分别唯一。成功、失败和处理中的笔数及金额逐组核对，若给出 `fee_sum` 还需与各明细的手续费合计一致。金额按分计算，不使用浮点数。批次已完成不表示每笔都成功。
 
 批量通知验签成功后，业务层仍需按 `MerchantBatchNo` 做幂等处理，并回写协议要求的小写 `success`。`batch_status=203` 表示批次处理完成，其中可以包含失败明细。网络超时、验签失败或字段不一致都保持未知，不生成新的批次号重试。
