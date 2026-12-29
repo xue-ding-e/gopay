@@ -24,7 +24,7 @@ func (c *Client) VerifyCallback(body []byte, encryptKey string) (*CallbackData, 
 		return nil, paywire.ErrMessage
 	}
 	if callback.MerchantId != c.MerchantID || callback.PartnerId != "" && callback.PartnerId != c.PartnerID || !validRequestID(callback.RequestId) ||
-		!validFen(callback.OrderAmount) || callback.OrderCurrency != "CNY" || !paymentStatus(callback.Status, false) || callback.Status == "SUCCESS" && !validText(callback.SerialNumber, 128, true) {
+		!validOrderResult(callback.Status, callback.OrderAmount, callback.OrderCurrency, callback.SerialNumber, callback.TotalRefundAmount, callback.TotalRefundCount, false) {
 		return nil, ErrIdentity
 	}
 	return &callback, nil

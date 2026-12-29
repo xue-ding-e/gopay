@@ -274,6 +274,9 @@ func (c *Client) VerifyResponse(body []byte, encryptKey, requestID string, dst R
 	if err = bindResponseIdentity(string(raw), c.MerchantID, c.PartnerID, requestID); err != nil {
 		return err
 	}
+	if err := checkResponseKind(raw, dst); err != nil {
+		return err
+	}
 	// 解到新对象中，防止复用 dst 时残留上次响应中的可选字段。
 	target := reflect.ValueOf(dst).Elem()
 	next := reflect.New(target.Type())
@@ -291,6 +294,40 @@ func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
 	}
 	if response.MerchantID != merchantID || response.PartnerID != "" && response.PartnerID != partnerID || response.RequestID != requestID || response.Status == "" {
 		return ErrIdentity
+	}
+	return nil
+}
+
+// 核对收单和代付协议中不同的金额字段。同步回包不含产品标记时仍须依赖原请求路由。
+func checkResponseKind(raw []byte, dst Response) error {
+	var fields struct {
+		Amount        json.RawMessage `json:"amount"`
+		Currency      json.RawMessage `json:"currency"`
+		OrderAmount   json.RawMessage `json:"orderAmount"`
+		OrderCurrency json.RawMessage `json:"orderCurrency"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return paywire.ErrMessage
+	}
+	payment := fields.OrderAmount != nil || fields.OrderCurrency != nil
+	other := fields.Amount != nil || fields.Currency != nil
+	switch dst.(type) {
+	case *PayOrderBacks, *OrderResponse:
+		if other {
+			return ErrIdentity
+		}
+		if fields.OrderAmount != nil && (string(fields.OrderAmount) == "null" || string(fields.OrderAmount) == `""`) ||
+			fields.OrderCurrency != nil && (string(fields.OrderCurrency) == "null" || string(fields.OrderCurrency) == `""`) {
+			return ErrIdentity
+		}
+	case *TransferQueryResponse, *TransferOrderResponse:
+		if payment {
+			return ErrIdentity
+		}
+	case *CancelOrderResponse:
+		if payment || other {
+			return ErrIdentity
+		}
 	}
 	return nil
 }

@@ -17,17 +17,28 @@ func (p *ResponseObject) GetHmac() string {
 
 // 支付订单响应
 type PayOrderBacks struct {
-	MerchantId            string `json:"merchantId"`
-	RequestId             string `json:"requestId"`
-	PartnerId             string `json:"partnerId"`
-	RedirectUrl           string `json:"redirectUrl"`
-	ScanCode              string `json:"scanCode"`
-	ScanCodeURL           string `json:"scanCodeUrl"`
-	AppParams             string `json:"appParams"`
-	JsString              string `json:"jsString"`
-	PaymentOrderId        string `json:"paymentOrderId"`
-	RealBankRequestNumber string `json:"realBankRequestNumber"` // 上游银行订单号
-	RealBankSerialNumber  string `json:"realBankSerialNumber"`  // 银行流水号
+	MerchantId            string     `json:"merchantId"`
+	RequestId             string     `json:"requestId"`
+	PartnerId             string     `json:"partnerId"`
+	OrderAmount           string     `json:"orderAmount,omitempty"`
+	OrderCurrency         string     `json:"orderCurrency,omitempty"`
+	PayeeInfo             *PayeeInfo `json:"payeeInfo,omitempty"`
+	WalletId              string     `json:"walletId,omitempty"`
+	WechatId              string     `json:"wechatId,omitempty"`
+	TradeNo               string     `json:"tradeNo,omitempty"`
+	Token                 string     `json:"token,omitempty"`
+	OpenLink              string     `json:"openLink,omitempty"`
+	PayMerchantId         string     `json:"payMerchantId,omitempty"`
+	NeedKaptcha           *bool      `json:"needKaptcha,omitempty"`
+	ErrorMessage          string     `json:"errorMessage,omitempty"`
+	RedirectUrl           string     `json:"redirectUrl"`
+	ScanCode              string     `json:"scanCode"`
+	ScanCodeURL           string     `json:"scanCodeUrl"`
+	AppParams             string     `json:"appParams"`
+	JsString              string     `json:"jsString"`
+	PaymentOrderId        string     `json:"paymentOrderId"`
+	RealBankRequestNumber string     `json:"realBankRequestNumber"` // 上游银行订单号
+	RealBankSerialNumber  string     `json:"realBankSerialNumber"`  // 银行流水号
 	ResponseObject
 }
 
@@ -36,6 +47,29 @@ type OrderResponse struct {
 	MerchantId            string `json:"merchantId"`
 	RequestId             string `json:"requestId"`
 	PartnerId             string `json:"partnerId"`
+	OrderAmount           string `json:"orderAmount,omitempty"`
+	OrderCurrency         string `json:"orderCurrency,omitempty"`
+	TotalRefundAmount     string `json:"totalRefundAmount,omitempty"`
+	TotalRefundCount      string `json:"totalRefundCount,omitempty"`
+	CompleteDateTime      string `json:"completeDateTime,omitempty"`
+	ClearingOrg           string `json:"clearingOrg,omitempty"`
+	PaymentModeAlias      string `json:"paymentModeAlias,omitempty"`
+	ProjectId             string `json:"projectId,omitempty"`
+	BindCardId            string `json:"bindCardId,omitempty"`
+	SplitMark             string `json:"splitMark,omitempty"`
+	CanSplitAmount        string `json:"canSplitAmount,omitempty"`
+	OrderSplitAmount      string `json:"orderSplitAmount,omitempty"`
+	PayMerchantId         string `json:"payMerchantId,omitempty"`
+	Remark                string `json:"remark,omitempty"`
+	ErrorMessage          string `json:"errorMessage,omitempty"`
+	CardType              string `json:"cardType,omitempty"`
+	UsersSign             string `json:"usersSign,omitempty"`
+	FinalPaymentType      string `json:"finalPaymentType,omitempty"`
+	BankCode              string `json:"bankCode,omitempty"`
+	FeeAmount             string `json:"feeAmount,omitempty"`
+	FeeBear               string `json:"feeBear,omitempty"`
+	DeliveryStatus        string `json:"deliveryStatus,omitempty"`
+	DeliveryDateTime      string `json:"deliveryDateTime,omitempty"`
 	SerialNumber          string `json:"serialNumber"`          // 首信易支付流水号
 	RealBankRequestNumber string `json:"realBankRequestNumber"` // 上游银行订单号
 	RealBankSerialNumber  string `json:"realBankSerialNumber"`  // 银行流水号
@@ -44,6 +78,17 @@ type OrderResponse struct {
 
 // CallbackData 为支付终态通知，OrderAmount 和 TotalRefundAmount 的单位为分。
 type CallbackData struct {
+	FeeAmount             string `json:"feeAmount,omitempty"`
+	OrderSplitAmount      string `json:"orderSplitAmount,omitempty"`
+	CanSplitAmount        string `json:"canSplitAmount,omitempty"`
+	BindCardId            string `json:"bindCardId,omitempty"`
+	PayMerchantId         string `json:"payMerchantId,omitempty"`
+	ErrorMessage          string `json:"errorMessage,omitempty"`
+	CardType              string `json:"cardType,omitempty"`
+	FinalPaymentType      string `json:"finalPaymentType,omitempty"`
+	BankCode              string `json:"bankCode,omitempty"`
+	UsersSign             string `json:"usersSign,omitempty"`
+	DeliveryDateTime      string `json:"deliveryDateTime,omitempty"`
 	PartnerId             string `json:"partnerId"`
 	ClearingOrg           string `json:"clearingOrg"`           // 清算机构
 	CompleteDateTime      string `json:"completeDateTime"`      // 完成时间

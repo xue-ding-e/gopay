@@ -10,7 +10,7 @@
 | 响应 | 解密 JSON，验签 hmac，分类业务错误 | 商户身份、订单号、状态、金额 |
 | Endpoint | 只允许 HTTPS 或受控回环测试地址，API 路径不含查询串、片段和路径穿越 | 防止密文和签名请求发往非预期地址 |
 | 支付回调 | `VerifyCallback` 解密和验签 | 原支付订单、金额、币种、幂等状态 |
-| 代付回调 | `VerifyTransferCallback` 解密和验签 | requestId、金额、收款人、终态 |
+| 代付回调 | `VerifyTransferCallback` 解密和验签 | 原代付 requestId、金额、币种、交易流水和终态。通知不回显收款账户 |
 
 ```mermaid
 sequenceDiagram
@@ -32,8 +32,9 @@ sequenceDiagram
 
 | 能力 | 模型或方法 | 业务结果 |
 | --- | --- | --- |
-| 统一收单 | `PayOrder`、`ExecuteRequestContext` | 支付参数受理，不代表到账 |
-| 订单查询 | `QueryOrder`、`ExecuteRequestContext` | 按原 requestId 查状态 |
+| 统一收单 | `ValidatePay`、`Pay` | 支付参数受理，不代表到账 |
+| 订单查询 | `QueryOrder`、`QueryOrderDetail` | 按原 requestId 查状态、核对整数分金额 |
+| 取消订单 | `CancelOrder` | 接口调用成功后另查原订单终态 |
 | 退款 | `RefundOrder`、`ExecuteRequestContext` | 按原订单和退款请求号查最终状态 |
 | 分账模型 | `SplitOrder`、相关响应模型 | 按平台返回的分账证据对账 |
 | 单笔代付 | `SingleTransfer` | 提交受理，不代表到账 |

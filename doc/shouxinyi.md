@@ -42,11 +42,21 @@ pay := &shouxinyi.PayOrder{
         {Name: "商品", Quantity: 1, Amount: "1"},
     },
 }
-var response shouxinyi.PayOrderBacks
-if err := client.ExecuteRequestContext(ctx, shouxinyi.Pay, pay, &response); err != nil {
+if err := shouxinyi.ValidatePay(*pay); err != nil {
+    return err
+}
+response, err := client.Pay(ctx, pay)
+if err != nil {
     return err
 }
 ```
+
+统一收单使用整数分，`ProductDetail.Amount` 是单件价格。需要精确校验商品合计时另调 `pay.CheckProductAmount()`，函数会在乘法前检查剩余额度。优惠等场景的金额关系由接入方确认。`payer` 即使为空也会保留，非收银台模式填写签约的 `PaymentModeCode`。传付款码时还要传 `ReportTerminalNo`，客户端 IP 应来自支付用户实际网络。下单超时单位为分钟，允许 1 到 1440。
+
+- `Pay` 返回 `SUCCESS` 表示受理，`REDIRECT` 表示需要调起支付。页面回跳不能确认到账。
+- `QueryOrder(ctx, orderID)` 按商户支付请求号查单，`QueryOrderDetail(ctx, orderID, amountFen)` 再核对订单金额。只有查询允许 `INIT`，支付终态为 `SUCCESS`、`FAILED`、`CANCEL`。
+- `CancelOrder(ctx, orderID)` 仅请求取消未完成的订单。接口调用成功后仍应核对支付订单的终态。
+- 支付完成与计费完成可能各收到一次通知。保留同一交易流水的手续费和可分账信息，不能重复入账。
 
 `ExecuteRequest` 会完成以下步骤
 

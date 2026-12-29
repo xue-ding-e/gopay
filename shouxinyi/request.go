@@ -2,30 +2,40 @@ package shouxinyi
 
 // 统一收单
 type PayOrder struct {
-	MerchantId     string          `json:"merchantId"`
-	OrderAmount    string          `json:"orderAmount"`
-	OrderCurrency  string          `json:"orderCurrency"`
-	RequestId      string          `json:"requestId"`
-	PartnerId      string          `json:"partnerId"`
-	NotifyUrl      string          `json:"notifyUrl"`
-	CallbackUrl    string          `json:"callbackUrl"`
-	Remark         string          `json:"remark"`
-	AuthCode       string          `json:"authCode"`
-	OpenId         string          `json:"openId"`
-	AppId          string          `json:"appId"`
-	ProductDetails []ProductDetail `json:"productDetails"`
-	SplitMark      string          `json:"splitMark"`
-	Payer          Payer           `json:"payer"`
-	ClientIp       string          `json:"clientIp"`
-	Timeout        string          `json:"timeout"`
-	MerchantUserId string          `json:"merchantUserId"`
-	BindCardId     string          `json:"bindCardId"`
-	ReportSerialNo string          `json:"reportSerialNo"`
-	LimitAccType   string          `json:"limitAccType"`
-	SubsidyMark    string          `json:"subsidyMark"`
-	SubsidyAmount  string          `json:"subsidyAmount"`
-	NeedOpenLink   string          `json:"needOpenLink"`
-	Hmac           string          `json:"hmac"`
+	MerchantId       string            `json:"merchantId"`
+	OrderAmount      string            `json:"orderAmount"`
+	OrderCurrency    string            `json:"orderCurrency"`
+	RequestId        string            `json:"requestId"`
+	PartnerId        string            `json:"partnerId"`
+	NotifyUrl        string            `json:"notifyUrl"`
+	CallbackUrl      string            `json:"callbackUrl"`
+	Remark           string            `json:"remark"`
+	PaymentModeCode  string            `json:"paymentModeCode,omitempty"`
+	AuthCode         string            `json:"authCode"`
+	OpenId           string            `json:"openId"`
+	AppId            string            `json:"appId"`
+	ProductDetails   []ProductDetail   `json:"productDetails"`
+	SplitMark        string            `json:"splitMark"`
+	Payer            Payer             `json:"payer"`
+	ClientIp         string            `json:"clientIp"`
+	Timeout          string            `json:"timeout"`
+	MerchantUserId   string            `json:"merchantUserId"`
+	BindCardId       string            `json:"bindCardId"`
+	ReportSerialNo   string            `json:"reportSerialNo"`
+	ReportTerminalNo string            `json:"reportTerminalNo,omitempty"`
+	LimitAccType     string            `json:"limitAccType"`
+	SubsidyMark      string            `json:"subsidyMark"`
+	SubsidyAmount    string            `json:"subsidyAmount"`
+	NeedOpenLink     string            `json:"needOpenLink"`
+	PayMerchantId    string            `json:"payMerchantId,omitempty"`
+	IsBackUsersSign  string            `json:"isBackUsersSign,omitempty"`
+	LanguageType     string            `json:"languageType,omitempty"`
+	WeboxParams      *WeboxParams      `json:"weboxParams,omitempty"`
+	InstalmentParams *InstalmentParams `json:"instalmentParams,omitempty"`
+	ProjectId        string            `json:"projectId,omitempty"`
+	SubsidyDetail    []SubsidyDetail   `json:"subsidyDetail,omitempty"`
+	SerialNumber     string            `json:"serialNumber,omitempty"`
+	Hmac             string            `json:"hmac"`
 }
 
 func (p *PayOrder) ReqID() string {

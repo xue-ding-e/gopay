@@ -23,14 +23,16 @@ func TestShouxinyiCardPayOrderSignRoundTrip(t *testing.T) {
 	c.New("M0001", "P0001", priv, &priv.PublicKey)
 
 	order := &PayOrder{
-		MerchantId:  "M0001",
-		OrderAmount: "100.00",
-		RequestId:   "RC20260627001",
-		PartnerId:   "P0001",
+		MerchantId:      "M0001",
+		OrderAmount:     "100",
+		OrderCurrency:   "CNY",
+		PaymentModeCode: "BANK_CARD-EXPRESS_DEBIT",
+		RequestId:       "RC20260627001",
+		PartnerId:       "P0001",
 		Payer: Payer{
 			Name:        "张三",
 			PhoneNum:    "TEST_PHONE",
-			IdType:      "01",
+			IdType:      "IDCARD",
 			IdNum:       "TEST_ID",
 			BankCardNum: "TEST_CARD_123",
 		},
@@ -65,7 +67,7 @@ func TestShouxinyiCardPayOrderSignRoundTrip(t *testing.T) {
 	}
 
 	// 篡改金额 → 验签必须失败（证明金额被签名保护，防中途改价）
-	tampered := strings.Replace(sorted, "100.00", "0.01", 1)
+	tampered := strings.Replace(sorted, "100#", "1#", 1)
 	if tampered == sorted {
 		t.Fatalf("用例自检：未替换到金额，断言无效")
 	}

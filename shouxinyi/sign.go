@@ -22,7 +22,14 @@ func (c *Client) signJSON(data []byte) (string, error) {
 // Go 的结构体解码还会接受大小写别名。验签和业务字段必须指向同一个键。
 func validWireNames(fields map[string]json.RawMessage) bool {
 	for key := range fields {
-		for _, canonical := range []string{"hmac", "merchantId", "partnerId", "requestId", "amount", "orderAmount", "orderCurrency", "currency", "serialNumber", "status", "code"} {
+		for _, canonical := range []string{
+			"hmac", "merchantId", "partnerId", "requestId", "amount",
+			"orderAmount", "orderCurrency", "currency", "serialNumber", "status",
+			"code", "orderId", "totalRefundAmount", "totalRefundCount", "feeAmount",
+			"orderSplitAmount", "canSplitAmount", "redirectUrl", "scanCode", "scanCodeUrl",
+			"appParams", "jsString", "openLink", "paymentOrderId", "wechatId",
+			"tradeNo", "token",
+		} {
 			if key != canonical && strings.EqualFold(key, canonical) {
 				return false
 			}
