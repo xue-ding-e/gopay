@@ -112,3 +112,27 @@ func TestHuifuV3QueryDoesNotInferV4Fields(t *testing.T) {
 		}
 	}
 }
+
+func TestHuifuResponseMode(t *testing.T) {
+	_, p := gatewayKeys(t, "HUIFU")
+	const wire = `{ "trans_stat":"S","huifu_id":"STORE","req_date":"20261201","req_seq_id":"PAY","hf_seq_id":"HP","trans_amt":"1.23","resp_code":"00000000" }`
+	const sorted = `{"hf_seq_id":"HP","huifu_id":"STORE","req_date":"20261201","req_seq_id":"PAY","resp_code":"00000000","trans_amt":"1.23","trans_stat":"S"}`
+	for _, mode := range []string{"raw", "sorted"} {
+		for _, source := range []string{wire, sorted} {
+			exit := 0
+			if (mode == "raw") != (source == wire) {
+				exit = 4
+			}
+			v := online(t, hfTradeArgs(hfV4QueryArgs+" --response-sign-mode "+mode), "", func(req *http.Request) *http.Response {
+				return reply(req, `{"data":`+wire+`,"sign":"`+sign256(t, p, source, base64.StdEncoding)+`"}`)
+			}, exit)
+			if v.Unknown != (exit != 0) {
+				t.Error("wrong signature mode")
+			}
+		}
+	}
+	invoke(t, runner{}, hfTradeArgs(hfV4QueryArgs+" --response-sign-mode auto"), "", 2)
+	args := hfTradeArgs("v4-create --request-file -")
+	plan := invoke(t, runner{}, args, hfV4Create, 0)
+	invoke(t, runner{}, append(args, "--response-sign-mode", "sorted", "--live", "--confirm", plan.Confirmation), hfV4Create, 2)
+}

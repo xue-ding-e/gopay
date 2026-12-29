@@ -147,6 +147,7 @@ func (cmd command) help() commandHelp {
 func (h *commandHelp) describe(provider string) {
 	add := func(s string) { h.Conditions = append(h.Conditions, s) }
 	if provider == "huifu" {
+		add("同步应答默认按 raw 验签，已确认需要排序的协议使用 --response-sign-mode sorted。异步正文始终使用原文。")
 		add("默认联调环境，生产需显式指定 --environment production。渠道商另填交易商户 --merchant-no。")
 		if strings.HasPrefix(h.Command, "huifu quickpay-") {
 			add("--order-type 默认 P 支付，R 充值。申请和扣款确认沿用原日期和原流水。")

@@ -462,6 +462,8 @@ gopay huiju netbank-refund-query --merchant-no DEMO --refund-no NR01 --amount 0.
 
 ## 七、汇付
 
+同步回包按平台协议选择 `--response-sign-mode raw`（默认）或 `--response-sign-mode sorted`，也可在汇付 profile 中设置 `response-sign-mode`。新的提交计划会绑定该选项。异步通知始终按原始正文验签。参见[汇付验签模式](huifu_protocols.md#原始-json-验签)。
+
 默认 `--environment test`，生产环境必须显式指定 `--environment production`。默认 RSA，已开通国密的商户可用 `--sign-type SM2`，相同的密钥路径或环境变量应提供匹配的 SM2 密钥。渠道模式同时提供系统号 `--sys-id` 和独立的交易商户号 `--merchant-no`。
 
 ```sh

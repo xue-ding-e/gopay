@@ -10,7 +10,7 @@ import (
 	"github.com/go-pay/gopay/huifu"
 )
 
-const huifuFlags = "sys-id product-id merchant-no environment sign-type" + keyFlags
+const huifuFlags = "sys-id product-id merchant-no environment sign-type response-sign-mode" + keyFlags
 
 func huifuCommands() []command {
 	const quick = huifuFlags + " request-date request-no amount order-type"
@@ -154,6 +154,11 @@ func prepareHuifu(c *call) error {
 
 func (c *call) huifuIdentity() error {
 	a := c.args
+	switch a["response-sign-mode"] {
+	case "", huifu.ResponseSignRaw, huifu.ResponseSignSorted:
+	default:
+		return invalid("expected a raw or sorted synchronous response")
+	}
 	switch a["sign-type"] {
 	case "", huifu.SignTypeRSA, huifu.SignTypeSM2:
 	default:
@@ -188,7 +193,7 @@ func (c *call) huifuIdentity() error {
 }
 
 func (c *call) huifuConfig(h *http.Client) (huifu.Config, error) {
-	cfg := huifu.Config{ProductID: c.Product, SysID: c.args["sys-id"], HuifuID: c.merchant, SignType: c.args["sign-type"], IsProd: c.Environment == "production", HTTPClient: h}
+	cfg := huifu.Config{ProductID: c.Product, SysID: c.args["sys-id"], HuifuID: c.merchant, SignType: c.args["sign-type"], ResponseSignMode: c.args["response-sign-mode"], IsProd: c.Environment == "production", HTTPClient: h}
 	public, err := readKey(c.args["platform-public-key-file"], "GOPAY_HUIFU_PLATFORM_PUBLIC_KEY")
 	if err != nil {
 		return huifu.Config{}, err
