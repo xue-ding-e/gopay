@@ -28,6 +28,7 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 | 关闭订单 | `ScanpayClose` | 仅未完成原订单 |
 | 网银查单 | `OnlinePaymentQuery` | 原请求和产品 |
 | 托管快捷 | `QuickpayFrontpay` | 页面调起结果不是到账证据 |
+| 代扣支付 | `WithholdPay` | 已绑定用户、绑卡标识、金额、风控扩展和原请求流水 |
 | [卡基快捷](huifu_quickpay.md) | `V3QuickpaySmsSend`、`VerifyQuickpaySMS`、`V3QuickpayPay`、`V2QuickpayQueryDetail` | 绑定短信回执、用户、卡标识和原金额，区分支付与充值 |
 | 一键绑卡和代扣关系 | `OnekeyCardbind`、`WithholdApply`、`WithholdPageGet`、`WithholdQuery`、`BindCardinfoQuery`、`BankQuery`、`QuickbuckleApply`、`QuickbuckleConfirm` | 原商户、用户、请求流水、页面或短信关系 |
 | 解约和绑卡查询 | `QuickbuckleUnbind`、`QuickbuckleQuery` | 原协议号和商户 |
