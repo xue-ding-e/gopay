@@ -57,7 +57,7 @@ func (cmd command) required(k string) bool {
 		}
 		return true
 	case "original-amount":
-		return cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
+		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
 	case "request-file":
 		switch cmd.name {
 		case "yeepay cashier-order", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit":
@@ -65,7 +65,7 @@ func (cmd command) required(k string) bool {
 		}
 		return true
 	case "transaction":
-		return cmd.name == "huiju agreement-notify"
+		return cmd.name == "huiju agreement-notify" || cmd.name == "huiju unfreeze-notify"
 	case "trade-merchant-no":
 		return cmd.name == "huiju aggregate-prepay"
 	case "operation":
@@ -168,6 +168,8 @@ func (h *commandHelp) describe(provider string) {
 		add("默认 2.4，--version 2.3 必须提供 --notify-url。")
 	case "huiju refund-query", "huiju refund-notify":
 		add("仅支持 --version 2.3 或 2.4，默认 2.4。")
+	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
+		add("只报告发货管理的资金冻结状态，不能据此确认普通支付或退款的终态。")
 	case "huiju refund-info":
 		add("--amount 是原支付金额。默认版本 2.3，无版本协议使用 --version none。")
 	case "huiju agreement-sign-sms":

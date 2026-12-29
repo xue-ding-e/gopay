@@ -298,6 +298,14 @@ gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --ver
 
 退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
 
+### 汇聚发货资金查证
+
+```sh
+gopay huiju funds-query --merchant-no DEMO --order-no PAY_02 --amount 0.01
+```
+
+`--amount` 是原支付金额。已保存流水时用 `--transaction` 比对。查询成功和相关通知验签通过均返回 `outcome=observed`。查看 `funds.state` 的 `frozen` 或 `unfrozen`，以及已签名的 `frozenAmount`、`unfrozenAmount`、`refundedAmount` 和 `fee`。冻结状态不能推导普通支付或退款终态。
+
 ### 汇聚人脸核身
 
 申请需要持卡人本人知情和通过平台页面完成认证。实名资料只通过私有文件或标准输入提供，JSON 字段为 `name` 和 `id_no`。不要把真实资料放在命令行、仓库或聊天记录中。以下命令默认离线校验。
@@ -473,6 +481,8 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
 | `huiju agreement-notify` | 原始 JSON 加原商户签约号和 `--transaction` | 核对原始网关申请流水，成功后可用 `--receipt-file` 私密保存签约号 |
+| `huiju unfreeze-notify` | 资金解冻通知原文 | 原单号、支付金额及必填的 `--transaction` 平台支付流水 |
+| `huiju platform-refund-notify` | 平台退款通知原文 | `--order-no`、`--refund-no`、`--original-amount` 和本次退款 `--amount` |
 | `huiju face-notify` | 原申请文件与 `--notify-file` 后台通知 | 原商户、申请单号、核身流水、认证状态与使用状态 |
 | `huiju fastpay-notify`、`netbank-notify` | 原始签名 JSON | 原单和金额。快捷支付另核对可选 `--trade-merchant-no`，网银要求 `--product NET_B2C` 或 `NET_B2B` |
 | `huiju fastpay-refund-notify`、`netbank-refund-notify` | 原始签名 JSON | 退款号、金额、终态和可选的退款流水、资金账户 |

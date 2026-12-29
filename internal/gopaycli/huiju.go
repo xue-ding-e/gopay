@@ -22,6 +22,9 @@ func huijuCommands() []command {
 		{"huiju refund-submit", submit, "按独立退款号申请聚合退款", refund + " order-no reason notify-url funds-account", prepareAggregate},
 		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction", prepareAggregate},
 		{"huiju refund-notify", verify, "按原退款版本验签并匹配原支付号", refund + " order-no transaction request-file", prepareAggregate},
+		{"huiju funds-query", query, "查询发货管理的资金冻结或解冻状态", order + " transaction", prepareAggregate},
+		{"huiju unfreeze-notify", verify, "核对资金解冻通知、原支付号和平台流水", order + " transaction request-file", prepareAggregate},
+		{"huiju platform-refund-notify", verify, "校验平台退款通知并独立报告发货资金状态", order + " original-amount refund-no request-file", prepareAggregate},
 		{"huiju refund-info", query, "按原支付号查询退款汇总和明细数量", order + " version", prepareAggregate},
 		{"huiju batch-remit-submit", submit, "批量委托付款，逐笔要求商户复核，最多 200 笔", batch + " notify-url", prepareBatchRemit},
 		{"huiju batch-remit-query", query, "按原批次查证每笔收款人、金额和汇总", batch + " transaction", prepareBatchRemit},
@@ -66,6 +69,8 @@ func prepareAggregate(c *call) error {
 	var order huiju.BodyMap
 	var refund huiju.RefundRequest
 	switch c.name {
+	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
+		return c.prepareFunds(alg)
 	case "huiju aggregate-prepay":
 		if c.Product == "" {
 			c.Product = huiju.TradeType_Wx_Native
