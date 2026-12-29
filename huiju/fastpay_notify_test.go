@@ -1,7 +1,6 @@
 package huiju
 
 import (
-	"context"
 	"crypto"
 	"crypto/md5"
 	"crypto/rand"
@@ -43,7 +42,7 @@ func newFixtureGateway(t *testing.T) *fixtureGateway {
 	return &fixtureGateway{m, p, c}
 }
 
-func (f *fixtureGateway) sign(t *testing.T, data string, extra map[string]string) []byte {
+func (f *fixtureGateway) sign(t testing.TB, data string, extra map[string]string) []byte {
 	t.Helper()
 	m := map[string]string{"sign_type": "2", "mch_no": "M", "biz_code": "JS000000", "biz_msg": "ok", "rand_str": strings.Repeat("r", 32), "data": data}
 	for k, v := range extra {
@@ -159,12 +158,22 @@ func FuzzFastpayNotify(f *testing.F) {
 		f.Fatal(err)
 	}
 	c := &FastpayClient{MchNo: "M", platformPub: &k.PublicKey}
-	for _, raw := range []string{"", `{"sign":null}`, `{"biz_code":"JS000000","mch_no":"M","sign_type":"2","sign":"AA=="}`} {
+	gateway := &fixtureGateway{p: k}
+	const valid = `{"mch_order_no":"O","jp_order_no":"JP","bank_trx_no":"B","order_status":"P1000","order_amount":"1.00","pay_success_time":"2026-12-01 10:11:12"}`
+	if _, err := c.VerifyPaymentNotify(f.Context(), gateway.sign(f, valid, nil), ""); err != nil {
+		f.Fatal("valid payment seed rejected")
+	}
+	for _, raw := range []string{"", `{"sign":null}`, `{"biz_code":"JS000000","mch_no":"M","sign_type":"2","sign":"AA=="}`, "signed:" + valid, "signed:" + strings.Replace(valid, "1.00", "0.00", 1), "signed:" + `{"status":"02","order_status":"P1000"}`} {
 		f.Add(raw)
 	}
 	f.Fuzz(func(t *testing.T, raw string) {
-		if got, err := c.VerifyPaymentNotify(context.Background(), []byte(raw), ""); err != nil && got != nil {
-			t.Fatal("unverified fields")
+		wire := []byte(raw)
+		if payload, ok := strings.CutPrefix(raw, "signed:"); ok && len(payload) <= 32<<10 {
+			wire = gateway.sign(t, payload, nil)
+		}
+		got, err := c.VerifyPaymentNotify(t.Context(), wire, "")
+		if (err == nil) != (got != nil) || got != nil && (got.OrderNo == "" || got.TradeMerchant != "" || got.Status == "P3000") {
+			t.Fatal("unverified payment fields")
 		}
 	})
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/go-pay/gopay"
 )
 
-func testKeys(t *testing.T) (*rsa.PrivateKey, *rsa.PrivateKey) {
+func testKeys(t testing.TB) (*rsa.PrivateKey, *rsa.PrivateKey) {
 	t.Helper()
 	m, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -33,7 +33,7 @@ func testKeys(t *testing.T) (*rsa.PrivateKey, *rsa.PrivateKey) {
 
 // Independent wire encoder. Only the merchant public key and simulated
 // platform private key are available on this side of the transaction.
-func notice(t *testing.T, recipient *rsa.PublicKey, platform *rsa.PrivateKey, data, mode string) string {
+func notice(t testing.TB, recipient *rsa.PublicKey, platform *rsa.PrivateKey, data, mode string) string {
 	t.Helper()
 	h := sha256.Sum256([]byte(data))
 	sig, err := rsa.SignPKCS1v15(rand.Reader, platform, crypto.SHA256, h[:])
@@ -128,18 +128,29 @@ func TestNotificationContract(t *testing.T) {
 }
 
 func FuzzYOPNotification(f *testing.F) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	merchant, platform := testKeys(f)
+	c, err := NewClientWithSecurity(Config{AppKey: "a", MerchantNo: "m"}, &rsaSecurity{merchant, &platform.PublicKey})
 	if err != nil {
 		f.Fatal(err)
 	}
-	c, err := NewClientWithSecurity(Config{AppKey: "a", MerchantNo: "m"}, &rsaSecurity{key, &key.PublicKey})
-	if err != nil {
-		f.Fatal(err)
+	const valid = `{"merchantNo":"m","parentMerchantNo":"m","orderId":"O","orderAmount":"1.00","payAmount":"1.00","uniqueOrderNo":"Y","status":"SUCCESS"}`
+	if raw, err := c.DecryptNotify(notice(f, &merchant.PublicKey, platform, valid, "")); err != nil || string(raw) != valid {
+		f.Fatal("valid envelope unreachable")
 	}
-	for _, s := range []string{"a$b$AES$SHA256", "$bad$0$1", "", strings.Repeat("0", 342) + "$AQ$AES$SHA256"} {
-		f.Add(s)
+	for _, v := range []string{"a$b$AES$SHA256", "$bad$0$1", "", strings.Repeat("0", 342) + "$AQ$AES$SHA256", "signed:" + valid, "signed:" + strings.Replace(valid, `"m"`, `"other"`, 1), "signed:" + `{"merchantNo":"m","merchantNo":"x"}`} {
+		f.Add(v)
 	}
 	f.Fuzz(func(t *testing.T, wire string) {
+		payload, signed := strings.CutPrefix(wire, "signed:")
+		if signed && len(payload) <= 32<<10 {
+			wire = notice(t, &merchant.PublicKey, platform, payload, "")
+			form := url.Values{"customerIdentification": {"a"}, "response": {wire}}.Encode()
+			got, err := c.VerifyPaymentNotify(t.Context(), []byte(form))
+			if (err == nil) != (got != nil) || got != nil && (got.MerchantNo != "m" || got.OrderID == "" || got.ParentMerchantNo != "m") {
+				t.Fatal("unverified payment fields")
+			}
+			return
+		}
 		data, err := c.DecryptNotify(wire)
 		if err != nil && data != nil || err == nil && !json.Valid(data) {
 			t.Fatal("invalid notification result")

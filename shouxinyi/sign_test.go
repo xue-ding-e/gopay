@@ -21,7 +21,7 @@ type merchantFixture struct {
 	merchant, platform *rsa.PrivateKey
 }
 
-func newMerchantFixture(t *testing.T) *merchantFixture {
+func newMerchantFixture(t testing.TB) *merchantFixture {
 	t.Helper()
 	m, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -43,7 +43,7 @@ func newMerchantFixture(t *testing.T) *merchantFixture {
 }
 
 // source 由测试用例按接口表独立写出，不调用生产排序函数。
-func (f *merchantFixture) reply(t *testing.T, raw, source string) ([]byte, string) {
+func (f *merchantFixture) reply(t testing.TB, raw, source string) ([]byte, string) {
 	t.Helper()
 	if source != "" {
 		sig, err := utils.Sign(utils.Sha1(source), f.platform)
