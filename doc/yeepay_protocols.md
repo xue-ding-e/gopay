@@ -2,6 +2,18 @@
 
 本文整理 GoPay `yeepay` Provider 当前使用的 YOP 协议和收银台配套协议。金额使用元字符串，保留原始字面量。收银台链接、预支付串和令牌只能用于调起，不能作为付款成功凭证。
 
+## 账户查询
+
+易宝开放平台的服务商解决方案在“账户服务”提供前两种查询，在“记账簿服务”提供第三种。每个方法只发起一次已签名的 GET。所有商户号来自初始化时的客户端配置。
+
+| 入口及资料版本 | 查询参数 | 回包证据 |
+| --- | --- | --- |
+| [资金账户余额](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__account__balance__query)，2025-08-12 | `merchantNo` | `UA00000`、商编、`balance`、`accountStatus` |
+| [全部账户余额](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__account__accountinfos__query)，2025-08-11 | `merchantNo` | `UA00000`、商编、可选的发起方与总额、`accountInfoList`。核对每项的类型、金额及回显状态 |
+| [查询记账簿](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__account__account-manage__account__query)，2025-11-11 | `merchantNo`、`parentMerchantNo`、`ypAccountBookNo` | `AM00000`、商编、易宝记账簿号、可用余额 `balance` 和冻结金额 `freezeBalance` |
+
+`AVAILABLE`、`FROZEN`、`FROZEN_CREDIT`、`FROZEN_DEBIT` 分别为可用、冻结、冻结止收、冻结止付。全部账户查询另有 `CANCELLATION` 销户状态。列表出现未知账户、重复类型、错误金额或身份不匹配时，结构化查询返回错误，避免以部分结果代表全部账户。余额为当前快照，付款、退款或充值仍应使用对应的原单查询。
+
 ## 资料与路径
 
 | 能力 | 官方路径 | GoPay 方法 | 结果判断 |

@@ -300,6 +300,10 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		return nil, err
 	}
 	switch route {
+	case accountBalancePath, allBalancesPath, accountBookQueryPath:
+		if err := c.checkAccountIdentity(raw, input); err != nil {
+			return nil, err
+		}
 	case aggregateClosePath, tradeClosePath:
 		if err := checkCloseResult(raw); err != nil {
 			return nil, err
@@ -360,11 +364,15 @@ func resultCode(route string, f resultFields) error {
 		expected = "CAS00000"
 	case cardBINPath:
 		expected = "NOP00000"
-	case accountPayoutPath, accountPayoutQueryPath, supplierPayoutPath, rechargePath, rechargeQueryPath:
+	case accountPayoutPath, accountPayoutQueryPath, supplierPayoutPath, rechargePath, rechargeQueryPath,
+		accountBalancePath, allBalancesPath, accountBookQueryPath:
 		if f.Code != "" && f.Code != YeepaySuccessCode {
 			return ErrGateway
 		}
 		expected, code, message = "UA00000", f.ReturnCode, f.ReturnMsg
+		if route == accountBookQueryPath {
+			expected = "AM00000"
+		}
 	default:
 		// Generic endpoints may use a product-specific returnCode. No terminal
 		// status is inferred from a missing code.

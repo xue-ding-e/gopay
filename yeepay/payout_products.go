@@ -22,16 +22,16 @@ func (c *Client) AccountPreparationContext(ctx context.Context, operation string
 	path, method := "", "POST"
 	switch operation {
 	case "accountBalance":
-		path, method = "/rest/v1.0/account/balance/query", "GET"
+		path, method = accountBalancePath, "GET"
 		body = map[string]string{"merchantNo": c.MerchantNo}
 	case "accountBook":
 		if !tokenID.MatchString(params["ypAccountBookNo"]) || len(params["ypAccountBookNo"]) > 32 {
 			return nil, ErrInput
 		}
-		path, method = "/rest/v1.0/account/account-manage/account/query", "GET"
-		body = map[string]string{"parentMerchantNo": c.ParentMerchantNo, "ypAccountBookNo": params["ypAccountBookNo"]}
+		path, method = accountBookQueryPath, "GET"
+		body = map[string]string{"merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo, "ypAccountBookNo": params["ypAccountBookNo"]}
 	case "allBalances":
-		path, method = "/rest/v1.0/account/accountinfos/query", "GET"
+		path, method = allBalancesPath, "GET"
 		body = map[string]string{"merchantNo": c.MerchantNo}
 	case "individualApply":
 		path = "/rest/v1.0/account/individual/apply"

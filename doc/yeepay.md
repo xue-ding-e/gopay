@@ -18,6 +18,12 @@
 
 JSON 接口不能套用 `BuildRequest` 的表单参数排序和二次转义。入参中的商编必须与客户端一致，拒绝重复键、空对象和大于 1 MiB 的正文。通用方法不替代产品方法的金额、业务码及状态核对。签名原文和传输测试见[JSON 回归](../yeepay/request_json_test.go)。
 
+## 商户账户和记账簿
+
+`QueryAccountBalance(ctx)` 查询当前商户的资金账户。`QueryAccountBalances(ctx)` 按回传顺序保留多类账户的余额和状态。`QueryAccountBookBalance(ctx, ypAccountBookNo)` 查询当前商户所属的指定易宝记账簿，返回 `Balance` 和 `FreezeBalance`。金额用 `json.Number` 保留原始精度，不能把各类账户相加推算可用额度。
+
+平台没有回传账户状态时保持空值。只查询余额不会触发收款、充值或付款。记账簿结果不返回证件或绑卡列表。旧 `AccountPreparationContext` 方法保留，记账簿请求补齐必填的业务主体商编。参见[账户协议](yeepay_protocols.md#账户查询)和[余额测试](../yeepay/balance_test.go)。
+
 ## 商户账户充值
 
 `Recharge` 为商户账户充值。银行汇款需要保留汇款备注码，网银需交互完成付款。`QueryRechargeDetail` 使用保存的原充值订单，`VerifyRechargeNotify` 校验独立的充值通知。五种方式的参数、状态和完整调用示例见[商户充值](yeepay_recharge.md)。
