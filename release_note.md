@@ -13,6 +13,7 @@
     * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
     * CLI 默认 dry-run，真实资金提交必须显式提供 --live --confirm LIVE，不自动重试、不生成第二个请求号。
     * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。
+    * 增加汇付 JSON request 查询/受保护操作入口，以及首信易单笔代付提交和原请求号查询入口。
 
 ## 版本号：v1.5.131
 
@@ -1599,3 +1600,4 @@
     * 新增支付宝Client方法：client.SetAppCertSN() => 设置应用公钥证书SN，通过 gopay.GetCertSN() 获取`n    * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
     * CLI 默认 dry-run，真实资金提交必须显式提供 `--live --confirm LIVE`，不自动重试、不生成第二个请求号。
     * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。
+    * 增加汇付 JSON request 查询/受保护操作入口，以及首信易单笔代付提交和原请求号查询入口。

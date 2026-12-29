@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -72,6 +74,24 @@ func TestOperationErrorMarksTransportAsUnknown(t *testing.T) {
 	}
 	if result["unknown"] != true {
 		t.Fatalf("transport error was not marked unknown: %#v", result)
+	}
+}
+
+func TestHuifuAndShouxinyiDryRunCommands(t *testing.T) {
+	requestFile := filepath.Join(t.TempDir(), "request.json")
+	if err := os.WriteFile(requestFile, []byte(`{"req_seq_id":"REQ-1","huifu_id":"MERCHANT"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result := runJSON(t, "huifu", "request", "--operation", "query", "--path", "/v3/trade/payment/scanpay/query", "--request-file", requestFile)
+	if result["provider"] != "huifu" || result["mode"] != "dry-run" || result["accepted"] != true {
+		t.Fatalf("unexpected Huifu plan %#v", result)
+	}
+	result = runJSON(t, "shouxinyi", "transfer-submit", "--merchant-id", "MERCHANT", "--partner-id", "PARTNER", "--request-id", "REQ-1", "--amount", "100", "--payee-name", "test", "--bank-card-num", "CARD")
+	if result["provider"] != "shouxinyi" || result["mode"] != "dry-run" || result["accepted"] != true {
+		t.Fatalf("unexpected Shouxinyi plan %#v", result)
+	}
+	if strings.Contains(string(mustJSON(t, result)), "CARD") {
+		t.Fatal("Shouxinyi dry-run exposed card number")
 	}
 }
 

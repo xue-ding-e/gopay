@@ -125,6 +125,33 @@ go run ./cmd/gopay huiju aggregate-query \
 
 The CLI only returns a whitelist of authenticated evidence fields. It does not print the provider response body or signing key.
 
+### 汇付
+
+`huifu request` accepts one JSON object and an explicit operation. Dry-run reads and validates the object without keys or network access. Query is the only read-only operation. `submit`, `refund`, and `close` require `--live --confirm LIVE`.
+
+```bash
+go run ./cmd/gopay huifu request \
+  --operation query \
+  --path /v3/trade/payment/scanpay/query \
+  --request-file ./huifu-query.json
+```
+
+For a live operation, provide `--product-id`, `--sys-id`, `--merchant-private-key-file`, and `--platform-public-key-file`. The output is a whitelist of request IDs, provider sequence IDs, amount, response code, and transaction state.
+
+### 首信易单笔代付
+
+```bash
+go run ./cmd/gopay shouxinyi transfer-submit \
+  --merchant-id MERCHANT_ID \
+  --partner-id PARTNER_ID \
+  --request-id TEST_TRANSFER_001 \
+  --amount 100 \
+  --payee-name test \
+  --bank-card-num RECEIVER_ACCOUNT
+```
+
+The dry-run is the default. Live submission requires `--live --confirm LIVE` and both RSA key files. Query uses the original `--request-id` and requires `--live` before network access.
+
 ## Extension rules
 
 New provider commands should follow the same shape.

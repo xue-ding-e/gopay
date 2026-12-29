@@ -103,6 +103,10 @@ func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return c.runYeepay(args[1:])
 	case "huiju":
 		return c.runHuiju(args[1:])
+	case "huifu":
+		return c.runHuifu(args[1:])
+	case "shouxinyi":
+		return c.runShouxinyi(args[1:])
 	default:
 		return fmt.Errorf("unknown command %q", args[0])
 	}
@@ -392,7 +396,7 @@ func selectEvidence(input map[string]string, keys ...string) map[string]string {
 }
 
 func (c *cli) writeHelp() error {
-	_, err := fmt.Fprintln(c.out, `{"name":"gopay","commands":["version","yeepay payout-validate","yeepay payout-submit","yeepay payout-query","huiju aggregate-query","huiju aggregate-prepay"],"safety":"network and financial commands are dry-run by default; live submits require --live --confirm LIVE"}`)
+	_, err := fmt.Fprintln(c.out, `{"name":"gopay","commands":["version","yeepay payout-validate","yeepay payout-submit","yeepay payout-query","huiju aggregate-query","huiju aggregate-prepay","huifu request","shouxinyi transfer-submit","shouxinyi transfer-query"],"safety":"network and financial commands are dry-run by default; live submits require --live --confirm LIVE"}`)
 	return err
 }
 
