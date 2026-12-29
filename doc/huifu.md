@@ -68,6 +68,33 @@ result, err := client.JSPay(ctx, huifu.JSPayRequest{
 
 网络超时或受理状态不明确时，不能盲目重发支付、退款或关单。应使用原请求号查单，并由业务层决定后续状态。
 
+## V4 聚合交易
+
+```go
+bm := make(gopay.BodyMap)
+bm.Set("huifu_id", huifuID).
+    Set("req_date", orderDate).
+    Set("req_seq_id", orderNo).
+    Set("goods_desc", "测试商品").
+    Set("trade_type", "A_NATIVE").
+    Set("trans_amt", "0.01")
+
+// 离线校验可在初始化密钥前完成。
+if err := huifu.ValidateTradeRequest(huifu.V4TradePaymentCreatePath, bm); err != nil {
+    return err
+}
+result, err := client.V4TradePaymentCreate(ctx, bm)
+if err != nil {
+    return err
+}
+// 保存结果，并在需要确认交易状态时使用原支付日期和流水查询。
+query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
+    "huifu_id": huifuID, "req_date": orderDate, "req_seq_id": orderNo,
+})
+```
+
+支付、退款和关单的请求号含义不同。具体路径、查询参数、渠道条件和时序图见[汇付交易版本矩阵](huifu_protocols.md#聚合交易版本)。旧的 `JSPay`、`ScanpayQuery` 和退款结构体方法保留原版本，不自动升级。
+
 ## 快捷支付和绑卡
 
 ```go

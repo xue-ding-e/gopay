@@ -45,6 +45,60 @@ sequenceDiagram
     H-->>B: 已认证响应证据
 ```
 
+## 聚合交易版本
+
+下表依据汇付的 `dg-payment-skills` 离线资料中聚合下单、支付查询、退款、退款查询、关单及关单查询各自的字段表整理。旧方法采用 Go SDK v1.0.36 的生成结构。选用签约产品的固定版本，遇到未知结果时沿用该版本查单，不自动改路径重试。
+
+| GoPay 方法 | POST 路径 | 请求和回显的区分 |
+| --- | --- | --- |
+| `JSPay` | `/v2/trade/payment/jspay` | 旧版正扫，保留 `JSPayRequest` |
+| `ScanpayQuery` | `/v3/trade/payment/scanpay/query` | 使用 `org_req_date` 和 `org_req_seq_id` 等原支付定位字段 |
+| `ScanpayRefund` | `/v3/trade/payment/scanpay/refund` | 官方结构用扩展字段传原流水 |
+| `ScanpayRefundQuery` | `/v3/trade/payment/scanpay/refundquery` | 按原退款流水查询 |
+| `V4TradePaymentCreate` | `/v4/trade/payment/create` | `req_seq_id`、`huifu_id`、`goods_desc`、`trade_type`、`trans_amt`，建议显式记录北京时间 `req_date` |
+| `V4ScanpayQuery` | `/v4/trade/payment/scanpay/query` | `req_seq_id`、`hf_seq_id`、`out_ord_id` 三选一。按支付请求号查时本入口要求 `req_date` |
+| `V4ScanpayRefund` | `/v4/trade/payment/scanpay/refund` | 新退款号和日期，`ord_amt` 为本次退款元金额。原支付日期及 `org_req_seq_id`、`org_hf_seq_id`、`org_party_order_id` 之一 |
+| `V4ScanpayRefundQuery` | `/v4/trade/payment/scanpay/refundquery` | `org_req_seq_id`、`org_hf_seq_id`、`mer_ord_id` 三选一，定位退款。按汇付退款全局流水查可省略 `org_req_date` |
+| `V2ScanpayClose` | `/v2/trade/payment/scanpay/close` | 新请求日期、流水，原支付日期及原请求号或汇付流水。另保留 `ScanpayClose` 结构体入口 |
+| `V2ScanpayCloseQuery` | `/v2/trade/payment/scanpay/closequery` | 按原支付定位，`trans_stat` 是关单状态，`org_trans_stat` 是原交易状态 |
+
+```mermaid
+sequenceDiagram
+    participant M as 商户
+    participant G as GoPay
+    participant H as 汇付
+    M->>G: 下单 PAY 和支付金额
+    G->>H: V4 create
+    H-->>G: 已签名的受理结果
+    G-->>M: 保存 PAY 日期和调起参数
+    M->>G: 按 req_seq_id 等于 PAY 查询
+    G->>H: V4 scanpay/query
+    H-->>G: 支付状态和 trans_amt
+    G-->>M: 核对原支付后再决定是否退款
+    M->>G: 退款 REF 和原支付 PAY
+    G->>H: V4 refund，金额使用 ord_amt
+    H-->>G: 受理或业务错误
+    G-->>M: 保留 REF 和退款日期
+    M->>G: 按 org_req_seq_id 等于 REF 查询
+    G->>H: V4 refundquery
+    H-->>G: 退款状态和 ord_amt
+    G-->>M: 保留 actual_ref_amt 等独立字段
+```
+
+### 下单渠道字段
+
+`method_expand` 只放当次交易的渠道参数。它和 `terminal_device_data`、`acct_split_bunch` 等对象都可以传 `gopay.BodyMap` 或一份原始 JSON 对象字符串。补贴明细 `combinedpay_data` 使用数组。版本化方法会将结构化扩展编码为一层字符串，拒绝空对象、重复键和重复包裹的支付类型。请求不传响应侧的 `tx_metadata`。
+
+| 支付方式 | 最小渠道校验 |
+| --- | --- |
+| `T_JSAPI`、`T_MINIAPP` | 绑定当前应用的 `sub_openid`，应用匹配关系由接入方核实 |
+| `A_JSAPI` | `buyer_id` 和 `buyer_logon_id` 二选一 |
+| `U_JSAPI` | `qr_code`、`user_id` 和真实 `customer_ip` |
+| `T_MICROPAY`、`A_MICROPAY`、`U_MICROPAY` | 实时采集的 `auth_code`，微信为 18 位数字 |
+| `T_APP`、`A_NATIVE`、`U_NATIVE` | 根据商户产品权限填可选参数 |
+
+以上六个版本化方法及 `ValidateTradeRequest` 只做已知协议校验。字段合法不能证明用户授权、设备报备、分账权限或商户已开通对应版本。交易查询的 `I`、`P` 分别为初始和处理中，`S`、`F` 表示该项交易成功或失败。受理码 `00000100` 不能用作到账证明。部分接口可能不回显服务订单号、终端订单号或退款申请原单字段，缺少证据时用已保存的请求流水、日期、商户和金额继续查证。
+
 ## 原始 JSON 验签
 
 回调和同步响应中的 `data` 可能包含金额尾零、嵌套 JSON 和扩展字段。验签前不能把 `data` 解析到 `map[string]any` 后重新序列化。调用 `VerifyDataSignature` 或 `VerifyCallback` 时直接传原始响应字节，业务再核对原订单和金额。

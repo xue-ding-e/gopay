@@ -17,13 +17,13 @@ type responseFixture struct {
 
 func newResponseFixture(t *testing.T) responseFixture {
 	t.Helper()
-	_, _, private, _, platform, public := huifuFixtureKeys(t)
+	_, _, private, merchantPublic, platform, public := huifuFixtureKeys(t)
 	cfg := Config{SysID: "SYSTEM", ProductID: "PRODUCT", RsaMerchantPrivateKey: private, RsaHuifuPublicKey: public}
 	c, err := NewClient(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return responseFixture{c, cfg, &BsPaySdk.MerchSysConfig{RsaMerchPrivateKey: platform}}
+	return responseFixture{c, cfg, &BsPaySdk.MerchSysConfig{RsaMerchPrivateKey: platform, RsaHuifuPublicKey: merchantPublic}}
 }
 func (f responseFixture) sign(t *testing.T, data string) string {
 	t.Helper()
