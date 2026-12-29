@@ -64,18 +64,20 @@ type plan struct {
 	Unit                string    `json:"unit,omitempty"`
 	Product             string    `json:"product,omitempty"`
 	ProductTotalFen     string    `json:"productTotalFen,omitempty"`
+	BatchSize           int       `json:"batchSize,omitempty"`
 	merchant            string
 	scope               string
 }
 type evidence struct {
-	Outcome     string `json:"outcome"`
-	Status      string `json:"status,omitempty"`
-	ReturnCode  string `json:"returnCode,omitempty"`
-	Transaction string `json:"transaction,omitempty"`
-	Remaining   string `json:"remaining,omitempty"`
-	RecordCount *int   `json:"recordCount,omitempty"`
-	IsReversed  bool   `json:"isReversed,omitempty"`
-	LaunchSaved bool   `json:"launchSaved,omitempty"`
+	Batch       *batchSummary `json:"batch,omitempty"`
+	Outcome     string        `json:"outcome"`
+	Status      string        `json:"status,omitempty"`
+	ReturnCode  string        `json:"returnCode,omitempty"`
+	Transaction string        `json:"transaction,omitempty"`
+	Remaining   string        `json:"remaining,omitempty"`
+	RecordCount *int          `json:"recordCount,omitempty"`
+	IsReversed  bool          `json:"isReversed,omitempty"`
+	LaunchSaved bool          `json:"launchSaved,omitempty"`
 	launch      map[string]string
 }
 type result struct {
@@ -365,6 +367,8 @@ func (r runner) perform(ctx context.Context, c *call) error {
 	case "accepted":
 		res.Accepted = true
 	case "succeeded", "pending", "closed", "observed":
+	case "partial":
+		return r.fail(res, &commandError{3, "batch partially completed, check individual results without resubmitting"})
 	case "failed", "cancelled", "reversed", "rejected":
 		return r.fail(res, &commandError{3, "provider reports a negative result"})
 	default:

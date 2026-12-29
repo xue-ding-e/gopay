@@ -8,6 +8,7 @@ import (
 )
 
 func huijuCommands() []command {
+	const batch = "merchant-no batch-no amount request-file sign-type product first-product" + keyFlags
 	const auth = "merchant-no api-key-file sign-type" + keyFlags
 	const order = auth + " order-no amount"
 	const refund = auth + " refund-no amount version"
@@ -21,6 +22,9 @@ func huijuCommands() []command {
 		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction", prepareAggregate},
 		{"huiju refund-notify", verify, "按原退款版本验签并匹配原支付号", refund + " order-no transaction request-file", prepareAggregate},
 		{"huiju refund-info", query, "按原支付号查询退款汇总和明细数量", order + " version", prepareAggregate},
+		{"huiju batch-remit-submit", submit, "批量委托付款，逐笔要求商户复核，最多 200 笔", batch + " notify-url", prepareBatchRemit},
+		{"huiju batch-remit-query", query, "按原批次查证每笔收款人、金额和汇总", batch + " transaction", prepareBatchRemit},
+		{"huiju batch-remit-notify", verify, "验签批量付款通知并核对原始明细", batch + " transaction notify-file", prepareBatchRemit},
 		{"huiju remit-submit", submit, "单笔委托付款，固定要求商户复核", remit, prepareRemit},
 		{"huiju remit-query", query, "按原代付单及冻结的收款资料查证", remit + " transaction", prepareRemit},
 		{"huiju remit-notify", verify, "按原代付指令验签并核对收款人", remit + " notify-file transaction", prepareRemit},

@@ -3,6 +3,7 @@ package huiju
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -167,6 +168,18 @@ func batchAmount(v FlexString, digits int) (int64, error) {
 		return 0, ErrIdentity
 	}
 	return n, nil
+}
+
+// TotalAmount 校验整批指令并返回精确到分的元字符串，不进行浮点换算。
+func (req BatchRemitRequest) TotalAmount() (string, error) {
+	if err := req.validate(); err != nil {
+		return "", err
+	}
+	total, err := batchRemitRequestAmount(req)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d.%02d", total/100, total%100), nil
 }
 
 func batchRemitRequestAmount(req BatchRemitRequest) (int64, error) {

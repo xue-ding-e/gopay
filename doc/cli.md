@@ -78,7 +78,7 @@ flowchart TD
 | 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
 | 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
-| 3 | 受信报文显示失败、取消或冲退。按对应产品规则核查 |
+| 3 | 受信报文显示失败、拒绝、取消、冲退或批量部分成功。按对应产品规则核查 |
 | 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
 | 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
 
@@ -164,6 +164,33 @@ gopay huiju remit-query --merchant-no DEMO --order-no OUT_02 --amount 0.01 --req
 ```
 
 单笔 V2 固定商户复核。支持 `--product` 指定委托付款产品，组合付还需 `--first-product`。默认沿用 Z 产品。产品代码见[汇聚付款产品表](huiju.md#委托付款-v201)。对公账户传 `receiver_account_type=204` 和 `receiver_bank_channel_no`。查询沿用提交时的收款资料，在本地与已解密的回包核对，查询仅上送原订单号，报备号在本地核对。提交 `204` 和查询 `214` 均为已核实的未受理结果，不重新发送。`201` 是受理或已创建，`205` 才是平台报告付款成功。
+
+### 汇聚批量委托付款
+
+`--request-file` 传一份 1 到 200 行的 JSON 数组。每笔商户订单号仅允许字母和数字，独立且不可重复。提交固定使用 `is_checked=201`，出款前由商户复核。查询和验证通知时使用提交前保存的同一份明细。收款资料不会再次发送给查单接口。
+
+```json
+[
+  {"merchant_order_no":"ITEM01","receiver_account_no":"DEMO_ACCOUNT","receiver_name":"DEMO_NAME","receiver_account_type":"201","paid_amount":"0.01","paid_use":"204","paid_desc":"货款"},
+  {"merchant_order_no":"ITEM02","receiver_account_no":"DEMO_CORP","receiver_name":"DEMO_COMPANY","receiver_account_type":"204","receiver_bank_channel_no":"DEMO_BRANCH","paid_amount":"0.02","paid_use":"204","paid_desc":"货款"}
+]
+```
+
+```sh
+gopay huiju batch-remit-submit --merchant-no DEMO --batch-no BATCH_01 --amount 0.03 --request-file ./batch.json
+gopay huiju batch-remit-query --merchant-no DEMO --batch-no BATCH_01 --amount 0.03 --request-file ./batch.json
+```
+
+批次金额由 SDK 按分求和，必须和 `--amount` 一致。下单可传 `--notify-url`。组合付传 `--product BANK_PAY_COMPOSE_ORDER` 和 `--first-product`，优先产品仅支持 Z 或 R。查询和通知可以加 `--transaction` 绑定汇聚平台批次号。
+
+| 输出 | 含义 |
+| --- | --- |
+| `batchSize` | 商户原始明细总笔数 |
+| `batch.acceptedCount`、`batch.acceptedAmount` | 已受理笔数和金额，不能据此判断到账 |
+| `batch.successCount`、`batch.failedCount`、`batch.pendingCount` | 按已核实的明细分别统计，金额见对应的 `*Amount`，手续费汇总为 `fee` |
+| `outcome=partial` | 批次已完成，但并非整批成功。退出码 3，按单笔证据核实，禁止重发整批 |
+
+CLI 不打印明细、收款资料或银行错误原文。需要逐笔处理时使用 `QueryBatchRemitDetail` 或 `VerifyBatchRemitNotifyDetail`，与已保存的原始指令核对。
 
 ### 首信易单笔代付
 
@@ -307,6 +334,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | --- | --- | --- |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
+| `huiju batch-remit-notify` | 原批次 JSON 数组，另用 `--notify-file` 传通知 | 原批次号、明细、收款人、金额、手续费与终态。两个输入不能同时占用 stdin |
 | `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
 | `huifu payment-notify` | 含 `sign` 和 `resp_data` 的原始 JSON，表单使用 `--format form` | 只读取平台公钥。核对商户、`--request-date`、`--request-no`、`--amount`、状态与可选 `--transaction` |
 | `shouxinyi payment-notify`、`transfer-notify`、`refund-notify` | 原始 JSON，加单独的 `encryptKey` 头值 | 按回调路由和已保存的请求号、币种、分金额及可选平台流水核对。退款和代付的通知结构可能相同 |

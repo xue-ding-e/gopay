@@ -239,3 +239,15 @@ func TestBatchRequestAggregateWidth(t *testing.T) {
 		t.Fatal("request total cannot be represented in acknowledgement")
 	}
 }
+
+func TestBatchRequestTotalAmount(t *testing.T) {
+	r := batchFixture()
+	r.Details[0].PaidAmount = "0.01"
+	if total, err := r.TotalAmount(); err != nil || total != "2.01" {
+		t.Error("cent precision", total, err)
+	}
+	r.Details[0].PaidAmount = "0.001"
+	if total, err := r.TotalAmount(); total != "" || !errors.Is(err, ErrInput) {
+		t.Error("invalid amount before approval")
+	}
+}
