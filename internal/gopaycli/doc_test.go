@@ -31,6 +31,7 @@ func TestCLIGuide(t *testing.T) {
 	}
 	used := map[string]bool{}
 	fixtures := map[string]string{
+		"quickpay-sms.json":  demoHuifuReceipt(t),
 		"face-identity.json": string(exampleBody("huiju face-apply")),
 		"face-start.json":    `{"mch_no":"DEMO","mch_order_no":"FACE_01","face_trx_no":"TX"}`,
 		"bank-identity.json": string(exampleBody("huiju agreement-gw-sign")),

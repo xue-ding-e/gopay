@@ -43,6 +43,8 @@ func (r runner) catalog(provider string) error {
 // 必填项按离线输入约定给出，商户配置可由 profile 补全。执行开关和密钥独立列出。
 func (cmd command) required(k string) bool {
 	switch k {
+	case "sms-file":
+		return cmd.name != "huifu request"
 	case "request-id":
 		return cmd.name != "shouxinyi balance-query"
 	case "pay-type", "snapshot-date":
@@ -50,7 +52,7 @@ func (cmd command) required(k string) bool {
 	case "merchant-no":
 		return !strings.HasPrefix(cmd.name, "huifu ")
 	case "merchant-id", "product-id", "sys-id", "order-no", "order-id", "batch-no", "refund-no", "request-no", "amount-fen",
-		"request-time", "request-date", "product-name", "goods-name", "return-url", "page-url", "pay-way-code", "channel", "path", "notify-file", "sms-file":
+		"request-time", "request-date", "product-name", "goods-name", "return-url", "page-url", "pay-way-code", "channel", "path", "notify-file":
 		return true
 	case "parent-merchant-no":
 		return cmd.name == "yeepay combined-close"
@@ -79,14 +81,14 @@ func (cmd command) required(k string) bool {
 		return cmd.name == "huiju legacy-close" || cmd.name == "huiju aggregate-close" || cmd.name == "huiju netbank-query" || cmd.name == "huiju netbank-notify"
 	case "notify-url":
 		switch cmd.name {
-		case "yeepay cashier-order", "yeepay aggregate-prepay", "huiju fastpay-refund-submit", "huiju netbank-refund-submit", "huiju netbank-prepay",
+		case "yeepay cashier-order", "yeepay aggregate-prepay", "huifu quickpay-sms", "huiju fastpay-refund-submit", "huiju netbank-refund-submit", "huiju netbank-prepay",
 			"huiju direct-pay-sms", "huiju agreement-pay", "huiju agreement-pay-sms", "shouxinyi transfer-submit", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
 			return true
 		}
 	case "launch-file":
 		return cmd.name == "huiju face-apply" || cmd.name == "huiju agreement-gw-sign" || cmd.name == "huiju netbank-prepay"
 	case "receipt-file":
-		return cmd.name == "huiju agreement-sign-sms" || cmd.name == "huiju direct-pay-sms" || cmd.name == "huiju agreement-pay-sms"
+		return cmd.name == "huiju agreement-sign-sms" || cmd.name == "huiju direct-pay-sms" || cmd.name == "huiju agreement-pay-sms" || cmd.name == "huifu quickpay-sms"
 	}
 	return false
 }
@@ -127,7 +129,7 @@ func (cmd command) help() commandHelp {
 				h.Conditions = append(h.Conditions, "默认 MD5 使用 API_KEY，--sign-type RSA 使用商户私钥和平台公钥，不能混用。")
 			}
 		}
-		if cmd.name != "huifu payment-notify" && containsOption(cmd.flags, "merchant-private-key-file") {
+		if !(provider == "huifu" && cmd.kind == verify) && containsOption(cmd.flags, "merchant-private-key-file") {
 			h.CredentialEnv = append(h.CredentialEnv, env+"MERCHANT_PRIVATE_KEY")
 		}
 		if containsOption(cmd.flags, "platform-public-key-file") {
@@ -146,6 +148,9 @@ func (h *commandHelp) describe(provider string) {
 	add := func(s string) { h.Conditions = append(h.Conditions, s) }
 	if provider == "huifu" {
 		add("默认联调环境，生产需显式指定 --environment production。渠道商另填交易商户 --merchant-no。")
+		if strings.HasPrefix(h.Command, "huifu quickpay-") {
+			add("--order-type 默认 P 支付，R 充值。申请和扣款确认沿用原日期和原流水。")
+		}
 	}
 	if slices.Contains(h.Options, "first-product") {
 		add("选择 BANK_PAY_COMPOSE_ORDER 时必须用 --first-product 指定 BANK_PAY_DAILY_ORDER 或 BANK_PAY_MAT_ENDOWMENT_ORDER。")
@@ -199,6 +204,11 @@ func (h *commandHelp) describe(provider string) {
 		add("按原单选择 --product NET_B2C 或 NET_B2B。")
 	case "huifu request":
 		add("默认 query。支付和退款查询需显式给出期望金额，写请求使用对应的 submit、refund 或 close。")
+		add("V3 快捷确认必须使用原 --sms-file、--amount 和同一状态目录，查询快捷充值需 --order-type R。")
+	case "huifu quickpay-confirm":
+		add("使用原申请的私有状态目录和短信回执。标准输入只给持卡人本人提供的 6 位短信码，不能重复扣款。")
+	case "huifu quickpay-notify", "huifu quickpay-sms-notify":
+		add("只需平台公钥。短信通知不证明支付成功。--transaction 分别为支付流水或短信申请流水。")
 	case "huifu payment-notify":
 		add("只需平台公钥。默认 JSON，表单通知用 --format form。")
 	case "shouxinyi payment-submit":

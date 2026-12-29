@@ -63,6 +63,10 @@ func (h *commandHelp) example(cmd command) {
 func exampleBody(command string) json.RawMessage {
 	var s string
 	switch command {
+	case "huifu quickpay-sms":
+		s = `{"user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_CARD","nucc_data":{"goods_short_name":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
+	case "huifu quickpay-confirm":
+		s = `{"sms_code":"000000"}`
 	case "yeepay account-book-query":
 		s = `{"ypAccountBookNo":"DEMO_BOOK"}`
 	case "yeepay aggregate-prepay":

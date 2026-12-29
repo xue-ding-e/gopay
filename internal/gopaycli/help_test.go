@@ -103,6 +103,12 @@ func TestCatalogExamplesAndRequiredFlags(t *testing.T) {
 				case "--launch-file", "--receipt-file":
 					continue
 				case "--sms-file":
+					if strings.HasPrefix(h.Command, "huifu ") {
+						if err := os.WriteFile(path, []byte(demoHuifuReceipt(t)), 0600); err != nil {
+							t.Fatal(err)
+						}
+						continue
+					}
 					data := map[string]string{"method": huiju.MethodAgreementPaySms, "mch_no": "DEMO", "mch_order_no": "ORDER01", "jp_order_no": "PLATFORM01", "mch_req_time": "2026-12-01 10:11:12", "order_amount": "0.01", "response_base64": "e30="}
 					if h.Command == "huiju agreement-sms-sign" {
 						data["method"] = huiju.MethodAgreementSignSms

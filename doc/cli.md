@@ -97,7 +97,7 @@ flowchart TD
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
 | 3 | 受信报文显示失败、拒绝、取消、冲退、退款中断、充值入账异常、要求身份核验或批量部分成功。按对应产品规则核查 |
 | 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
-| 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
+| 5 | 提交登记冲突、状态目录不可用或平台受理后的回执登记失败。检查 `sent`、`accepted` 和原单。若 `sent=true`，不能重发 |
 
 ## 三、商户配置与密钥
 
@@ -471,6 +471,32 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 
 这两条命令沿用 V3 的 `org_req_seq_id`、`org_hf_seq_id`，不会回退到其他版本的同名近似字段。使用原支付或原退款的请求日期和流水，保留 `trans_amt` 与 `ord_amt` 的区别。按 `trans_stat` 判定结果。
 
+### 汇付快捷短信、确认与查证
+
+先确认商户已开通对应产品、用户已经绑卡且授权当前操作。选择 `--order-type P` 支付或 `--order-type R` 充值，默认 P。以下示例只供离线校验，设备信息和令牌为合成数据。
+
+示例文件 `quickpay.json`
+
+```json
+{
+  "user_huifu_id": "DEMO_USER",
+  "card_bind_id": "DEMO_CARD",
+  "nucc_data": {"goods_short_name": "图书"},
+  "terminal_device_data": {"device_type": "4", "device_ip": "192.0.2.1"},
+  "risk_check_data": {"ip_addr": "192.0.2.1"}
+}
+```
+
+```sh
+gopay huifu quickpay-sms --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no REQ01 --amount 0.01 --notify-url https://merchant.invalid/sms --request-file ./quickpay.json --receipt-file ./quickpay-sms.json
+gopay huifu quickpay-confirm --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no REQ01 --amount 0.01 --sms-file ./quickpay-sms.json --request-file - --notify-url https://merchant.invalid/pay
+gopay huifu quickpay-query --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no REQ01 --amount 0.01
+```
+
+申请与确认是两次单独授权的操作。第一条命令默认不写文件。确认前先取得已受理且保存成功的短信申请回执，保持同一私有状态目录、商户、产品、环境、日期、流水、订单类型和金额。标准输入仅传一个含 `sms_code` 的 JSON 对象，验证码由用户主动提供，按六位字符串保留前导零。勿将真实验证码写入命令历史、文档或日志。
+
+离线计划核对输入。实际扣款前复验原始平台签名、金额、用户号、绑卡标识和原申请登记，核对回执文件字节，禁止修改或重新排版。回执包含用户号、绑卡标识和原始签名响应，Base64 不提供保密性。确认接口沿用原日期与请求号，只发验证码和所需字段。受理后通过 `quickpay-query` 查证，已知平台支付流水时加 `--transaction`。短信通知只报告 `observed` 或 `failed`。详细协议见[汇付快捷支付](huifu_quickpay.md)。
+
 ### V4 聚合支付与 V2 关单
 
 新版命令使用固定路径，不接收 `--path` 或 `--operation`。下单、退款和关单即使使用测试环境也要先离线生成计划，再单独确认。CLI 要求显式传入 `req_date`，以便未知结果时按同一日期和流水查证。渠道商将 `--sys-id` 设为系统号，另传 `--merchant-no`，并保证 JSON 的 `huifu_id` 与该商户一致。
@@ -539,7 +565,8 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | --- | --- | --- |
 | `query` | `ScanpayQueryPath`、`ScanpayRefundQueryPath`、`OnlinePaymentQueryPath` | 原日期、原请求号和可选原流水。网银另需 `pay_type` |
 | `query` | `QuickbuckleQueryPath` | 请求日期、流水号、`out_cust_id`。仅查询绑卡信息，不返回卡资料 |
-| `submit` | `JSPayPath`、`QuickpayFrontpayPath`、`QuickpayPayPath` | 本次日期和请求号，加所选产品的支付参数。短信验证码仅从私有文件或标准输入读取 |
+| `submit` | `JSPayPath`、`QuickpayFrontpayPath` | 本次日期和请求号，加所选产品的支付参数 |
+| `submit` | `QuickpayPayPath` | 原日期、请求流水、商户及短信码。另需 `--amount`、`--sms-file` 和原操作状态目录，与 `quickpay-confirm` 共用防重登记 |
 | `refund` | `ScanpayRefundPath` | 本次日期、退款号、`ord_amt`、原支付日期和原流水 |
 | `close` | `ScanpayClosePath` | 本次日期、请求号、原支付日期和原流水 |
 
@@ -551,6 +578,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `huifu quickpay-sms-notify`、`quickpay-notify` | 原始签名 JSON 或 `--format form`，另用 `--sms-file` 传原申请回执 | 平台公钥、商户、日期、流水、订单类型、金额。`--transaction` 按命令分别使用短信或支付流水 |
 | `shouxinyi withdraw-notify` | 原始提现通知 JSON 和单独的 `encryptKey` 头值 | 原请求号、提现金额、可选的 `--transaction`、`--received-fen` 和 `--account-file`，只接受 `SUCCESS` 或 `FAIL` 终态 |
 | `shouxinyi transfer-return-notify`、`withdraw-return-notify` | 各自退票地址接收的原始正文和独立的 `encryptKey` | 必填 `--request-id`、`--transaction` 和 `--amount-fen`。平台单号分别为原代付 `serialNumber` 和原提现 `orderId`。`status=SUCCESS` 在这里表示退票，输出 `outcome=reversed`、`isReversed=true` 并以 3 退出 |
 | `yeepay recharge-notify` | 原始 YOP 充值表单 | 原充值号、充值金额、`--pay-type`、`--account-type` 及可选平台单号 |

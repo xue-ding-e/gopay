@@ -13,14 +13,21 @@ import (
 const huifuFlags = "sys-id product-id merchant-no environment sign-type" + keyFlags
 
 func huifuCommands() []command {
+	const quick = huifuFlags + " request-date request-no amount order-type"
+	const notice = quick + " request-file sms-file format transaction"
 	return []command{
+		{"huifu quickpay-sms", submit, "发送卡基快捷短信，保存已验签的原申请回执", quick + " request-file receipt-file notify-url", prepareHuifuQuickpay},
+		{"huifu quickpay-confirm", submit, "复验快捷短信回执并使用原日期和流水确认支付", quick + " request-file sms-file notify-url", prepareHuifuQuickpay},
+		{"huifu quickpay-query", query, "按原日期、金额及支付或充值类型查证快捷交易", quick + " transaction", prepareHuifuQuickpay},
+		{"huifu quickpay-notify", verify, "验签快捷支付或充值通知并匹配原交易", notice, prepareHuifuQuickpay},
+		{"huifu quickpay-sms-notify", verify, "核验快捷短信结果，不确认扣款", notice, prepareHuifuQuickpay},
 		{"huifu v4-create", submit, "汇付 V4 聚合下单，输入当前渠道的订单对象", huifuFlags + " request-file amount launch-file", prepareHuifuTrade},
 		{"huifu v4-query", query, "汇付 V4 支付查询，按原支付日期、请求号和金额查证", huifuFlags + " request-date request-no amount transaction", prepareHuifuTrade},
 		{"huifu v4-refund", submit, "汇付 V4 退款申请，使用独立退款请求号和原支付定位键", huifuFlags + " request-file amount", prepareHuifuTrade},
 		{"huifu v4-refund-query", query, "汇付 V4 退款查询，按退款日期、请求号和退款金额查证", huifuFlags + " request-date request-no amount transaction", prepareHuifuTrade},
 		{"huifu v2-close", submit, "汇付 V2 关闭未完成支付", huifuFlags + " request-file", prepareHuifuTrade},
 		{"huifu v2-close-query", query, "汇付 V2 关单查询，核对原支付定位键", huifuFlags + " request-file", prepareHuifuTrade},
-		{"huifu request", routed, "按 SDK 固定路径调用汇付接口，写操作按路径识别并单独确认", huifuFlags + " operation path request-file amount confirm launch-file", prepareHuifu},
+		{"huifu request", routed, "按 SDK 固定路径调用汇付接口，写操作按路径识别并单独确认", huifuFlags + " operation path request-file amount confirm launch-file sms-file order-type", prepareHuifu},
 		{"huifu scanpay-query", query, "按原支付日期和流水号查询扫码订单", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
 		{"huifu scanpay-refund-query", query, "按退款请求日期和流水号查询退款", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
 		{"huifu payment-notify", verify, "验证汇付支付通知的原始 resp_data", huifuFlags + " request-date request-no amount transaction request-file format", prepareHuifu},
@@ -61,6 +68,9 @@ func prepareHuifu(c *call) error {
 		if a["launch-file"] != "" && path != huifu.JSPayPath && path != huifu.QuickpayFrontpayPath {
 			return invalid("requested operation has no launch data")
 		}
+		if path != huifu.QuickpayPayPath && a["sms-file"] != "" || path != huifu.QuickpayPayPath && path != huifu.OnlinePaymentQueryPath && a["order-type"] != "" {
+			return invalid("unexpected quickpay option")
+		}
 	} else {
 		switch c.name {
 		case "huifu scanpay-query":
@@ -86,6 +96,12 @@ func prepareHuifu(c *call) error {
 		fields, err = c.textFields(huifuRequestFields(path))
 		if err != nil {
 			return err
+		}
+		if path == huifu.QuickpayPayPath || path == huifu.OnlinePaymentQueryPath && fields["pay_type"] == "QUICK_PAY" {
+			return c.prepareRoutedQuickpay(path, fields)
+		}
+		if a["order-type"] != "" {
+			return invalid("order type is limited to quickpay")
 		}
 	} else {
 		fields = map[string]string{"huifu_id": c.merchant, "org_req_seq_id": a["request-no"], "org_req_date": a["request-date"]}
@@ -229,7 +245,7 @@ func (c *call) prepareHuifuFields(path string, b map[string]string) error {
 		c.scope = "close"
 	case "submit":
 		if path == huifu.QuickpayPayPath {
-			c.scope = "quickpay-confirm"
+			return invalid("original SMS receipt required")
 		}
 	}
 	if c.kind == submit || path == huifu.QuickbuckleQueryPath {
@@ -262,10 +278,6 @@ func (c *call) prepareHuifuFields(path string, b map[string]string) error {
 		if b["notify_url"] == "" || b["extend_pay_data"] == "" || b["terminal_device_data"] == "" || b["risk_check_data"] == "" {
 			return invalid("missing quickpay data")
 		}
-	case huifu.QuickpayPayPath:
-		if b["sms_code"] == "" {
-			return invalid("missing SMS code")
-		}
 	case huifu.QuickbuckleQueryPath:
 		if b["out_cust_id"] == "" {
 			return invalid("missing out_cust_id")
@@ -286,7 +298,7 @@ func (c *call) prepareHuifuFields(path string, b map[string]string) error {
 		}
 		c.Amount = amount
 	}
-	if path != huifu.ScanpayClosePath && path != huifu.QuickbuckleQueryPath && path != huifu.QuickpayPayPath {
+	if path != huifu.ScanpayClosePath && path != huifu.QuickbuckleQueryPath {
 		if !validYuan(c.Amount) || len(c.Amount) > 14 {
 			return invalid("expected amount in yuan required")
 		}
