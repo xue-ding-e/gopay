@@ -134,6 +134,20 @@ transfer, err := client.VerifyTransferCallback(rawBody, request.Header.Get("encr
 
 验签成功不会自动入账或更新订单。业务层仍然要核对本地原单、金额、币种、requestId 和当前状态。
 
+## 银行退票
+
+首信易代付和提现都有独立的退票通知。按平台配置的专用地址分流，先从可信记录取得原请求号、平台流水和应退票的分金额。
+
+~~~go
+result, err := client.VerifyTransferReturnCallback(body, encryptKey, requestID, serialNumber, amount)
+if err != nil {
+    return err
+}
+// result.Status 为 SUCCESS 表示银行退票已确认。按退票处理，不能再记为付款成功。
+~~~
+
+提现退票使用 `VerifyWithdrawReturnCallback(body, encryptKey, requestID, orderID, amount)`。这两个入口不会发起付款或退款，独立字段和时序见[退票通知](shouxinyi_protocols.md#银行退票通知)。
+
 ## 状态边界
 
 SDK 只负责首信易协议层。它不负责以下业务语义

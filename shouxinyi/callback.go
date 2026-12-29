@@ -49,16 +49,29 @@ func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*Transf
 }
 
 func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byte, error) {
-	raw, err := c.openEnvelope(body, encryptKey)
+	raw, fields, err := c.authenticatedCallback(body, encryptKey)
 	if err != nil {
 		return nil, err
 	}
-	if err = c.authenticate(raw, false); err != nil {
-		return nil, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || (fields["orderAmount"] != nil) == (fields["amount"] != nil) {
+	// 代付退票也可能为 SUCCESS。不能把退票原因忽略后当作正常到账或原路退款。
+	if fields["reason"] != nil || fields["withdrawAmount"] != nil || fields["withdrawStatus"] != nil ||
+		(fields["orderAmount"] != nil) == (fields["amount"] != nil) {
 		return nil, ErrIdentity
 	}
 	return raw, nil
+}
+
+func (c *Client) authenticatedCallback(body []byte, encryptKey string) ([]byte, map[string]json.RawMessage, error) {
+	raw, err := c.openEnvelope(body, encryptKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = c.authenticate(raw, false); err != nil {
+		return nil, nil, err
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil, nil, paywire.ErrMessage
+	}
+	return raw, fields, nil
 }

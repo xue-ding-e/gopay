@@ -23,6 +23,7 @@ func (c *Client) signJSON(data []byte) (string, error) {
 func validWireNames(fields map[string]json.RawMessage) bool {
 	for key := range fields {
 		for _, canonical := range []string{
+			"reason", "withdrawAmount", "withdrawStatus", "receivedAmount", "deputeMark", "accountType", "completeDateTime", "errorMessage",
 			"hmac", "merchantId", "partnerId", "requestId", "amount",
 			"orderAmount", "orderCurrency", "currency", "serialNumber", "status",
 			"code", "orderId", "totalRefundAmount", "totalRefundCount", "feeAmount",

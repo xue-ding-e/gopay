@@ -81,6 +81,35 @@ sequenceDiagram
 
 `ERROR` 按异常响应处理，可能缺少签名，只能作为诊断信息。退款和代付的通知可能具有完全相同的字段。按已配置的独立通知地址进入对应验签方法，分开保存各产品的请求号和流水。若缺少已保存的原单、金额或产品依据，先按原请求号查证。不要依次尝试不同产品的验签方法来推断交易种类。
 
+## 银行退票通知
+
+资料为首信易代付 API 及提现 API 各自的《退票通知》。商户向首信易另行登记接收地址。银行曾返回成功但收款人未到账时，平台可能在 T+1 对账后发送退票，原支付单据需要独立核查。回执字段 `status=SUCCESS` 指退票成功。
+
+| 专用路由 | 向 GoPay 提供的原平台流水 | 方法 |
+| --- | --- | --- |
+| 代付退票 | `serialNumber` | `VerifyTransferReturnCallback` |
+| 提现退票 | `orderId` | `VerifyWithdrawReturnCallback` |
+
+两个入口都解密原始通知并验签，核对商户、回显的服务商、`requestId`、平台流水、`amount` 分金额与 `currency=CNY`。混有其他产品字段、同时带两种平台流水或无法辨明退票原因时返回错误。普通代付和退款通知拒绝 `reason` 字段。缺少 `reason` 时，代付退票可能与普通成功通知形状相同，不能依靠字段推断路由。退票原因可能含银行或个人信息，不应转发到公共日志。
+
+~~~mermaid
+sequenceDiagram
+    participant P as 首信易
+    participant C as 接入方
+    participant G as GoPay
+    P-->>C: 原代付或提现的终态通知
+    C->>G: 按原产品验签
+    G-->>C: 核对结果并保存原平台流水
+    opt 后续银行退票
+        P-->>C: 专用退票通知地址
+        C->>G: 原始加密通知和已有交易记录
+        G-->>C: 已核对的退票结果或错误
+        C->>C: 原单与退票分别幂等处理
+    end
+~~~
+
+[独立签名和交叉拒绝回归](../shouxinyi/return_test.go)
+
 ## 回调流程
 
 ```mermaid

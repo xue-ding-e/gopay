@@ -301,6 +301,7 @@ func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
 // 核对收单和代付协议中不同的金额字段。同步回包不含产品标记时仍须依赖原请求路由。
 func checkResponseKind(raw []byte, dst Response) error {
 	var fields struct {
+		Reason        json.RawMessage `json:"reason"`
 		Amount        json.RawMessage `json:"amount"`
 		Currency      json.RawMessage `json:"currency"`
 		OrderAmount   json.RawMessage `json:"orderAmount"`
@@ -321,7 +322,7 @@ func checkResponseKind(raw []byte, dst Response) error {
 			return ErrIdentity
 		}
 	case *TransferQueryResponse, *TransferOrderResponse, *RefundResponse:
-		if payment {
+		if payment || fields.Reason != nil {
 			return ErrIdentity
 		}
 	case *CancelOrderResponse:
