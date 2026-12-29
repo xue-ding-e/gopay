@@ -85,3 +85,125 @@ func TestValidateQuickbuckleRequestUsesFixedRoutes(t *testing.T) {
 		t.Fatal("envelope field accepted")
 	}
 }
+
+func TestQuickbuckleMethodsUseOfficialRoutes(t *testing.T) {
+	f := newResponseFixture(t)
+	common := func(seq string) string {
+		return `{"resp_code":"00000000","huifu_id":"SHOP","req_date":"20261229","req_seq_id":"` + seq + `"}`
+	}
+	tests := []struct {
+		name string
+		path string
+		call func(*Client) error
+	}{
+		{
+			name: "onekey cardbind", path: OnekeyCardbindPath,
+			call: func(c *Client) error {
+				_, err := c.OnekeyCardbind(t.Context(), OnekeyCardbindRequest{ReqSeqId: "ONE", ReqDate: "20261229", HuifuId: "SHOP", OutCustId: "USER", BankId: "102", CardName: "NAME", CertId: "CERT", CertType: "01", CardMp: "13800000000", DcType: "D"})
+				return err
+			},
+		},
+		{
+			name: "withhold apply", path: WithholdApplyPath,
+			call: func(c *Client) error {
+				_, err := c.WithholdApply(t.Context(), WithholdApplyRequest{ReqSeqId: "WITHHOLD", ReqDate: "20261229", HuifuId: "SHOP", ReturnUrl: "https://merchant.invalid/return", OutCustId: "USER", OrderId: "ORDER", OrderDate: "20261229", CardId: "CARD", CardName: "NAME", CertType: "01", CertId: "CERT", CardMp: "13800000000", CertValidityType: "1", CertBeginDate: "20200101", DcType: "D"})
+				return err
+			},
+		},
+		{
+			name: "withhold page", path: WithholdPageGetPath,
+			call: func(c *Client) error {
+				_, err := c.WithholdPageGet(t.Context(), WithholdPageGetRequest{ReqSeqId: "PAGE", ReqDate: "20261229", HuifuId: "SHOP", OrderId: "ORDER", OrderDate: "20261229"})
+				return err
+			},
+		},
+		{
+			name: "withhold query", path: WithholdQueryPath,
+			call: func(c *Client) error {
+				_, err := c.WithholdQuery(t.Context(), WithholdQueryRequest{ReqSeqId: "WQUERY", ReqDate: "20261229", HuifuId: "SHOP", OutCustId: "USER", OrderId: "ORDER", OrderDate: "20261229"})
+				return err
+			},
+		},
+		{
+			name: "card information query", path: BindCardinfoQueryPath,
+			call: func(c *Client) error {
+				_, err := c.BindCardinfoQuery(t.Context(), BindCardinfoQueryRequest{ReqSeqId: "INFO", ReqDate: "20261229", HuifuId: "SHOP", ProductId: "PRODUCT", CardName: "NAME", CertType: "01", CertNo: "CERT", CardMobile: "13800000000", NotifyUrl: "https://merchant.invalid/card"})
+				return err
+			},
+		},
+		{
+			name: "bank query", path: BankQueryPath,
+			call: func(c *Client) error {
+				_, err := c.BankQuery(t.Context(), BankQueryRequest{ReqSeqId: "BANK", ReqDate: "20261229", HuifuId: "SHOP", BizType: "QUICK_PAY", DcType: "D"})
+				return err
+			},
+		},
+		{
+			name: "unbind", path: QuickbuckleUnbindPath,
+			call: func(c *Client) error {
+				_, err := c.QuickbuckleUnbind(t.Context(), QuickbuckleUnbindRequest{ReqSeqId: "UNBIND", ReqDate: "20261229", HuifuId: "SHOP", OutCustId: "USER", TokenNo: "TOKEN"})
+				return err
+			},
+		},
+		{
+			name: "binding query", path: QuickbuckleQueryPath,
+			call: func(c *Client) error {
+				_, err := c.QuickbuckleQuery(t.Context(), QuickbuckleQueryRequest{ReqSeqId: "QUERY", ReqDate: "20261229", HuifuId: "SHOP", OutCustId: "USER"})
+				return err
+			},
+		},
+		{
+			name: "v3 apply", path: QuickbuckleApplyPath,
+			call: func(c *Client) error {
+				_, err := c.QuickbuckleApply(t.Context(), QuickbuckleApplyRequest{ReqSeqId: "APPLY", ReqDate: "20261229", HuifuId: "SHOP", OutCustId: "USER", CardNo: "CARD", CardName: "NAME", CertNo: "CERT", CertValidityType: "1", CertBeginDate: "20200101", MobileNo: "13800000000"})
+				return err
+			},
+		},
+		{
+			name: "v3 confirm", path: QuickbuckleConfirmPath,
+			call: func(c *Client) error {
+				_, err := c.QuickbuckleConfirm(t.Context(), QuickbuckleConfirmRequest{ReqSeqId: "CONFIRM", ReqDate: "20261229", HuifuId: "SHOP", OrgReqSeqId: "APPLY", OrgReqDate: "20261229", VerifyCode: "123456"})
+				return err
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			seq := "REQ"
+			if tc.name == "onekey cardbind" {
+				seq = "ONE"
+			}
+			if tc.name == "withhold apply" {
+				seq = "WITHHOLD"
+			}
+			if tc.name == "withhold page" {
+				seq = "PAGE"
+			}
+			if tc.name == "withhold query" {
+				seq = "WQUERY"
+			}
+			if tc.name == "card information query" {
+				seq = "INFO"
+			}
+			if tc.name == "bank query" {
+				seq = "BANK"
+			}
+			if tc.name == "unbind" {
+				seq = "UNBIND"
+			}
+			if tc.name == "binding query" {
+				seq = "QUERY"
+			}
+			if tc.name == "v3 apply" {
+				seq = "APPLY"
+			}
+			if tc.name == "v3 confirm" {
+				seq = "CONFIRM"
+			}
+			client := f.withGateway(t, tc.path, common(seq), nil)
+			if err := tc.call(client); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
