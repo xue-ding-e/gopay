@@ -258,10 +258,22 @@ func (c *FastpayClient) protected(ctx context.Context, path, method, version str
 	if err := c.ready(ctx, path); err != nil {
 		return nil, err
 	}
+	params, err := c.seal(ctx, method, version, biz, sensitive)
+	if err != nil {
+		return nil, err
+	}
+	body, err := marshalNoEscape(params)
+	if err != nil {
+		return nil, ErrInput
+	}
+	return c.sendSigned(ctx, path, method, biz, []byte(body))
+}
+
+func (c *FastpayClient) seal(ctx context.Context, method, version string, biz map[string]any, sensitive map[string]string) (map[string]string, error) {
 	if err := validateProduct(method, biz, sensitive); err != nil {
 		return nil, err
 	}
-	params, err := c.keyService().SealFastpay(ctx, method, version, maps.Clone(biz), sensitive)
+	params, err := c.keyService().SealFastpay(ctx, method, version, maps.Clone(biz), maps.Clone(sensitive))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -271,11 +283,10 @@ func (c *FastpayClient) protected(ctx context.Context, path, method, version str
 	if len(sensitive) > 0 && params["sec_key"] == "" || params["mch_no"] != c.MchNo || params["sign_type"] != c.signatureType() || params["method"] != method || params["version"] != version || params["sign"] == "" {
 		return nil, ErrIdentity
 	}
-	body, err := marshalNoEscape(params)
-	if err != nil {
-		return nil, ErrInput
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
-	return c.sendSigned(ctx, path, method, biz, []byte(body))
+	return params, nil
 }
 
 func (c *FastpayClient) sendSigned(ctx context.Context, path, method string, biz map[string]any, raw []byte) (*FastpayResp, error) {
@@ -332,7 +343,7 @@ func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[strin
 			if r.Data["mch_order_no"] == nil || r.Data["mch_order_no"] == "" {
 				return nil, ErrIdentity
 			}
-		case MethodFastpayRefund, MethodFastpayRefundQuery:
+		case MethodFastpayRefund, MethodNetbankRefund, MethodFastpayRefundQuery:
 			if r.Data["refund_order_no"] != biz["refund_order_no"] || r.Data["refund_order_no"] == nil {
 				return nil, ErrIdentity
 			}

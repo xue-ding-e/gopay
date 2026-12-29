@@ -272,7 +272,9 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `汇聚支付聚合支付API接口文档V2.6.12.pdf` | 聚合支付、查单、退款、资金解冻、发货管理 | 版本变更、签名字段、生命周期和回调边界 | `AggregatePrepay`、`AggregateQuery`、`SubmitRefund`、`AggregateClose`、通知验证 |
 | `聚合支付（关单）API接口文档 V1.2.pdf` | 旧关单 `.action` | `p1_MerchantNo`、`p2_OrderNo`、`p3_FrpCode`、`p4_TrxNo` 和 `ra_Status` | `LegacyClose` |
-| `汇聚支付快捷协议支付API文档V1.6.pdf` | 快捷协议、直接支付、网银及公共 JSON envelope | RSA/RSA2、AES/ECB、签名顺序和产品方法矩阵 | `FastpayClient` 及 `fastpay_*` |
+| `快捷直接支付_API_V1.2.pdf` | 直接支付 | 直接支付短信、短信确认、查单和退款 | `DirectPaySms`、`DirectSmsPay` |
+| `网银支付_API.pdf` | 网银支付 V1.15 | 表单跳转、1.1 查单、1.0 退款 | [独立协议说明](huiju_netbank.md) |
+| `汇聚支付快捷协议支付API文档V1.6.pdf` | 快捷协议及公共 JSON 报文 | RSA/RSA2、AES/ECB、签名顺序和产品方法矩阵 | `FastpayClient` 及 `fastpay_*` |
 | `快捷人脸核身对接指引.pdf` | 快捷签约和有短支付前置核身 | 页面跳转、异步通知、结果查询及 `face_trx_no` 传递 | `FaceApply`、`FaceQuery`、`VerifyFaceCallback` |
 | `汇聚支付人脸核身接口V1.0.2.pdf` | `faceId.apply`、`faceId.query` 和回调 | 申请、查询、状态、签名与 RSA2 规则 | `fastpay_face.go` |
 | `委托付款API接口V2.0.1.pdf` | 单笔、批量委托付款及批次查询 | 2.0 envelope、单笔与批量字段、状态和回写确认 | `SubmitRemit`、`SubmitBatchRemit`、`QueryBatchRemit` |

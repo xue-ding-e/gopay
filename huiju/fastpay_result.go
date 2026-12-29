@@ -103,7 +103,7 @@ func (c *FastpayClient) QueryFastpayDetail(ctx context.Context, req FastpayQuery
 	if err := fastpayResult(r, "1.1", "order_status", &p); err != nil {
 		return nil, err
 	}
-	if !p.valid(true) || p.OrgReqTime != req.OrgReqTime || !p.Matches(req.OrderNo, req.JpOrderNo, amount) {
+	if !p.valid(true) || p.ProductType != "" || p.OrgReqTime != req.OrgReqTime || !p.Matches(req.OrderNo, req.JpOrderNo, amount) {
 		return nil, ErrIdentity
 	}
 	return &p, nil
@@ -134,13 +134,17 @@ func (p *FastpayPayment) Matches(orderNo, platformNo, amount string) bool {
 
 // SubmitFastpayRefund 提交退款并核对本次退款号与金额，不自动重试。
 func (c *FastpayClient) SubmitFastpayRefund(ctx context.Context, req FastpayRefundReq, originalAmount string) (*FastpayRefund, error) {
+	return c.submitRefund(ctx, MethodFastpayRefund, req, originalAmount)
+}
+
+func (c *FastpayClient) submitRefund(ctx context.Context, method string, req FastpayRefundReq, originalAmount string) (*FastpayRefund, error) {
 	if ctx == nil {
 		return nil, ErrInput
 	}
 	if err := ValidateFastpayRefund(req, originalAmount); err != nil {
 		return nil, err
 	}
-	r, err := c.WithContext(ctx).Refund(req)
+	r, err := c.WithContext(ctx).refund(method, req)
 	if err != nil {
 		return nil, err
 	}

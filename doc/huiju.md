@@ -162,7 +162,7 @@ sms, err := fastpay.DirectPaySms(huiju.DirectPaySmsReq{
 * `QueryFastpayDetail(ctx, req, amount)` 按原请求号或汇聚流水、下单时间和原金额查证。两种单号同时提供时，两个回显都要相符
 * `SubmitFastpayRefund(ctx, req, originalAmount)` 校验退款金额不超过原支付金额，`QueryFastpayRefundDetail(ctx, refundOrderNo, amount)` 只发送商户退款号。申请号最长 30 位，查询表允许 32 位。申请接口不发送原支付金额
 * 验签后的 `FastpayPayment.Matches`、`FastpayRefund.Matches` 用于核对原单和金额。`P3000`、`102` 分别是支付处理中和退款已创建，不能作为终态通知使用
-* `NetbankPrePayParams` 和 `NetbankQuery`，网银预下单表单与查单
+* `NetbankPrePayParams`、`QueryNetbankDetail`、`SubmitNetbankRefund` 和 `QueryNetbankRefundDetail`，见[网银支付 V1.15 协议](huiju_netbank.md)。默认查单使用 1.1，旧版使用 `NetbankQueryV10`
 * `FaceApply`、`FaceQuery` 和 `VerifyFaceCallback`，人脸核身申请、查询和通知验签
 * `VerifyNotify`，快捷支付响应或异步通知的统一验签入口
 

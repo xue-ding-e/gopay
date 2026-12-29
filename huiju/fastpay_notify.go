@@ -3,6 +3,7 @@ package huiju
 import "context"
 
 type FastpayPayment struct {
+	ProductType   string     `json:"product_type"`
 	OrgReqTime    string     `json:"org_mch_req_time"`
 	OrderDesc     string     `json:"order_desc"`
 	BankCode      string     `json:"bank_code"`
@@ -54,7 +55,7 @@ func (c *FastpayClient) VerifyPaymentNotify(ctx context.Context, raw []byte, tra
 	if err := c.verifiedNotice(ctx, raw, "order_status", &p); err != nil {
 		return nil, err
 	}
-	if p.TradeMerchant != tradeMerchant || !p.valid(false) {
+	if p.ProductType != "" || p.TradeMerchant != tradeMerchant || !p.valid(false) {
 		return nil, ErrIdentity
 	}
 	return &p, nil

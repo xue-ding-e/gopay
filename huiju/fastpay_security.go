@@ -221,7 +221,7 @@ func validateProduct(method string, data map[string]any, private map[string]stri
 		keys = "mch_order_no mch_req_time order_amount order_desc callback_url"
 	case MethodAgreementUnSign:
 		keys = "mch_order_no mch_req_time"
-	case MethodFastpayRefund:
+	case MethodFastpayRefund, MethodNetbankRefund:
 		keys = "refund_order_no refund_amount org_mch_order_no org_mch_req_time callback_url"
 	case MethodFastpayRefundQuery:
 		keys = "refund_order_no"

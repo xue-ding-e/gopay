@@ -129,6 +129,10 @@ type FastpayRefundReq struct {
 
 // Refund 快捷支付退款(直接/协议共用)。
 func (c *FastpayClient) Refund(req FastpayRefundReq) (*FastpayResp, error) {
+	return c.refund(MethodFastpayRefund, req)
+}
+
+func (c *FastpayClient) refund(method string, req FastpayRefundReq) (*FastpayResp, error) {
 	biz := map[string]interface{}{
 		"refund_order_no":  req.RefundOrderNo,
 		"refund_amount":    req.RefundAmount,
@@ -138,7 +142,7 @@ func (c *FastpayClient) Refund(req FastpayRefundReq) (*FastpayResp, error) {
 	}
 	putIf(biz, "refund_reason", req.RefundReason)
 	putIf(biz, "funds_account", req.FundsAccount)
-	return c.DoRequest(fastpayPathRefund, MethodFastpayRefund, "1.0", biz, "")
+	return c.DoRequest(fastpayPathRefund, method, "1.0", biz, "")
 }
 
 // QueryFastpayRefund queries the original merchant refund request (§4.12, V1.6).
