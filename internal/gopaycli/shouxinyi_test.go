@@ -34,19 +34,34 @@ func payEaseEnvelope(t *testing.T, m, p *rsa.PrivateKey, fields map[string]strin
 
 func TestPayEaseCommands(t *testing.T) {
 	m, p := gatewayKeys(t, "SHOUXINYI")
-	for _, cmd := range []string{"transfer-submit", "transfer-query"} {
+	for _, cmd := range []string{"transfer-submit", "transfer-query", "transfer-notify", "payment-notify"} {
 		t.Run(cmd, func(t *testing.T) {
 			args := strings.Fields("shouxinyi " + cmd + " --merchant-id M --request-id R --amount-fen 100")
 			var fields = map[string]string{"merchantId": "M", "requestId": "R", "status": "SUCCESS"}
 			source := "M#R#SUCCESS#"
 			if cmd != "transfer-submit" {
 				fields["serialNumber"] = "T"
-				fields["amount"] = "100"
-				fields["currency"] = "CNY"
-				source = "100#CNY#M#R#T#SUCCESS#"
+				if cmd == "payment-notify" {
+					fields["orderCurrency"] = "CNY"
+					fields["orderAmount"] = "100"
+					source = "M#100#CNY#R#T#SUCCESS#"
+				} else {
+					fields["amount"] = "100"
+					fields["currency"] = "CNY"
+					source = "100#CNY#M#R#T#SUCCESS#"
+				}
 			}
 			body, key := payEaseEnvelope(t, m, p, fields, source)
 			switch cmd {
+			case "payment-notify", "transfer-notify":
+				t.Setenv("GOPAY_SHOUXINYI_ENCRYPT_KEY", key)
+				args = append(args, "--request-file", "-")
+				if res := invoke(t, runner{}, args, body, 0); res.Sent || res.Outcome != "succeeded" {
+					t.Error("unexpected notice")
+				}
+				args[7] = "101"
+				invoke(t, runner{}, args, body, 4)
+				return
 			case "transfer-submit":
 				args = transferArgs()
 			}

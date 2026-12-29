@@ -227,5 +227,6 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
 | `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
 | `huifu payment-notify` | 含 `sign` 和 `resp_data` 的原始 JSON | 签名内的商户、请求号、交易金额和状态 |
+| `shouxinyi payment-notify`、`transfer-notify` | 原始 JSON，加单独的 `encryptKey` 头值 | 原请求号、币种和分金额 |
 
 只做验证，不回放通知或修改业务数据。详细参数请执行 `gopay help <渠道> <命令>`。开发回归使用 `go test -mod=readonly -count=1 ./cmd/gopay ./internal/gopaycli`，完整验证执行 `go run -mod=readonly ./internal/paycheck ci`。

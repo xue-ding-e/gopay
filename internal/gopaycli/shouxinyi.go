@@ -13,6 +13,8 @@ func shouxinyiCommands() []command {
 	return []command{
 		{"shouxinyi transfer-submit", submit, "单笔代付，金额为整数分", auth + " request-file notify-url", prepareShouxinyi},
 		{"shouxinyi transfer-query", query, "按原请求号和金额核对单笔代付", auth + " transaction", prepareShouxinyi},
+		{"shouxinyi transfer-notify", verify, "解密并核对单笔代付通知", auth + " transaction request-file encrypt-key-file", prepareShouxinyi},
+		{"shouxinyi payment-notify", verify, "解密并核对统一收单通知", auth + " transaction request-file encrypt-key-file", prepareShouxinyi},
 	}
 }
 
@@ -39,6 +41,9 @@ func prepareShouxinyi(c *call) error {
 		if err := shouxinyi.ValidateTransfer(req); err != nil {
 			return err
 		}
+	}
+	if c.kind == verify && len(c.body) == 0 {
+		return invalid("provide the original callback via --request-file")
 	}
 	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
 		private, public, err := c.keys("SHOUXINYI")
@@ -72,6 +77,24 @@ func prepareShouxinyi(c *call) error {
 				return ev, err
 			}
 			ev.Status, ev.ReturnCode, ev.Transaction = v.Status, v.Code, v.SerialNumber
+		case "shouxinyi transfer-notify", "shouxinyi payment-notify":
+			key, err := readKey(a["encrypt-key-file"], "GOPAY_SHOUXINYI_ENCRYPT_KEY")
+			if err != nil {
+				return ev, err
+			}
+			if c.name == "shouxinyi transfer-notify" {
+				v, err := client.VerifyTransferCallback(c.body, key)
+				if err != nil || v.RequestId != c.Reference || v.Amount != c.Amount {
+					return ev, shouxinyi.ErrIdentity
+				}
+				ev.Status, ev.Transaction = v.Status, v.SerialNumber
+			} else {
+				v, err := client.VerifyCallback(c.body, key)
+				if err != nil || v.RequestId != c.Reference || v.OrderAmount != c.Amount {
+					return ev, shouxinyi.ErrIdentity
+				}
+				ev.Status, ev.Transaction = v.Status, v.SerialNumber
+			}
 		}
 		if !matches(a["transaction"], ev.Transaction) {
 			return evidence{}, shouxinyi.ErrIdentity
