@@ -70,6 +70,8 @@ type plan struct {
 	Unit                string    `json:"unit,omitempty"`
 	Product             string    `json:"product,omitempty"`
 	AccountType         string    `json:"accountType,omitempty"`
+	Currency            string    `json:"currency,omitempty"`
+	SnapshotDate        string    `json:"snapshotDate,omitempty"`
 	FeeType             string    `json:"feeType,omitempty"`
 	ProductTotalFen     string    `json:"productTotalFen,omitempty"`
 	ExpectedReceivedFen string    `json:"expectedReceivedFen,omitempty"`

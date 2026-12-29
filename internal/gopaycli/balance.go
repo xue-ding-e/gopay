@@ -2,6 +2,7 @@ package gopaycli
 
 // 只输出经过校验的账户类型、状态和金额。余额与可用余额分开，缺失值不补零。
 type balanceEvidence struct {
+	Time      string `json:"time,omitempty"`
 	Type      string `json:"type,omitempty"`
 	Status    string `json:"status,omitempty"`
 	Currency  string `json:"currency,omitempty"`

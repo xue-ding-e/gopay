@@ -13,15 +13,19 @@ import (
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
-func payEaseEnvelope(t *testing.T, m, p *rsa.PrivateKey, fields map[string]string, source string) (string, string) {
+func payEaseEnvelope[T any](t *testing.T, m, p *rsa.PrivateKey, fields map[string]T, source string) (string, string) {
 	t.Helper()
 	sig, err := utils.Sign(utils.Sha1(source), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields["hmac"] = sig
+	wire := make(map[string]any, len(fields)+1)
+	for k, v := range fields {
+		wire[k] = v
+	}
+	wire["hmac"] = sig
 	session := rand.Text()[:16]
-	encrypted, err := utils.AesECBEncrypt(asJSON(t, fields), session)
+	encrypted, err := utils.AesECBEncrypt(asJSON(t, wire), session)
 	if err != nil {
 		t.Fatal(err)
 	}

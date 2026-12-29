@@ -43,11 +43,13 @@ func (r runner) catalog(provider string) error {
 // 必填项按离线输入约定给出，商户配置可由 profile 补全。执行开关和密钥独立列出。
 func (cmd command) required(k string) bool {
 	switch k {
-	case "pay-type":
+	case "request-id":
+		return cmd.name != "shouxinyi balance-query"
+	case "pay-type", "snapshot-date":
 		return true
 	case "merchant-no":
 		return !strings.HasPrefix(cmd.name, "huifu ")
-	case "merchant-id", "product-id", "sys-id", "order-no", "order-id", "batch-no", "refund-no", "request-no", "request-id", "amount-fen",
+	case "merchant-id", "product-id", "sys-id", "order-no", "order-id", "batch-no", "refund-no", "request-no", "amount-fen",
 		"request-time", "request-date", "product-name", "goods-name", "return-url", "page-url", "pay-way-code", "channel", "path", "notify-file", "sms-file":
 		return true
 	case "parent-merchant-no":
@@ -201,6 +203,8 @@ func (h *commandHelp) describe(provider string) {
 		add("只需平台公钥。默认 JSON，表单通知用 --format form。")
 	case "shouxinyi payment-submit":
 		add("默认复算商品合计，优惠等场景另用 --product-total-fen 指明商品总额。")
+	case "shouxinyi balance-query", "shouxinyi balance-snapshot":
+		add("默认 CNY 与 allAccount。按北京时间生成请求时间。日终查询使用早于当天的 yyyy-MM-dd。金额按币种最小单位返回。")
 	case "shouxinyi refund-submit":
 		add("--order-id 为原支付平台流水，--request-id 为新的退款请求号。")
 	case "shouxinyi withdraw-submit":

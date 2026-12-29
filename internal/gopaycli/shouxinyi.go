@@ -12,7 +12,11 @@ func shouxinyiCommands() []command {
 	const identity = "merchant-id partner-id request-id" + keyFlags
 	const auth = identity + " amount-fen"
 	const notify = auth + " transaction request-file encrypt-key-file"
+	const balance = "merchant-id partner-id currency account-type" + keyFlags
 	return []command{
+		{"shouxinyi balance-query", query, "查询商户总额、可用与冻结金额，按币种保留最小单位", balance + " request-id", prepareShouxinyiBalance},
+		{"shouxinyi balance-snapshot", query, "按此前日期、币种和账户类型查询日终余额", balance + " snapshot-date", prepareShouxinyiBalance},
+		{"shouxinyi transfer-balance-query", query, "按查询请求号获取会员可代付余额，单位分", identity, prepareShouxinyiBalance},
 		{"shouxinyi payment-submit", submit, "统一收单，商品、回调地址和付款信息从订单 JSON 读取", auth + " request-file launch-file product-total-fen", prepareShouxinyi},
 		{"shouxinyi payment-query", query, "按支付请求号和原订单金额查证支付", auth + " transaction", prepareShouxinyi},
 		{"shouxinyi payment-notify", verify, "解密并核对统一收单通知", notify, prepareShouxinyi},

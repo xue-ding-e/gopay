@@ -9,8 +9,9 @@ import (
 
 // 示例只使用合成标识和保留域名，不含执行开关、真实密钥或可消费的验证码。
 var demoArguments = map[string]string{
-	"pay-type":    "BANK_TRANSFER",
-	"merchant-no": "DEMO", "merchant-id": "DEMO", "sys-id": "DEMO", "product-id": "PRODUCT", "parent-merchant-no": "PARENT",
+	"snapshot-date": "2020-01-02",
+	"pay-type":      "BANK_TRANSFER",
+	"merchant-no":   "DEMO", "merchant-id": "DEMO", "sys-id": "DEMO", "product-id": "PRODUCT", "parent-merchant-no": "PARENT",
 	"order-no": "ORDER01", "request-id": "REQ01", "batch-no": "BATCH01", "request-no": "REQ01", "refund-no": "REF01", "order-id": "PAYMENT_SERIAL",
 	"amount": "0.01", "amount-fen": "1", "original-amount": "1.00", "goods-name": "图书", "product-name": "图书", "trade-merchant-no": "SHOP",
 	"notify-url": "https://shop.invalid/notify", "page-url": "https://shop.invalid/return", "return-url": "https://shop.invalid/return",

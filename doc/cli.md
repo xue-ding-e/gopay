@@ -282,6 +282,16 @@ gopay huiju batch-remit-query --merchant-no DEMO --batch-no BATCH_01 --amount 0.
 
 CLI 不打印明细、收款资料或银行错误原文。需要逐笔处理时使用 `QueryBatchRemitDetail` 或 `VerifyBatchRemitNotifyDetail`，与已保存的原始指令核对。
 
+### 首信易余额
+
+```sh
+gopay shouxinyi balance-query --merchant-id DEMO --currency CNY --account-type fundAccount
+gopay shouxinyi balance-snapshot --merchant-id DEMO --currency JPY --snapshot-date 2020-01-02
+gopay shouxinyi transfer-balance-query --merchant-id DEMO --request-id QUERY01
+```
+
+查询加 `--live`，使用北京时间生成查询时间戳。实时账户和日终余额默认查询 CNY 总账户。顶层 `accountType` 是请求的类型，`balance.type` 只展示回显。快照日期必须早于当天。可代付余额仅有 `balance.availableAmount`，不能套用账户总额。根据 `balance.unit` 区分 `fen` 和日元 `yen`。详见[余额字段表](shouxinyi_protocols.md#余额查询)。
+
 ### 首信易商户提现
 
 提现到商户已绑定的结算卡。`--amount-fen` 表示商户提现金额，单位分。普通提现只需商户身份、原请求号、分金额和通知地址。近场场景用私有 JSON 传 `location` 的 `lng`、`lat` 字符串，可另传 `remark`。提交文件不接受卡号或户名。
