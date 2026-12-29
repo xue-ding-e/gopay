@@ -90,6 +90,36 @@ detail, err := client.QueryRefundDetail(ctx, refundID, refund.Amount)
 
 归集时使用 `IsCollect="1"` 和 `RefundCollectDetail`。`SPLIT_ACC` 必须提供唯一的 `SubSplitRequestId`，`PLAT_ACC` 和 `WAIT_ACC` 不传该字段。补贴退款使用 `RefundSubsidy="1"` 和可选的 `SubsidyMoney`、`RefundSubsidyDetail`。以上金额均为整数分。
 
+## 商户账户提现
+
+商户提现到已绑定的结算卡。任意收款人的付款使用[单笔代付](#单笔代付)。下单前保存请求号与金额，近场支付按协议传经营位置。
+
+~~~go
+req := shouxinyi.WithdrawOrder{
+    RequestId: requestID, WithdrawAmount: "100",
+    NotifyUrl: "https://merchant.invalid/withdraw",
+}
+if err := shouxinyi.ValidateWithdraw(req); err != nil {
+    return err
+}
+// 确认授权后提交一次。
+ack, err := client.Withdraw(ctx, &req)
+if err != nil {
+    return err
+}
+original := shouxinyi.WithdrawRecord{
+    RequestId: requestID, OrderId: ack.OrderId, WithdrawAmount: "100",
+}
+// 后续按原请求号查询。超时没有取得 ack 时，OrderId 可留空。
+result, err := client.QueryWithdrawDetail(ctx, original)
+if err != nil {
+    return err
+}
+// 使用 result.WithdrawStatus 区分 SUCCESS、FAIL、INIT 和 REMITING。
+~~~
+
+`VerifyWithdrawCallback(body, encryptKey, original)` 只接受终态通知。若原记录中提供了收款人姓名、账号、账户类型或银行编码，SDK 逐项比对，不返回姓名与账号。更多内容见[提现字段、手续费和状态](shouxinyi_protocols.md#商户提现)。
+
 ## 单笔代付
 
 ```go

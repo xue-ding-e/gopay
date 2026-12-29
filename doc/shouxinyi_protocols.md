@@ -40,6 +40,8 @@ sequenceDiagram
 | 退款回调 | `VerifyRefundCallback` | 仅接受已保存退款请求的终态 |
 | 分账模型 | `SplitOrder`、相关响应模型 | 按平台返回的分账证据对账 |
 | 单笔代付 | `SingleTransfer` | 提交受理，不代表到账 |
+| 商户提现 | `Withdraw`、`QueryWithdrawDetail`、`VerifyWithdrawCallback` | 提现至商户已绑定的结算卡，按 `withdrawStatus` 判断结果 |
+| 银行退票 | `VerifyTransferReturnCallback`、`VerifyWithdrawReturnCallback` | 原代付流水和原提现流水分开处理 |
 | 代付查询 | `SingleTransferQuery` | 按原 requestId 查询 |
 | 支付回调 | `VerifyCallback` | 解密、验签、身份绑定 |
 | 代付回调 | `VerifyTransferCallback` | 解密、验签、requestId 绑定 |
@@ -80,6 +82,45 @@ sequenceDiagram
 ```
 
 `ERROR` 按异常响应处理，可能缺少签名，只能作为诊断信息。退款和代付的通知可能具有完全相同的字段。按已配置的独立通知地址进入对应验签方法，分开保存各产品的请求号和流水。若缺少已保存的原单、金额或产品依据，先按原请求号查证。不要依次尝试不同产品的验签方法来推断交易种类。
+
+## 商户提现
+
+本节对应首信易提现 API 中的《商户账户提现》《商户提现查询》《退票通知》。商户结算卡由平台配置，下单不接收外部传入的目标卡号。
+
+| 调用 | 核对内容 |
+| --- | --- |
+| `/wallet/withdraw` | `merchantId`、商户唯一的 `requestId`、可选 `partnerId`、正整数分 `withdrawAmount`、HTTPS `notifyUrl`，可选 32 字符 `remark` |
+| 原申请同步应答 | `status=SUCCESS` 仅为受理，保存 `orderId` 提现流水。`ERROR` 进入异常处理 |
+| `/wallet/withdrawQuery` | 仅发送原商户身份与 `requestId`。接口 `status=SUCCESS` 后单独检查 `withdrawStatus`、`orderId` 和原金额 |
+| 提现通知 | 原始加密正文和 `encryptKey`。`withdrawStatus` 只接收 `SUCCESS` 或 `FAIL`。不能混入查询的 `status` 或退票的 `reason` |
+
+未传 `deputeMark` 时默认为非托管，也可显式传 `NOT_DO_DEPUTE`。`DO_DEPUTE` 允许指定 `receivedAmount`，范围为提现金额减手续费到提现金额之间。SDK 预检时校验上限。已有可信手续费时调用 `WithdrawOrder.CheckFee(fee)` 核对下限，单位均为分。近场支付传 `location.lng` 与 `location.lat` 两项 WGS84 坐标，均为最多 10 个字符的十进制字符串。
+
+~~~mermaid
+sequenceDiagram
+    participant C as 接入方
+    participant G as GoPay
+    participant P as 首信易
+    C->>G: 提现申请，原始请求号和分金额
+    G->>P: 加签并加密发送一次
+    alt 收到受理回执
+        P-->>G: status 与 orderId
+        G-->>C: 保存已核对的提现流水
+    else 超时或结果不明
+        G-->>C: 沿用原请求号查证
+    end
+    C->>G: 原记录和可选的收款资料
+    G->>P: withdrawQuery 仅发送身份和请求号
+    P-->>G: status 与 withdrawStatus
+    G-->>C: 核对原单后区分处理中、成功或失败
+    opt 异步终态
+        P-->>C: 加密的提现通知
+        C->>G: VerifyWithdrawCallback
+        G-->>C: 已核对的提现终态或错误
+    end
+~~~
+
+查询的 `INIT` 与 `REMITING` 分别是待处理和提现中。`WithdrawRecord` 可附加原平台流水、到账金额、`PUBLIC` 或 `PRIVATE` 账户类型、银行编码、户名及卡号。已保存的到账金额在成功时必须相符，查询返回的平台资料与原记录逐项核对。回调字段表未列 `deputeMark`，通知不推断该标识。详见[签名测试和错配回归](../shouxinyi/withdraw_test.go)。
 
 ## 银行退票通知
 

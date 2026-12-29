@@ -301,20 +301,34 @@ func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
 // 核对收单和代付协议中不同的金额字段。同步回包不含产品标记时仍须依赖原请求路由。
 func checkResponseKind(raw []byte, dst Response) error {
 	var fields struct {
-		Reason        json.RawMessage `json:"reason"`
-		Amount        json.RawMessage `json:"amount"`
-		Currency      json.RawMessage `json:"currency"`
-		OrderAmount   json.RawMessage `json:"orderAmount"`
-		OrderCurrency json.RawMessage `json:"orderCurrency"`
+		WithdrawAmount json.RawMessage `json:"withdrawAmount"`
+		ReceivedAmount json.RawMessage `json:"receivedAmount"`
+		WithdrawStatus json.RawMessage `json:"withdrawStatus"`
+		SerialNumber   json.RawMessage `json:"serialNumber"`
+		OrderID        json.RawMessage `json:"orderId"`
+		Reason         json.RawMessage `json:"reason"`
+		Amount         json.RawMessage `json:"amount"`
+		Currency       json.RawMessage `json:"currency"`
+		OrderAmount    json.RawMessage `json:"orderAmount"`
+		OrderCurrency  json.RawMessage `json:"orderCurrency"`
 	}
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return paywire.ErrMessage
 	}
 	payment := fields.OrderAmount != nil || fields.OrderCurrency != nil
 	other := fields.Amount != nil || fields.Currency != nil
+	withdraw := fields.WithdrawAmount != nil || fields.WithdrawStatus != nil || fields.ReceivedAmount != nil
 	switch dst.(type) {
+	case *WithdrawResponse:
+		if payment || other || withdraw || fields.Reason != nil || fields.SerialNumber != nil || fields.OrderID == nil {
+			return ErrIdentity
+		}
+	case *withdrawResponse:
+		if payment || other || fields.Reason != nil || fields.SerialNumber != nil || fields.WithdrawAmount == nil || fields.WithdrawStatus == nil {
+			return ErrIdentity
+		}
 	case *PayOrderBacks, *OrderResponse:
-		if other {
+		if other || withdraw {
 			return ErrIdentity
 		}
 		if fields.OrderAmount != nil && (string(fields.OrderAmount) == "null" || string(fields.OrderAmount) == `""`) ||
@@ -322,11 +336,14 @@ func checkResponseKind(raw []byte, dst Response) error {
 			return ErrIdentity
 		}
 	case *TransferQueryResponse, *TransferOrderResponse, *RefundResponse:
-		if payment || fields.Reason != nil {
+		if payment || withdraw || fields.Reason != nil {
+			return ErrIdentity
+		}
+		if _, refund := dst.(*RefundResponse); !refund && fields.OrderID != nil {
 			return ErrIdentity
 		}
 	case *CancelOrderResponse:
-		if payment || other {
+		if payment || other || withdraw || fields.OrderID != nil {
 			return ErrIdentity
 		}
 	}
