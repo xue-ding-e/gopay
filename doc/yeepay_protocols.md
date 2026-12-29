@@ -6,6 +6,9 @@
 
 | 能力 | 官方路径 | GoPay 方法 | 结果判断 |
 | --- | --- | --- | --- |
+| [商户账户充值](yeepay_recharge.md) | POST `/rest/v1.0/account/recharge` | `Recharge`、`BuildRechargeRequest`、`VerifyRechargeResponse` | JSON 请求，支付成功后仍要确认入账 |
+| 充值查单 | GET `/rest/v1.0/account/recharge/query` | `QueryRechargeDetail` | 按原交易号核对充值金额、支付方式与状态，保留入账金额和费用 |
+| 充值通知 | 原始 YOP 表单 | `VerifyRechargeNotify` | 充值使用 `amount`，`ACCOUNTING_EXCEPTION` 表示入账异常 |
 | 收银台统一下单 | `/rest/v1.0/cashier/unified/order` | `CashierOrder` | `00000`、唯一收款单和收银台链接 |
 | 聚合预支付 | `/rest/v1.0/aggpay/pre-pay` | `AggregatePrepay` | `00000`、唯一收款单和调起参数 |
 | YJZF 直连下单 | `/rest/v1.0/trade/order` | `TradeOrder` | `OPR00000`，绑定原单、金额、唯一收款单和 token |

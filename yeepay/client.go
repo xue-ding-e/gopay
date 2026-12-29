@@ -360,7 +360,7 @@ func resultCode(route string, f resultFields) error {
 		expected = "CAS00000"
 	case cardBINPath:
 		expected = "NOP00000"
-	case accountPayoutPath, accountPayoutQueryPath, supplierPayoutPath:
+	case accountPayoutPath, accountPayoutQueryPath, supplierPayoutPath, rechargePath, rechargeQueryPath:
 		if f.Code != "" && f.Code != YeepaySuccessCode {
 			return ErrGateway
 		}

@@ -88,11 +88,17 @@ func (c *Client) notification(ctx context.Context, form []byte, dst any) error {
 	if !canonicalResultFields(fields) {
 		return paywire.ErrMessage
 	}
-	if _, payout := dst.(*PayoutResult); payout {
-		if fields["orderId"] != nil || fields["refundRequestId"] != nil || fields["refundAmount"] != nil || fields["requestNo"] == nil {
+	switch dst.(type) {
+	case *RechargeNotification:
+		if fields["amount"] == nil || fields["requestNo"] == nil || !rechargeFields(fields, true) {
 			return ErrIdentity
 		}
-	} else {
+	case *PayoutResult:
+		if fields["orderId"] != nil || fields["refundRequestId"] != nil || fields["refundAmount"] != nil || fields["requestNo"] == nil ||
+			fields["amount"] != nil || fields["payType"] != nil || fields["creditAmount"] != nil {
+			return ErrIdentity
+		}
+	default:
 		_, refund := dst.(*RefundNotification)
 		if fields["orderId"] == nil || fields["requestNo"] != nil || (fields["refundRequestId"] != nil) != refund || (fields["refundAmount"] != nil) != refund || (fields["uniqueRefundNo"] != nil) != refund {
 			return ErrIdentity
@@ -105,6 +111,7 @@ func (c *Client) notification(ctx context.Context, form []byte, dst any) error {
 func canonicalResultFields(fields map[string]json.RawMessage) bool {
 	for key, value := range fields {
 		for _, name := range []string{
+			"returnCode", "returnMsg", "amount", "payType", "accountType", "creditAmount", "payUrl", "remitComment", "batchNo",
 			"merchantNo", "parentMerchantNo", "orderId", "uniqueOrderNo", "requestNo", "orderNo", "status",
 			"refundRequestId", "uniqueRefundNo", "refundAmount", "orderAmount", "payAmount", "realPayAmount",
 			"realRefundAmount", "cashRefundFee", "returnMerchantFee", "settleRefundAmount",

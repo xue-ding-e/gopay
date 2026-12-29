@@ -18,6 +18,10 @@
 
 JSON 接口不能套用 `BuildRequest` 的表单参数排序和二次转义。入参中的商编必须与客户端一致，拒绝重复键、空对象和大于 1 MiB 的正文。通用方法不替代产品方法的金额、业务码及状态核对。签名原文和传输测试见[JSON 回归](../yeepay/request_json_test.go)。
 
+## 商户账户充值
+
+`Recharge` 为商户账户充值。银行汇款需要保留汇款备注码，网银需交互完成付款。`QueryRechargeDetail` 使用保存的原充值订单，`VerifyRechargeNotify` 校验独立的充值通知。五种方式的参数、状态和完整调用示例见[商户充值](yeepay_recharge.md)。
+
 ## 查单和通知
 
 ~~~go
