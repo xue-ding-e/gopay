@@ -9,6 +9,7 @@
 | [线上交易查询](https://paas.huifu.com/open/doc/api/#/api_xsjycx?id=kj)，2026-12-01 | `/v2/trade/onlinepayment/query` | `V2QuickpayQueryDetail`，支付和充值都使用 `pay_type=QUICK_PAY` 查单 |
 | [短信预校验](https://paas.huifu.com/open/doc/api/#/kuaijie/api_kjdxyjy?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/smscheck` | 独立请求，含本次及原流水、日期与验证码。支付确认不自动调用该接口 |
 | [快捷支付页面版](https://paas.huifu.com/docs/api#/kuaijie/api_kjym?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/frontpay` | `QuickpayFrontpay`，使用托管页面交互，独立于卡基短信流程 |
+| 代扣支付 | `/v2/trade/onlinepayment/withholdpay` | `WithholdPay`，使用已绑定的用户和卡令牌，独立于代扣绑卡申请 |
 
 ## 绑卡和代扣关系
 

@@ -236,6 +236,8 @@ func (h *commandHelp) describe(provider string) {
 		add("请求文件只在本地读取，不会出现在标准输出。卡号、证件号和手机号不写入错误信息。联网请求使用固定的 GoPay 路径，不接受命令行自定义路径。")
 	case "huifu quickpay-frontpay":
 		add("托管页面材料只写入新的 --launch-file。页面跳转和同步受理都不是支付成功证据，支付结果必须使用原日期和流水查证。")
+	case "huifu withhold-pay":
+		add("代扣支付使用已保存的用户号和绑卡号。它与代扣绑卡申请是不同产品，受理响应不等于扣款成功，需保留原请求号查证。")
 	case "shouxinyi payment-submit":
 		add("默认复算商品合计，优惠等场景另用 --product-total-fen 指明商品总额。")
 	case "shouxinyi balance-query", "shouxinyi balance-snapshot":

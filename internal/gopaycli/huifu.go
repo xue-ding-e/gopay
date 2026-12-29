@@ -30,6 +30,7 @@ func huifuCommands() []command {
 		{"huifu quickpay-notify", verify, "验签快捷支付或充值通知并匹配原交易", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-sms-notify", verify, "核验快捷短信结果，不确认扣款", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-frontpay", submit, "汇付托管快捷支付页面下单", huifuFlags + " request-file launch-file amount", prepareHuifuFrontpay},
+		{"huifu withhold-pay", submit, "汇付 V2 代扣支付", huifuFlags + " request-file amount", prepareHuifuWithholdPay},
 		{"huifu card-bind", submit, "发起 V3 快捷绑卡申请", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu card-confirm", submit, "使用用户验证码确认 V3 快捷绑卡", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu card-query", query, "查询用户的快捷绑卡关系", huifuFlags + " request-file", prepareHuifuQuickbuckle},
@@ -59,7 +60,7 @@ func huifuOperation(path string) string {
 	case huifu.ScanpayQueryPath, huifu.ScanpayRefundQueryPath, huifu.OnlinePaymentQueryPath, huifu.QuickbuckleQueryPath,
 		huifu.WithholdQueryPath, huifu.BindCardinfoQueryPath, huifu.BankQueryPath:
 		return "query"
-	case huifu.JSPayPath, huifu.QuickpayFrontpayPath, huifu.QuickpayPayPath, huifu.OnekeyCardbindPath, huifu.WithholdApplyPath,
+	case huifu.JSPayPath, huifu.QuickpayFrontpayPath, huifu.QuickpayPayPath, huifu.WithholdPayPath, huifu.OnekeyCardbindPath, huifu.WithholdApplyPath,
 		huifu.WithholdPageGetPath, huifu.QuickbuckleUnbindPath, huifu.QuickbuckleApplyPath, huifu.QuickbuckleConfirmPath:
 		return "submit"
 	case huifu.ScanpayRefundPath:

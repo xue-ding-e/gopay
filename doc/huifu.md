@@ -123,7 +123,7 @@ if err != nil {
 
 [卡基快捷流程](huifu_quickpay.md)说明用户号、绑卡号、短信申请和确认的关系。优先使用 `V3QuickpaySmsSend`、`VerifyQuickpaySMS` 和 `V3QuickpayPay`，以原交易日期、请求流水、商户、用户、绑卡标识和金额核对签名回执。查单使用 `V2QuickpayQueryDetail`。
 
-原 `QuickpayFrontpay` 走托管页，`QuickpaySmsSend`、`QuickpayPay` 是 BSPay 生成模型的直接调用。直接调用不自动核对上一步的凭据。`OnekeyCardbind`、`WithholdApply`、`WithholdPageGet`、`WithholdQuery`、`BindCardinfoQuery`、`BankQuery`、`QuickbuckleApply`、`QuickbuckleConfirm`、`QuickbuckleUnbind` 和 `QuickbuckleQuery` 分别支持一键绑卡、代扣绑卡页面、代扣查询、银行列表、快捷绑卡、解绑和用户绑卡查询。模型由 GoPay 导出，无需接入方直接调用汇付依赖库。按各产品协议处理卡要素的单独加密，切勿打印银行卡、绑卡凭证或验证码。
+原 `QuickpayFrontpay` 走托管页，`QuickpaySmsSend`、`QuickpayPay` 是 BSPay 生成模型的直接调用。`WithholdPay` 使用已绑卡的用户和卡令牌发起代扣，独立于代扣绑卡申请。直接调用不自动核对上一步的凭据。`OnekeyCardbind`、`WithholdApply`、`WithholdPageGet`、`WithholdQuery`、`BindCardinfoQuery`、`BankQuery`、`QuickbuckleApply`、`QuickbuckleConfirm`、`QuickbuckleUnbind` 和 `QuickbuckleQuery` 分别支持一键绑卡、代扣绑卡页面、代扣查询、银行列表、快捷绑卡、解绑和用户绑卡查询。模型由 GoPay 导出，无需接入方直接调用汇付依赖库。按各产品协议处理卡要素的单独加密，切勿打印银行卡、绑卡凭证或验证码。
 
 ## 回调验签
 

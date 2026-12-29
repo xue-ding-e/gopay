@@ -602,6 +602,7 @@ gopay huifu quickpay-sms --sys-id DEMO --product-id PRODUCT --request-date 20261
 gopay huifu quickpay-confirm --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no REQ01 --amount 0.01 --sms-file ./quickpay-sms.json --request-file - --notify-url https://merchant.invalid/pay
 gopay huifu quickpay-query --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no REQ01 --amount 0.01
 gopay huifu quickpay-frontpay --sys-id DEMO --product-id PRODUCT --amount 0.01 --request-file ./quickpay-frontpay.json --launch-file ./quickpay-frontpay-launch.json
+gopay huifu withhold-pay --sys-id DEMO --product-id PRODUCT --amount 0.01 --request-file ./withhold-pay.json
 ```
 
 申请与确认是两次单独授权的操作。第一条命令默认不写文件。确认前先取得已受理且保存成功的短信申请回执，保持同一私有状态目录、商户、产品、环境、日期、流水、订单类型和金额。标准输入仅传一个含 `sms_code` 的 JSON 对象，验证码由用户主动提供，按六位字符串保留前导零。勿将真实验证码写入命令历史、文档或日志。
@@ -613,6 +614,14 @@ gopay huifu quickpay-frontpay --sys-id DEMO --product-id PRODUCT --amount 0.01 -
 ```
 
 页面调起资料只写入新的 `--launch-file`。页面跳转或同步受理不能证明支付成功，保存原日期和流水后使用快捷查单继续核实。
+
+`withhold-pay` 是已绑卡后的代扣支付接口。它使用用户号、绑卡号、金额和风控对象，和 `withhold-bind` 的绑卡申请分开。代扣受理后继续使用原请求号查证，不能把代扣绑卡结果或同步响应当成扣款成功。
+
+示例文件 `withhold-pay.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"WITHHOLD_PAY01","user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_TOKEN","trans_amt":"0.01","goods_desc":"图书","withhold_type":"D0","notify_url":"https://shop.invalid/pay","extend_pay_data":{"goods_desc":"图书"},"risk_check_data":{"ip_addr":"192.0.2.1"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"}}
+```
 
 离线计划核对输入。实际扣款前复验原始平台签名、金额、用户号、绑卡标识和原申请登记，核对回执文件字节，禁止修改或重新排版。回执包含用户号、绑卡标识和原始签名响应，Base64 不提供保密性。确认接口沿用原日期与请求号，只发验证码和所需字段。受理后通过 `quickpay-query` 查证，已知平台支付流水时加 `--transaction`。短信通知只报告 `observed` 或 `failed`。详细协议见[汇付快捷支付](huifu_quickpay.md)。
 

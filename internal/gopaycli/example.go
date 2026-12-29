@@ -83,6 +83,8 @@ func exampleBody(command string) json.RawMessage {
 		s = `{"sms_code":"000000"}`
 	case "huifu quickpay-frontpay":
 		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"FRONT01","trans_amt":"0.01","order_type":"P","notify_url":"https://shop.invalid/pay","extend_pay_data":{"goods_desc":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
+	case "huifu withhold-pay":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"WITHHOLD_PAY01","user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_TOKEN","trans_amt":"0.01","goods_desc":"图书","withhold_type":"D0","notify_url":"https://shop.invalid/pay","extend_pay_data":{"goods_desc":"图书"},"risk_check_data":{"ip_addr":"192.0.2.1"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"}}`
 	case "huifu card-bind":
 		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ01","out_cust_id":"DEMO_USER","card_no":"DEMO_CARD","card_name":"DEMO_NAME","cert_no":"DEMO_ID","cert_validity_type":"1","cert_begin_date":"20200101","mobile_no":"13800000000"}`
 	case "huifu card-confirm":

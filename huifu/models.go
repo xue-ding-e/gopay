@@ -18,6 +18,7 @@ type OnlinePaymentQueryRequest = BsPaySdk.V2TradeOnlinepaymentQueryRequest
 type QuickpayFrontpayRequest = BsPaySdk.V2TradeOnlinepaymentQuickpayFrontpayRequest
 type QuickpaySmsSendRequest = BsPaySdk.V3TradeOnlinepaymentQuickpaySmssendRequest
 type QuickpayPayRequest = BsPaySdk.V3TradeOnlinepaymentQuickpayPayRequest
+type WithholdPayRequest = BsPaySdk.V2TradeOnlinepaymentWithholdpayRequest
 type OnekeyCardbindRequest = BsPaySdk.V2QuickbuckleOnekeyCardbindRequest
 type WithholdApplyRequest = BsPaySdk.V2QuickbuckleWithholdApplyRequest
 type WithholdPageGetRequest = BsPaySdk.V2QuickbuckleWithholdPageGetRequest
@@ -40,6 +41,7 @@ const (
 	QuickpayFrontpayPath    = BsPaySdk.V2_TRADE_ONLINEPAYMENT_QUICKPAY_FRONTPAY
 	QuickpaySmsSendPath     = BsPaySdk.V3_TRADE_ONLINEPAYMENT_QUICKPAY_SMSSEND
 	QuickpayPayPath         = BsPaySdk.V3_TRADE_ONLINEPAYMENT_QUICKPAY_PAY
+	WithholdPayPath         = BsPaySdk.V2_TRADE_ONLINEPAYMENT_WITHHOLDPAY
 	OnekeyCardbindPath      = BsPaySdk.V2_QUICKBUCKLE_ONEKEY_CARDBIND
 	WithholdApplyPath       = BsPaySdk.V2_QUICKBUCKLE_WITHHOLD_APPLY
 	WithholdPageGetPath     = BsPaySdk.V2_QUICKBUCKLE_WITHHOLD_PAGE_GET
