@@ -46,7 +46,7 @@ func (e *RemitError) Error() string { return "joinpay: remit request not confirm
 func ValidateRemit(request RemitRequest) error { return request.validate() }
 
 func (r RemitRequest) validate() error {
-	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !validRemitAmount(r.Amount) ||
+	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !validFastpayAmount(r.Amount) ||
 		!validRemitProduct(r.ProductCode, r.FirstProductCode) || !validFastpayText(r.TradeMerchant, 15, false) {
 		return ErrInput
 	}

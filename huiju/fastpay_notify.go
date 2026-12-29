@@ -1,14 +1,12 @@
 package huiju
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-
-	"github.com/go-pay/gopay/internal/paywire"
-)
+import "context"
 
 type FastpayPayment struct {
+	OrgReqTime    string     `json:"org_mch_req_time"`
+	OrderDesc     string     `json:"order_desc"`
+	BankCode      string     `json:"bank_code"`
+	CallbackParam string     `json:"callback_param"`
 	OrderNo       string     `json:"mch_order_no"`
 	PlatformNo    string     `json:"jp_order_no"`
 	BankNo        string     `json:"bank_trx_no"`
@@ -20,6 +18,8 @@ type FastpayPayment struct {
 }
 
 type FastpayRefund struct {
+	RefundWay    string     `json:"refund_way"`
+	ErrorCode    string     `json:"err_code"`
 	RefundNo     string     `json:"refund_order_no"`
 	Serial       string     `json:"refund_trx_no"`
 	Amount       FlexString `json:"refund_amount"`
@@ -44,15 +44,7 @@ func (c *FastpayClient) verifiedNotice(ctx context.Context, raw []byte, field st
 	if r.RespCode != "" || r.Method != "" || r.BizCode != "JS000000" || r.Data[field] == nil {
 		return ErrIdentity
 	}
-	for _, k := range []string{"order_status", "refund_status", "status"} {
-		if k != field && r.Data[k] != nil {
-			return ErrIdentity
-		}
-	}
-	if json.Unmarshal([]byte(r.DataRaw), dst) != nil {
-		return paywire.ErrMessage
-	}
-	return nil
+	return decodeFastpayData(r, field, dst)
 }
 
 // VerifyPaymentNotify authenticates a direct or agreement payment notification.
@@ -62,11 +54,8 @@ func (c *FastpayClient) VerifyPaymentNotify(ctx context.Context, raw []byte, tra
 	if err := c.verifiedNotice(ctx, raw, "order_status", &p); err != nil {
 		return nil, err
 	}
-	if p.TradeMerchant != tradeMerchant || !aggregateOrder.MatchString(p.OrderNo) || aggregateCents(string(p.Amount)) == "" || p.Status == "" {
+	if p.TradeMerchant != tradeMerchant || !p.valid(false) {
 		return nil, ErrIdentity
-	}
-	if p.Status == "P1000" && (p.PlatformNo == "" || p.PaidAt == "" || p.ErrorCode != "" && p.ErrorCode != "0") {
-		return nil, errors.New("joinpay: incomplete payment success")
 	}
 	return &p, nil
 }
@@ -76,7 +65,7 @@ func (c *FastpayClient) VerifyRefundNotify(ctx context.Context, raw []byte) (*Fa
 	if err := c.verifiedNotice(ctx, raw, "refund_status", &r); err != nil {
 		return nil, err
 	}
-	if !aggregateOrder.MatchString(r.RefundNo) || len(r.RefundNo) > 30 || r.Serial == "" || aggregateCents(string(r.Amount)) == "" || r.Status != "100" && r.Status != "101" {
+	if !r.valid(false) || len(r.RefundNo) > 30 || r.CompleteTime == "" || !validFastpayText(r.RefundWay, 0, true) {
 		return nil, ErrIdentity
 	}
 	return &r, nil

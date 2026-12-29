@@ -188,7 +188,11 @@ func validateProduct(method string, data map[string]any, private map[string]stri
 	if utf8.RuneCountInString(text("order_desc")) > 60 || utf8.RuneCountInString(text("refund_reason")) > 60 || (private["expire_date"] == "") != (private["cvv"] == "") || text("ip_num") != "" && text("ip_mode") == "" {
 		return ErrInput
 	}
-	if method != MethodFaceApply && method != MethodFaceQuery && len(text("mch_order_no")) > 32 || len(text("refund_order_no")) > 30 {
+	refundLimit := 30
+	if method == MethodFastpayRefundQuery {
+		refundLimit = 32
+	}
+	if method != MethodFaceApply && method != MethodFaceQuery && len(text("mch_order_no")) > 32 || len(text("refund_order_no")) > refundLimit {
 		return ErrInput
 	}
 	if fund := text("funds_account"); fund != "" && fund != "SETTLED" && fund != "ADVANCE" {
@@ -219,7 +223,7 @@ func validateProduct(method string, data map[string]any, private map[string]stri
 		keys = "mch_order_no mch_req_time"
 	case MethodFastpayRefund:
 		keys = "refund_order_no refund_amount org_mch_order_no org_mch_req_time callback_url"
-	case "refund.query":
+	case MethodFastpayRefundQuery:
 		keys = "refund_order_no"
 	case MethodNetbankPrePay:
 		keys = "mch_order_no mch_req_time order_amount pay_way_code callback_url order_desc page_url"

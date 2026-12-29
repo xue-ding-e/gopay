@@ -104,7 +104,7 @@ func (r BatchRemitRequest) validate() error {
 }
 
 func (d BatchRemitDetail) validate() error {
-	if !remitDetailOrder.MatchString(d.MerchantOrderNo) || !validFastpayText(d.ReceiverAccountNo, 0, true) || !validFastpayText(d.ReceiverName, 0, true) || !validRemitAmount(d.PaidAmount) {
+	if !remitDetailOrder.MatchString(d.MerchantOrderNo) || !validFastpayText(d.ReceiverAccountNo, 0, true) || !validFastpayText(d.ReceiverName, 0, true) || !validFastpayAmount(d.PaidAmount) {
 		return ErrInput
 	}
 	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || !validFastpayText(d.ReceiverBankChannelNo, 15, d.ReceiverAccountType == "204") {

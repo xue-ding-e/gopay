@@ -72,7 +72,7 @@ func TestFastpayNotificationBoundaries(t *testing.T) {
 	f := newFixtureGateway(t)
 	c := f.client
 	const pay = `{"mch_order_no":"O","jp_order_no":"J","bank_trx_no":"B","pay_success_time":"2026-01-02 03:04:05","order_status":"P1000","order_amount":1.00,"callback_param":"a+b&c"}`
-	const refund = `{"refund_order_no":"R","refund_trx_no":"JR","refund_amount":"0.10","refund_status":100}`
+	const refund = `{"refund_order_no":"R","refund_trx_no":"JR","refund_amount":"0.10","refund_status":100,"refund_way":"原路退回","refund_complete_time":"2026-01-02 03:04:05"}`
 	const sign = `{"mch_order_no":"S","jp_order_no":"JS","op_type":"01","status":"02","sign_no":"SN"}`
 	ctx := t.Context()
 	if v, err := c.VerifyPaymentNotify(ctx, f.sign(t, pay, nil), ""); err != nil || v.Amount != "1.00" || v.BankNo != "B" {

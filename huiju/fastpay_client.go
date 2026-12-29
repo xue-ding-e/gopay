@@ -332,7 +332,7 @@ func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[strin
 			if r.Data["mch_order_no"] == nil || r.Data["mch_order_no"] == "" {
 				return nil, ErrIdentity
 			}
-		case MethodFastpayRefund, "refund.query":
+		case MethodFastpayRefund, MethodFastpayRefundQuery:
 			if r.Data["refund_order_no"] != biz["refund_order_no"] || r.Data["refund_order_no"] == nil {
 				return nil, ErrIdentity
 			}
@@ -373,6 +373,9 @@ func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp,
 			return nil, paywire.ErrMessage
 		}
 		params[k] = rawJSONToString(v)
+	}
+	if _, present := params["resp_code"]; present && params["resp_code"] == "" {
+		return nil, ErrIdentity
 	}
 	if params["mch_no"] != c.MchNo || params["sign_type"] != c.signatureType() || params["sign"] == "" || params["biz_code"] == "" {
 		return nil, ErrIdentity

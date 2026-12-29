@@ -14,10 +14,11 @@ const (
 	fastpayPathQuery   = "/query"
 	fastpayPathRefund  = "/refund"
 
-	MethodDirectPaySms  = "fastPay.direct.paySms" // 快捷直接-短信接口
-	MethodDirectSmsPay  = "fastPay.direct.smsPay" // 快捷直接-短信支付接口
-	MethodFastpayQuery  = "fastPay.query"         // 快捷支付订单查询(直接/协议共用)
-	MethodFastpayRefund = "fastPay.refund"        // 快捷支付退款(直接/协议共用)
+	MethodDirectPaySms       = "fastPay.direct.paySms" // 快捷直接-短信接口
+	MethodDirectSmsPay       = "fastPay.direct.smsPay" // 快捷直接-短信支付接口
+	MethodFastpayQuery       = "fastPay.query"         // 快捷支付订单查询(直接/协议共用)
+	MethodFastpayRefundQuery = "refund.query"
+	MethodFastpayRefund      = "fastPay.refund" // 快捷支付退款(直接/协议共用)
 )
 
 // putIf 仅在 v 非空时写入 map(可选字段空值不参与请求/签名,对齐官方"空值不参与签名")。
@@ -104,13 +105,13 @@ type FastpayQueryReq struct {
 
 // Query 快捷支付订单查询(直接/协议共用)。
 func (c *FastpayClient) Query(req FastpayQueryReq) (*FastpayResp, error) {
-	if (req.OrderNo == "" && req.JpOrderNo == "") || req.OrgReqTime == "" {
+	if ValidateFastpayQuery(req) != nil {
 		return nil, ErrInput
 	}
 	biz := map[string]interface{}{
-		"mch_order_no":     req.OrderNo,
 		"org_mch_req_time": req.OrgReqTime,
 	}
+	putIf(biz, "mch_order_no", req.OrderNo)
 	putIf(biz, "jp_order_no", req.JpOrderNo)
 	return c.DoRequest(fastpayPathQuery, MethodFastpayQuery, "1.1", biz, "")
 }
@@ -142,5 +143,5 @@ func (c *FastpayClient) Refund(req FastpayRefundReq) (*FastpayResp, error) {
 
 // QueryFastpayRefund queries the original merchant refund request (§4.12, V1.6).
 func (c *FastpayClient) QueryFastpayRefund(refundOrderNo string) (*FastpayResp, error) {
-	return c.DoRequest(fastpayPathRefund, "refund.query", "1.0", map[string]any{"refund_order_no": refundOrderNo}, "")
+	return c.DoRequest(fastpayPathRefund, MethodFastpayRefundQuery, "1.0", map[string]any{"refund_order_no": refundOrderNo}, "")
 }

@@ -29,11 +29,6 @@ func validRemitProduct(product, first string) bool {
 	return false
 }
 
-func validRemitAmount(amount string) bool {
-	return len(amount) <= 13 && requestAmount.MatchString(amount) && aggregateCents(amount) != "" &&
-		(amount[0] != '0' || amount[1] == '.')
-}
-
 func validRemitUse(value string) bool {
 	switch value {
 	case "201", "202", "203", "204", "205", "206", "207", "208", "209", "210", "211":
