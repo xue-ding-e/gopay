@@ -62,6 +62,7 @@ func main() {
 * #### [易宝支付协议矩阵](doc/yeepay_protocols.md)
 * #### [汇聚支付](doc/huiju.md)
 * #### [汇聚支付协议矩阵](doc/huiju_protocols.md)
+  * [快捷支付](doc/huiju_fastpay.md) · [人脸核身](doc/huiju_face.md) · [网银支付](doc/huiju_netbank.md) · [委托付款](doc/huiju_remit.md)
 * #### [汇付支付](doc/huifu.md)
 * #### [汇付支付协议矩阵](doc/huifu_protocols.md)
 * #### [首信易支付](doc/shouxinyi.md)
