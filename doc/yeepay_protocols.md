@@ -6,15 +6,15 @@
 
 | 能力 | 官方路径 | GoPay 方法 | 结果判断 |
 | --- | --- | --- | --- |
-| 收银台统一下单 | `/rest/v1.0/cashier/unified/order` | `CashierOrder` | `00000`，绑定商户、原订单、金额和唯一收款单 |
-| 聚合预支付 | `/rest/v1.0/aggpay/pre-pay` | `AggregatePrepay` | `00000`，绑定商户、原订单、金额、唯一收款单和调起参数 |
+| 收银台统一下单 | `/rest/v1.0/cashier/unified/order` | `CashierOrder` | `00000`、唯一收款单和收银台链接 |
+| 聚合预支付 | `/rest/v1.0/aggpay/pre-pay` | `AggregatePrepay` | `00000`、唯一收款单和调起参数 |
 | YJZF 直连下单 | `/rest/v1.0/trade/order` | `TradeOrder` | `OPR00000`，绑定原单、金额、唯一收款单和 token |
 | 订单查询 | `/rest/v1.0/trade/order/query` | `QueryOrderVerified`、`QueryOrderDetail` | 平台签名、商户、原单、订单金额、状态 |
 | 申请退款 | `/rest/v1.0/trade/refund` | `Refund` | `OPR00000` 只代表受理，仍需查询 |
 | 退款查询 | `/rest/v1.0/trade/refund/query` | `QueryRefund`、`QueryRefundDetail` | 平台签名、原单、退款请求号、金额、状态 |
 | 收银台关单 | `/rest/v1.0/trade/order/close` | `CloseTrade` | 使用已核实的 `uniqueOrderNo`，不截断原单 |
 | 聚合关单 | `/rest/v1.0/aggpay/close-order` | `CloseAggregate` | 只对聚合原单使用，随后查单 |
-| 企业付款 | `/rest/v1.0/account/pay/order` | `CreatePayout` | `UA00000` 只代表受理，并绑定商户和原请求号 |
+| 企业付款 | `/rest/v1.0/account/pay/order` | `CreatePayout` | `UA00000` 与原请求号，只记录受理 |
 | 企业付款查询 | `/rest/v1.0/account/pay/system/query` | `QueryPayoutVerifiedContext` | 原请求号、商户和付款状态 |
 | 银行卡 BIN | `/rest/v1.0/frontcashier/getcardbin` | `QueryCardBIN` | 只返回银行和卡种，不返回完整卡号 |
 | YJZF 首次用卡 | `/rest/v1.0/frontcashier/yjzf/firstpayrequest` | `FirstPay` | `CAS00000` 和 `recordId` |
@@ -54,7 +54,16 @@ sequenceDiagram
 
 响应体限制为 1 MiB，重定向不会转发签名请求。响应平台签名缺失、重复或错误时不能读取 `result` 作为财务证据。
 
-收银台、聚合预支付和企业付款的成功回包还必须回显并匹配本次商户、原订单或请求号及原金额。只有平台签名正确而缺少这些绑定字段的回包也会被拒绝。退款申请至少要回显匹配的退款请求号，不能仅凭 `OPR00000` 继续推进业务资金状态。
+## 同步应答与终态证据
+
+| 依据 | 同步成功时 SDK 需要的凭证 | 后续核对 |
+| --- | --- | --- |
+| [收银台统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__cashier__unified__order) | `code=00000`、`uniqueOrderNo`、HTTPS `cashierUrl` | 同步表只另列 `message`。保存平台单号，通过查单或支付通知核对商户、订单、平台单号和原金额 |
+| [聚合支付统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__aggpay__pre-pay) | `code=00000`、`uniqueOrderNo`、`prePayTn` | 响应表列有 `orderId`、`bankOrderId`，未列 `orderAmount`。原订单号如有回显必须匹配 |
+| 企业付款下单，2025-09-02 版 | `returnCode=UA00000` 与原 `requestNo` | 受理响应可有 `orderNo`、`status`。通过[付款查询](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__account__pay__system__query)核对商户、请求号、金额、状态、冲退标识 |
+| 退款申请 | `code=OPR00000` 与原 `refundRequestId` | 查询核对原支付、退款流水、申请金额与最终状态 |
+
+所有应答都要求平台签名。缺省字段不从本地补入，显式返回的金额必须有效且匹配。调起凭证和受理回执均不能直接用于入账。[最小报文与错配测试](../yeepay/ack_test.go)分别覆盖文档中的应答形态。
 
 ## 收银台和聚合支付
 

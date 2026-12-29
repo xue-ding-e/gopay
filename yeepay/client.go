@@ -293,7 +293,11 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 			return nil, err
 		}
 	case accountPayoutPath, supplierPayoutPath:
-		if f.MerchantNo != c.MerchantNo || f.RequestNo == "" || f.RequestNo != input["requestNo"] {
+		// 企业付款应答回传商户请求号。商户号和付款金额属于查询及通知，
+		// 如应答一并返回则核对原值，不能把本地金额补到报文中。
+		var receipt struct{ OrderAmount json.RawMessage }
+		if json.Unmarshal(raw, &receipt) != nil || f.RequestNo == "" || f.RequestNo != input["requestNo"] ||
+			!matchesAmountEcho(receipt.OrderAmount, input["orderAmount"]) {
 			return nil, ErrIdentity
 		}
 	case "/rest/v1.0/balance/transfer_send":
@@ -304,11 +308,11 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		if f.RefundRequestID == "" || f.RefundRequestID != input["refundRequestId"] {
 			return nil, ErrIdentity
 		}
-		var reply struct{ RefundAmount json.Number }
+		var reply struct{ RefundAmount json.RawMessage }
 		if json.Unmarshal(raw, &reply) != nil {
 			return nil, paywire.ErrMessage
 		}
-		if reply.RefundAmount != "" && !sameAmount(reply.RefundAmount.String(), input["refundAmount"]) {
+		if !matchesAmountEcho(reply.RefundAmount, input["refundAmount"]) {
 			return nil, ErrIdentity
 		}
 	case orderQueryPath, refundQueryPath, accountPayoutQueryPath:

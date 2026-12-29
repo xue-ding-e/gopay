@@ -188,32 +188,26 @@ func validateOrderExtra(path string, params map[string]string) error {
 func checkOrderResult(route string, input map[string]string, raw json.RawMessage) error {
 	var r struct {
 		OrderID, UniqueOrderNo, Token, CashierURL, PrePayTn, RecordID string
-		OrderAmount                                                   json.Number
+		OrderAmount                                                   json.RawMessage
 	}
 	if json.Unmarshal(raw, &r) != nil {
 		return paywire.ErrMessage
 	}
-	if input["orderAmount"] != "" && r.OrderAmount != "" && !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
+	if input["orderAmount"] != "" && !matchesAmountEcho(r.OrderAmount, input["orderAmount"]) {
 		return ErrIdentity
 	}
 	switch route {
 	case cashierPath:
-		if r.OrderID != input["orderId"] || r.OrderAmount == "" || !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
-			return ErrIdentity
-		}
 		u, err := url.Parse(r.CashierURL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || strings.TrimSpace(r.UniqueOrderNo) == "" {
 			return paywire.ErrMessage
 		}
 	case aggregatePath:
-		if r.OrderID != input["orderId"] || r.OrderAmount == "" || !sameAmount(r.OrderAmount.String(), input["orderAmount"]) {
-			return ErrIdentity
-		}
 		if strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.PrePayTn) == "" {
 			return paywire.ErrMessage
 		}
 	case orderPath:
-		if r.OrderID == "" || r.OrderID != input["orderId"] || strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.Token) == "" || r.OrderAmount == "" {
+		if r.OrderID == "" || r.OrderID != input["orderId"] || strings.TrimSpace(r.UniqueOrderNo) == "" || strings.TrimSpace(r.Token) == "" || len(r.OrderAmount) == 0 {
 			return ErrIdentity
 		}
 	case yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest":
@@ -226,6 +220,15 @@ func checkOrderResult(route string, input map[string]string, raw json.RawMessage
 		}
 	}
 	return nil
+}
+
+// matchesAmountEcho 区分没有金额字段的受理应答和显式回传的空值。
+func matchesAmountEcho(raw json.RawMessage, expected string) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var amount json.Number
+	return json.Unmarshal(raw, &amount) == nil && sameAmount(amount.String(), expected)
 }
 
 // sameAmount 只比较正的十进制元金额，不改变签名原文或使用浮点数。
