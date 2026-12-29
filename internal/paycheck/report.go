@@ -12,6 +12,7 @@ import (
 type event struct{ Action, Package, Test, Output string }
 
 type counts struct {
+	fuzzExecs                    string
 	ran, passed, skipped, failed int
 	started, done, invalid       bool
 	coverage, seed               string
@@ -19,6 +20,7 @@ type counts struct {
 }
 
 var (
+	fuzzLine     = regexp.MustCompile(`^fuzz: elapsed: [0-9hms.]+, execs: ([1-9][0-9]{0,19}) `)
 	seedLine     = regexp.MustCompile(`^-test\.shuffle -?[0-9]{1,20}$`)
 	coverageLine = regexp.MustCompile(`^coverage: (?:100\.0|[0-9]{1,2}\.[0-9])% of statements$`)
 	testName     = regexp.MustCompile(`^(?:Test|Fuzz|Example)[A-Za-z0-9_]{0,160}$`)
@@ -100,6 +102,7 @@ type reportOptions struct {
 	paths               []string
 	required            inventory
 	coverage, shuffle   bool
+	fuzz                string
 	output, diagnostics io.Writer
 }
 
@@ -137,6 +140,11 @@ func readReport(r io.Reader, opts reportOptions) error {
 			failure = errors.New("unexpected package in go test stream")
 			continue
 		}
+		if opts.fuzz != "" && e.Action == "output" && e.Test == opts.fuzz && c.active[e.Test] {
+			if m := fuzzLine.FindStringSubmatch(e.Output); len(m) == 2 {
+				c.fuzzExecs = m[1]
+			}
+		}
 		c.record(e, opts.diagnostics)
 	}
 	for _, p := range opts.paths {
@@ -156,6 +164,14 @@ func readReport(r io.Reader, opts reportOptions) error {
 		}
 		if opts.shuffle && c.seed == "" || opts.coverage && c.coverage == "" {
 			c.invalid = true
+		}
+		if opts.fuzz != "" {
+			if c.fuzzExecs == "" || !c.complete[opts.fuzz] {
+				c.invalid = true
+			}
+			if _, err := fmt.Fprintf(opts.output, "fuzz %s %s execs=%s\n", p, opts.fuzz, c.fuzzExecs); err != nil {
+				return errors.New("cannot write fuzz report")
+			}
 		}
 		_, err := fmt.Fprintf(opts.output, "package %s ran=%d passed=%d skipped=%d failed=%d missing=%d %s %s\n", p, c.ran, c.passed, c.skipped, c.failed, missing, c.coverage, c.seed)
 		if err != nil {

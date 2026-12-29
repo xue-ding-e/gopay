@@ -21,11 +21,11 @@ var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 
 func main() {
 	stage := "ci"
-	if len(os.Args) == 2 {
+	if len(os.Args) >= 2 {
 		stage = os.Args[1]
 	}
-	if len(os.Args) > 2 || (stage != "ci" && !slices.Contains(stages, stage)) {
-		fmt.Fprintln(os.Stderr, "usage: go run ./internal/paycheck [ci|mod-verify|fmt-check|vet|build|test|race]")
+	if stage == "fuzz" && len(os.Args) > 3 || stage != "fuzz" && (len(os.Args) > 2 || stage != "ci" && !slices.Contains(stages, stage)) {
+		fmt.Fprintln(os.Stderr, "usage: go run ./internal/paycheck [ci|mod-verify|fmt-check|vet|build|test|race|fuzz [time-per-target]]")
 		os.Exit(2)
 	}
 	for k, v := range map[string]string{"GOPROXY": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "GOENV": "off"} {
@@ -34,6 +34,17 @@ func main() {
 		}
 	}
 	fmt.Println("toolchain", runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	if stage == "fuzz" {
+		duration := "10s"
+		if len(os.Args) == 3 {
+			duration = os.Args[2]
+		}
+		if err := runFuzz(duration); err != nil {
+			fmt.Fprintln(os.Stderr, "fuzz", err)
+			os.Exit(1)
+		}
+		return
+	}
 	for _, s := range stages {
 		if s != stage && stage != "ci" {
 			continue
