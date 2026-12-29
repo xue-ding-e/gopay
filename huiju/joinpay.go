@@ -348,11 +348,11 @@ func (c *JoinClient) VerifyPaymentResponse(raw []byte, kind string) (bool, strin
 	if c == nil {
 		return false, "", ErrInput
 	}
-	data, ok, sig, err := signedPayment(raw, kind, c.apiKey)
+	r, ok, sig, err := signedPayment(raw, kind, c.apiKey)
 	if !ok || err != nil {
 		return false, "", err
 	}
-	if data["userNo"] != c.MerchantNo {
+	if r.data["userNo"] != c.MerchantNo {
 		return false, "", ErrIdentity
 	}
 	return true, sig, nil

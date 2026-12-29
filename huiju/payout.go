@@ -94,27 +94,32 @@ func checkPayoutHeader(v BodyMap) error {
 // payLegacy checks the gateway signature and the merchant/order or batch
 // before releasing the wire response. statusCode is not the transfer status.
 func (c *JoinClient) payLegacy(kind, endpoint string, b BodyMap, source string) ([]byte, error) {
+	raw, _, err := c.legacyPayment(kind, endpoint, b, source)
+	return raw, err
+}
+
+func (c *JoinClient) legacyPayment(kind, endpoint string, b BodyMap, source string) ([]byte, *legacyPayment, error) {
 	b.Set("hmac", md5Upper(source+c.apiKey))
 	raw, err := c.postJSON(c.url(endpoint), b)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	data, ok, _, err := signedPayment(raw, kind, c.apiKey)
+	r, ok, _, err := signedPayment(raw, kind, c.apiKey)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !ok {
-		return nil, gopay.VerifySignatureErr
+		return nil, nil, gopay.VerifySignatureErr
 	}
-	if data["userNo"] != c.MerchantNo {
-		return nil, ErrIdentity
+	if r.data["userNo"] != c.MerchantNo {
+		return nil, nil, ErrIdentity
 	}
 	for _, name := range []string{"merchantOrderNo", "merchantBatchNo"} {
-		if b.Get(name) != "" && data[name] != b.Get(name) {
-			return nil, ErrIdentity
+		if b.Get(name) != "" && r.data[name] != b.Get(name) {
+			return nil, nil, ErrIdentity
 		}
 	}
-	return raw, nil
+	return raw, r, nil
 }
 
 func (c *JoinClient) SinglePay(b BodyMap) ([]byte, error) {

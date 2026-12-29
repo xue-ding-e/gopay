@@ -198,6 +198,19 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 - 协议扣款和解约只提供 `SignNo` 或 `BankCardNo` 之一。普通 JSON 序列化省略协议签约资料、签约号和卡要素。`DirectPaySmsReq`、`DirectSmsPayReq` 仍按原字段名反序列化，但普通序列化仅输出公开请求标识、时间和适用的金额，不是发送报文或可重放存档。
 - struct 中可能保存本次调用需要的敏感值。不要用格式化打印、调试日志或崩溃报告记录完整对象。
 
+## 账户余额查询
+
+旧代付协议 108 使用 `www.joinpay.com/payment/pay/` 和商户 API 密钥。通过 `NewClient(merchantNo, apiKey, true)` 初始化，下面两个方法各发一次 POST，自动带上当前商户的 `userNo` 和签名。
+
+| 方法 | 路径末段 | 已验签的余额字段 |
+| --- | --- | --- |
+| `QueryAccountBalance(ctx)` | `accountBalanceQuery` | `UseAbleSettAmount` 为可取金额，`AvailableSettAmountFrozen` 为可结算冻结金额 |
+| `QueryAdvanceBalance(ctx)` | `advanceAccountBalanceResultQuery` | `UseAbleAdvanceAmount` 为收款账户余额，`CurrentAdvanceAmount` 为当日未清算金额，`UsedAdvanceAmount` 为当日已用金额，`AdvanceFrozenAmount` 为当前冻结金额 |
+
+响应先按 `statusCode`、`message`、`userNo`、`userName`、`currency`、上表中按顺序列出的各项金额、`errorCode`、`errorDesc` 验签。兼容 `data` 对象及 JSON 字符串，保留金额尾零。要求查询成功码 `2001`、原商户、人民币代码 `201` 和完整金额。缺项、非数字、不同产品的字段或明确错误均返回错误，不把未知余额补成零。原始报文接口 `AccountBalanceQuery` 和 `AdvanceQuery` 保留。
+
+两个账户分别查询，取得时间可能不同。请勿把查询结果相加推断代付额度。测试见[余额协议回归](../huiju/balance_test.go)。
+
 ## 人脸核身 V1.0.2
 
 签约前核身和支付短信触发核身的时序、申请字段、查询与通知状态差异见[人脸核身对接指引](huiju_face.md)。已保存核身流水时使用 `FaceQueryDetail`、`VerifyFaceCallbackDetail` 同时绑定原单和核身流水。

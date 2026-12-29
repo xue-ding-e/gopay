@@ -37,7 +37,12 @@ func orderedValues(m map[string]any, fields string) (string, error) {
 	return b.String(), nil
 }
 
-func signedPayment(body []byte, kind, key string) (map[string]any, bool, string, error) {
+type legacyPayment struct {
+	status, message string
+	data            map[string]any
+}
+
+func signedPayment(body []byte, kind, key string) (*legacyPayment, bool, string, error) {
 	fields, ok := paymentFields[kind]
 	if !ok || key == "" {
 		return nil, false, "", ErrInput
@@ -93,7 +98,9 @@ func signedPayment(body []byte, kind, key string) (map[string]any, bool, string,
 		return nil, false, "", nil
 	}
 	// Compatibility callers only receive a calculated value on success.
-	return data, true, expected, nil
+	status, _ := orderedValues(top, "statusCode")
+	message, _ := top["message"].(string)
+	return &legacyPayment{status, message, data}, true, expected, nil
 }
 
 func verifyPayment(body []byte, kind, key string) (bool, string, error) {
