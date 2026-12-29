@@ -2,6 +2,32 @@
 
 斗拱的[取现](https://paas.huifu.com/docs/api#/jyjs/qx/api_qx)与[银行卡代发](https://paas.huifu.com/docs/api#/daifa/api_daifa_yhkdf)使用 2026-07-09 版，二者共用 2026-07-20 版的[出金交易查询](https://paas.huifu.com/docs/api#/jyjs/qx/api_cjjycx)。从接口说明进入取现结算或银行卡代发，按原产品固定请求地址。配置系统商户号 `SysID`、产品号 `ProductID`，渠道模式另配实际交易商户号 `HuifuID`。
 
+## 绑定卡取现
+
+`V2SettlementEncashment(ctx, req)` 调用 `POST /v2/trade/settlement/encashment`。取现使用事先绑定的卡序列号，不传银行卡号。独立发送时可调用 `BuildEncashmentRequest`，收到 HTTP 200 后用 `VerifySettlementAcknowledgement(raw, req.Original())` 核对原始签名回执。
+
+~~~go
+req := huifu.EncashmentRequest{
+    HuifuID: merchant, ReqDate: requestDate, ReqSeqID: requestNo,
+    CashAmount: "1.20", TokenNo: token, IntoAcctDateType: "T1",
+    NotifyURL: "https://merchant.invalid/withdraw",
+}
+if err := req.Validate(); err != nil {
+    return err
+}
+// 先保存 req.Original()，获得授权后只提交一次。
+ack, err := client.V2SettlementEncashment(ctx, req)
+if err != nil {
+    return err
+}
+original := req.Original()
+original.HFSeqID = ack.HFSeqID
+~~~
+
+`token_no` 最长 20 字符。`acct_id` 只选基本户或现金户，留空使用默认基本户。`into_acct_date_type` 可选 D0 当日、T1 次工作日、D1 次自然日、DM 当日但不含当天交易资金。`enchashment_channel` 按平台拼写，可选 00 汇付或 10 中信 e 账通，仅后者可传 `fee_type` 选择 1 总部或 2 自身承担。备注最长 100 字符，通知地址使用不超过 128 字节的 HTTPS URL。
+
+受理应答的 `trans_stat` 和后续查询的 `trans_status` 必须分别处理。平台示例可能省略商户和金额，SDK 要求原日期和请求号同时匹配，并保留实际回传的平台流水。申请成功不能直接触发到账动作。参见[取现和回执测试](../huifu/encashment_test.go)。
+
 ## 出金查单
 
 ~~~go
