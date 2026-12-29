@@ -157,6 +157,22 @@ gopay yeepay combined-close --parent-merchant-no PLATFORM --order-no MAIN_01
 - `combined-close` 关闭合单主单，使用发起方商编，命令不接受 `--merchant-no`。
 - 受理结果缺少可核对的商户订单号时返回 `unknown`。收到 `accepted` 后仍应查证原支付状态。`order-query` 对已核对的 `CLOSE` 返回 `closed`。合单查询按产品规则提供子单商户请求号。
 
+### 易宝余额与记账簿
+
+示例文件 `book.json`
+
+```json
+{"ypAccountBookNo":"DEMO_BOOK"}
+```
+
+```sh
+gopay yeepay account-balance-query --merchant-no DEMO
+gopay yeepay all-balances-query --merchant-no DEMO
+gopay yeepay account-book-query --merchant-no DEMO --parent-merchant-no PARENT --request-file ./book.json
+```
+
+查询加 `--live`。资金账户看 `balance.amount` 和 `balance.status`，全部账户看 `accounts` 及可选的 `balance.totalAmount`。记账簿只输出类型和可用、冻结金额，不显示账簿号和证件资料。查询成功时输出 `observed`。字段表见[易宝账户查询](yeepay_protocols.md#账户查询)。
+
 ### 易宝商户账户充值
 
 先确认目标是向商户在易宝的账户充值。银行汇款的汇款备注码和个人或企业网银的收银台地址分别保存在 `--launch-file` 指定的新文件中。下列示例只校验参数，不写文件。

@@ -160,6 +160,8 @@ func (h *commandHelp) describe(provider string) {
 		add("原请求文件和通知原文必须分开，不能同时从标准输入读取。")
 	}
 	switch h.Command {
+	case "yeepay account-balance-query", "yeepay all-balances-query", "yeepay account-book-query":
+		add("只读余额快照。未回显的金额或状态保持缺失，不据此推断付款结果。")
 	case "yeepay recharge-submit":
 		add("--pay-type BANK_TRANSFER、B2B、B2C 需 --launch-file。网银、BANK_PAY 和 QUICK_PUBLIC 需 --request-file。默认 FUND_ACCOUNT 和 OUTER。")
 	case "yeepay recharge-query", "yeepay recharge-notify":

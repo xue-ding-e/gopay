@@ -8,15 +8,6 @@ import (
 	"github.com/go-pay/gopay/huiju"
 )
 
-// 余额输出只含所查账户的金额，不输出户名、签名或平台描述。
-type balanceEvidence struct {
-	Currency  string `json:"currency"`
-	Available string `json:"availableAmount"`
-	Frozen    string `json:"frozenAmount"`
-	Current   string `json:"currentAmount,omitempty"`
-	Used      string `json:"usedAmount,omitempty"`
-}
-
 func prepareHuijuBalance(c *call) error {
 	a := c.args
 	c.host, c.merchant = "www.joinpay.com", a["merchant-no"]

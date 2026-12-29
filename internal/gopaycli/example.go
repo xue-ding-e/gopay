@@ -62,6 +62,8 @@ func (h *commandHelp) example(cmd command) {
 func exampleBody(command string) json.RawMessage {
 	var s string
 	switch command {
+	case "yeepay account-book-query":
+		s = `{"ypAccountBookNo":"DEMO_BOOK"}`
 	case "yeepay aggregate-prepay":
 		s = `{"channel":"ALIPAY","payWay":"USER_SCAN","scene":"OFFLINE","userIp":"192.0.2.1"}`
 	case "yeepay payout-validate", "yeepay payout-submit":

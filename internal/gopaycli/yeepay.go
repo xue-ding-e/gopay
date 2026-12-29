@@ -18,6 +18,9 @@ func yeepayCommands() []command {
 	const recharge = auth + " request-no amount pay-type"
 	const refund = order + " refund-no transaction"
 	return []command{
+		{"yeepay account-balance-query", query, "查询资金账户余额和账户状态", auth, prepareYeeBalance},
+		{"yeepay all-balances-query", query, "分别查询各账户余额和状态，保留平台总额", auth, prepareYeeBalance},
+		{"yeepay account-book-query", query, "按易宝记账簿编号查询可用和冻结金额", auth + " request-file", prepareYeeBalance},
 		{"yeepay recharge-submit", submit, "商户账户充值，汇款备注码和网银地址仅写入新文件", recharge + " account-type fee-type notify-url request-file launch-file", prepareRecharge},
 		{"yeepay recharge-query", query, "按原充值请求号、金额和方式查询入账结果", recharge + " transaction", prepareRecharge},
 		{"yeepay recharge-notify", verify, "核验充值通知、充值金额、账户类型和原请求号", recharge + " account-type transaction request-file", prepareRecharge},
