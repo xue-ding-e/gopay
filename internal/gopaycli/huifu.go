@@ -29,6 +29,7 @@ func huifuCommands() []command {
 		{"huifu quickpay-query", query, "按原日期、金额及支付或充值类型查证快捷交易", quick + " transaction", prepareHuifuQuickpay},
 		{"huifu quickpay-notify", verify, "验签快捷支付或充值通知并匹配原交易", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-sms-notify", verify, "核验快捷短信结果，不确认扣款", notice, prepareHuifuQuickpay},
+		{"huifu quickpay-frontpay", submit, "汇付托管快捷支付页面下单", huifuFlags + " request-file launch-file amount", prepareHuifuFrontpay},
 		{"huifu card-bind", submit, "发起 V3 快捷绑卡申请", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu card-confirm", submit, "使用用户验证码确认 V3 快捷绑卡", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu card-query", query, "查询用户的快捷绑卡关系", huifuFlags + " request-file", prepareHuifuQuickbuckle},
