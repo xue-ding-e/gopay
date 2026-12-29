@@ -28,6 +28,8 @@ func TestYeePayGateway(t *testing.T) {
 		{"order-query --transaction Y", "trade/order/query", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","orderAmount":1.00,"uniqueOrderNo":"Y"}`, "succeeded", 0},
 		{"order-query", "trade/order/query", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","orderAmount":10.00,"uniqueOrderNo":"Y"}`, "unknown", 4},
 		{"refund-submit --refund-no R", "trade/refund", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueRefundNo":"Y"}`, "accepted", 0},
+		{"refund-query --refund-no R --transaction Y --refund-transaction RF", "trade/refund/query", `{"code":"OPR00000","status":"SUSPEND","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueOrderNo":"Y","uniqueRefundNo":"RF"}`, "suspended", 3},
+		{"refund-query --refund-no R --transaction Y --refund-transaction OTHER", "trade/refund/query", `{"code":"OPR00000","status":"SUCCESS","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueOrderNo":"Y","uniqueRefundNo":"RF"}`, "unknown", 4},
 		{"refund-query --refund-no R", "trade/refund/query", `{"code":"OPR00000","status":"PROCESSING","merchantNo":"M","orderId":"O","refundRequestId":"R","refundAmount":1.00,"uniqueRefundNo":"Y"}`, "pending", 0},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
@@ -104,7 +106,24 @@ func TestYeePayNotificationCommands(t *testing.T) {
 		if res := invoke(t, runner{}, args, wire, 0); res.Outcome != "succeeded" || res.Sent || res.Mode != "verify" {
 			t.Error("invalid callback result")
 		}
+		if strings.HasPrefix(tc.cmd, "refund-notify") {
+			invoke(t, runner{}, append(args, "--transaction", "Y", "--refund-transaction", "RF"), wire, 0)
+			invoke(t, runner{}, append(args, "--transaction", "Y", "--refund-transaction", "OTHER"), wire, 4)
+			invoke(t, runner{}, append(args, "--transaction", "OTHER", "--refund-transaction", "RF"), wire, 4)
+		}
 		args[len(args)-1] = "1.01"
 		invoke(t, runner{}, args, wire, 4)
 	}
+}
+
+func TestYeeRefundOriginalAmount(t *testing.T) {
+	const cmd = "yeepay refund-submit --merchant-no M --order-no O --refund-no R --amount 0.01 "
+	for _, tail := range []string{"--original-amount 1.00 --refunded-amount 1.00", "--refunded-amount 0.99", "--original-amount 0.001", "--original-amount 1.00 --refunded-amount -0.01"} {
+		invoke(t, runner{}, strings.Fields(cmd+tail), "", 2)
+	}
+	r := invoke(t, runner{}, strings.Fields(cmd+"--original-amount 1.00 --refunded-amount 0.99"), "", 0)
+	if r.OriginalAmount != "1.00" || r.OriginalReference != "O" || r.Reference != "R" || r.RefundedAmount != "0.99" || r.Amount != "0.01" {
+		t.Error("missing original or refunded amount")
+	}
+	invoke(t, runner{}, strings.Fields("yeepay refund-query --merchant-no M --order-no O --refund-no R --amount 0.01 --refund-transaction "+strings.Repeat("X", 33)), "", 2)
 }

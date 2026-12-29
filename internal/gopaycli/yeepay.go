@@ -24,9 +24,9 @@ func yeepayCommands() []command {
 		{"yeepay combined-close", submit, "按合单主单申请关单，使用发起方商编", "parent-merchant-no app-key order-no transaction" + keyFlags, prepareYeeClose},
 		{"yeepay order-query", query, "按原订单号与订单金额查证支付", order + " transaction", prepareYeePay},
 		{"yeepay order-notify", verify, "验签原始支付通知表单并核对原单与金额", order + " transaction request-file", prepareYeePay},
-		{"yeepay refund-submit", submit, "按独立退款请求号申请退款", refund + " reason notify-url", prepareYeePay},
-		{"yeepay refund-query", query, "按原单和退款请求号查证退款", refund, prepareYeePay},
-		{"yeepay refund-notify", verify, "验签退款通知，核对原单和退款请求", refund + " request-file", prepareYeePay},
+		{"yeepay refund-submit", submit, "按独立退款请求号申请退款", refund + " reason notify-url original-amount refunded-amount", prepareYeePay},
+		{"yeepay refund-query", query, "按原单和退款请求号查证退款", refund + " refund-transaction", prepareYeePay},
+		{"yeepay refund-notify", verify, "验签退款通知，核对原单和退款请求", refund + " request-file refund-transaction", prepareYeePay},
 		{"yeepay payout-validate", validate, "离线校验企业付款", "merchant-no parent-merchant-no request-no amount request-file", prepareYeePay},
 		{"yeepay payout-submit", submit, "发起一笔企业付款", payout + " request-file", prepareYeePay},
 		{"yeepay payout-query", query, "按原请求号与付款金额查询，保留冲退状态", payout + " transaction", prepareYeePay},
@@ -109,6 +109,16 @@ func prepareYeePay(c *call) error {
 		refund = yeepay.RefundRequest{OrderID: a["order-no"], UniqueOrderNo: a["transaction"], RefundRequestID: c.Reference, Amount: c.Amount, NotifyURL: a["notify-url"], Reason: a["reason"]}
 		if err = refund.Validate(); err != nil {
 			return err
+		}
+		c.OriginalReference, c.OriginalAmount, c.RefundedAmount = refund.OrderID, a["original-amount"], a["refunded-amount"]
+		if c.OriginalAmount != "" || c.RefundedAmount != "" {
+			if !validYuan(c.OriginalAmount) || c.RefundedAmount != "" && !amountPattern.MatchString(c.RefundedAmount) ||
+				refund.ValidateAmount(c.OriginalAmount, c.RefundedAmount) != nil {
+				return invalid("invalid original, prior or current refund amount")
+			}
+		}
+		if v := a["refund-transaction"]; v != "" && !validID(v, 32) {
+			return invalid("invalid platform refund number")
 		}
 	}
 	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
@@ -205,13 +215,16 @@ func prepareYeePay(c *call) error {
 			if err != nil {
 				return evidence{}, err
 			}
+			if !matches(a["refund-transaction"], v.UniqueRefundNo) {
+				return evidence{}, yeepay.ErrIdentity
+			}
 			return yeeStatus(v.Status, v.UniqueRefundNo), nil
 		case "yeepay refund-notify":
 			v, err := client.VerifyRefundNotify(ctx, c.body)
 			if err != nil {
 				return evidence{}, err
 			}
-			if v.RefundRequestID != c.Reference || v.OrderID != refund.OrderID || !matches(refund.UniqueOrderNo, v.UniqueOrderNo) || !sameYuan(v.RefundAmount.String(), c.Amount) {
+			if !matches(a["refund-transaction"], v.UniqueRefundNo) || v.RefundRequestID != c.Reference || v.OrderID != refund.OrderID || !matches(refund.UniqueOrderNo, v.UniqueOrderNo) || !sameYuan(v.RefundAmount.String(), c.Amount) {
 				return evidence{}, yeepay.ErrIdentity
 			}
 			return yeeStatus(v.Status, v.UniqueRefundNo), nil
@@ -234,6 +247,8 @@ func yeeStatus(status, tx string) evidence {
 	switch status {
 	case "SUCCESS":
 		v.Outcome = "succeeded"
+	case "SUSPEND":
+		v.Outcome = "suspended"
 	case "FAIL", "FAILED", "TIME_OUT":
 		v.Outcome = "failed"
 	case "CANCELED", "CANCEL", "CLOSE":

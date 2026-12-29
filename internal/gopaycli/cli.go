@@ -59,6 +59,7 @@ type call struct {
 type plan struct {
 	OriginalReference   string    `json:"originalReference,omitempty"`
 	OriginalAmount      string    `json:"originalAmount,omitempty"`
+	RefundedAmount      string    `json:"refundedAmount,omitempty"`
 	Command             string    `json:"command"`
 	Provider            string    `json:"provider"`
 	Environment         string    `json:"environment"`
@@ -408,6 +409,8 @@ func (r runner) perform(ctx context.Context, c *call) error {
 			}
 		}
 		return r.fail(res, &commandError{3, "provider requires identity verification, no automatic retry"})
+	case "suspended":
+		return r.fail(res, &commandError{3, "refund suspended, review the original refund without resubmitting"})
 	case "partial":
 		return r.fail(res, &commandError{3, "batch partially completed, check individual results without resubmitting"})
 	case "failed", "cancelled", "reversed", "rejected":

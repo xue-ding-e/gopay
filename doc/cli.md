@@ -78,7 +78,7 @@ flowchart TD
 | 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`issued`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
 | 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
-| 3 | 受信报文显示失败、拒绝、取消、冲退、要求身份核验或批量部分成功。按对应产品规则核查 |
+| 3 | 受信报文显示失败、拒绝、取消、冲退、退款中断、要求身份核验或批量部分成功。按对应产品规则核查 |
 | 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
 | 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
 
@@ -254,6 +254,8 @@ gopay shouxinyi refund-query --merchant-id DEMO --request-id REF_06 --amount-fen
 `--order-id` 必须来自原支付查单或已验签支付通知中的 `serialNumber`。`--request-id` 是新的退款请求号。查询和通知可加 `--transaction` 绑定退款平台流水。需要备注、归集或退回补贴明细时，用可选的 `--request-file` 传 `RefundOrder` 的扩展字段，不重复传身份、金额、原支付流水或通知地址。见[退款协议矩阵](shouxinyi_protocols.md#退款单号和状态)。
 
 ## 六、退款与明细
+
+易宝的 `--transaction` 是原支付平台单号，退款查询和通知用 `--refund-transaction` 额外核对平台退款单号。申请时可用 `--original-amount` 和 `--refunded-amount` 核对原支付金额和已退金额，两者仅供本地预检。记录不完整时不要把已退金额假定为零。`SUSPEND` 会返回 `suspended` 和退出码 3，请核查原退款中断原因，不自动重发。
 
 ```sh
 gopay yeepay refund-submit --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
