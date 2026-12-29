@@ -67,8 +67,14 @@ func prepareAggregate(c *call) error {
 	}
 	version := a["version"]
 	var order huiju.BodyMap
+	var original huiju.AggregateOrder
 	var refund huiju.RefundRequest
 	switch c.name {
+	case "huiju aggregate-query", "huiju aggregate-notify":
+		original = huiju.AggregateOrder{OrderNo: c.Reference, Amount: c.Amount, FrpCode: c.Product, TrxNo: a["transaction"]}
+		if err := original.Validate(); err != nil {
+			return err
+		}
 	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
 		return c.prepareFunds(alg)
 	case "huiju aggregate-prepay":
@@ -153,26 +159,18 @@ func prepareAggregate(c *call) error {
 				return evidence{}, err
 			}
 			return evidence{Outcome: "accepted", ReturnCode: "100"}, nil
-		case "huiju aggregate-query", "huiju aggregate-notify":
-			var v huiju.OrderQueryEvidence
-			var status, tx, product string
-			if c.kind == query {
-				v, err = client.AggregateQuery(ctx, c.Reference)
-				status, tx, product = v["ra_Status"], v["r5_TrxNo"], v["r8_FrpCode"]
-				if err == nil && v["rb_Code"] != "100" {
-					return evidence{}, huiju.ErrIdentity
-				}
-			} else {
-				v, err = client.VerifyPaymentNotify(ctx, c.body)
-				status, tx, product = v["r6_Status"], v["r7_TrxNo"], v["rk_FrpCode"]
-			}
+		case "huiju aggregate-query":
+			v, err := client.AggregateQueryDetail(ctx, original)
 			if err != nil {
 				return evidence{}, err
 			}
-			if v["r2_OrderNo"] != c.Reference || !sameYuan(v["r3_Amount"], c.Amount) || !matches(c.Product, product) || !matches(a["transaction"], tx) {
-				return evidence{}, huiju.ErrIdentity
+			return aggregateStatus(v["ra_Status"], v["r5_TrxNo"], v["rb_Code"]), nil
+		case "huiju aggregate-notify":
+			v, err := client.VerifyPaymentNotifyDetail(ctx, c.body, original)
+			if err != nil {
+				return evidence{}, err
 			}
-			return aggregateStatus(status, tx, v["rb_Code"]), nil
+			return aggregateStatus(v["r6_Status"], v["r7_TrxNo"], ""), nil
 		case "huiju refund-submit":
 			var v huiju.OrderQueryEvidence
 			if version == "2.3" {

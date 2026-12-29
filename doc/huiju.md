@@ -26,7 +26,7 @@ prepay, err := client.AggregatePrepay(ctx, huiju.BodyMap{
 })
 ```
 
-`AggregatePrepay` 使用 V2.6 `tradeRt/uniPay` 入口，返回值只有在平台 HMAC、商户号、订单号、金额、币种和交易类型都匹配时才会交给调用方。`AggregateQuery` 使用当前 `tradeRt/queryOrder` 入口，并强制验证查单响应签名。
+`AggregatePrepay` 使用 V2.6 `tradeRt/uniPay` 入口，返回值只有在平台 HMAC、商户号、订单号、金额、币种和交易类型都匹配时才会交给调用方。`AggregateQuery` 使用当前 `tradeRt/queryOrder` 入口，并强制验证查单响应签名。已有原单时使用 `AggregateQueryDetail(ctx, original)` 和 `VerifyPaymentNotifyDetail(ctx, raw, original)`。`AggregateOrder` 填入商户订单号、原支付金额及已知的 `TrxNo`、`FrpCode`。查询和通知使用各自的签名位置，原金额、交易产品与已保存的流水须分别匹配。
 
 旧商户如果仍使用旧网关，可以继续使用 `UniPayApi`、`QueryOrder` 和 `Refund` 等兼容入口。新代码应明确选择当前 `tradeRt` 方法，避免在同一业务里混淆两套签名规则。
 
