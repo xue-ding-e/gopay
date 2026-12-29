@@ -34,7 +34,7 @@ func (c *Client) buildRequest(ctx context.Context, path string, request any) (*h
 	if !paywire.Path(path) {
 		return nil, nil, errors.New("汇付请求路径无效")
 	}
-	data, err := requestMap(request)
+	data, err := requestMapForPath(path, request)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -82,6 +82,14 @@ func encodeJSON(v any) ([]byte, error) {
 // 先经标准 JSON 编码器检测循环引用，再以独立副本合并插件字段。
 // 已存在的字段与扩展字段不能有大小写冲突，关键身份和交易证据只能在主体给出。
 func requestMap(request any) (map[string]any, error) {
+	return requestMapWithOptions(request, false)
+}
+
+func requestMapForPath(path string, request any) (map[string]any, error) {
+	return requestMapWithOptions(request, path == BindCardinfoQueryPath)
+}
+
+func requestMapWithOptions(request any, allowProductID bool) (map[string]any, error) {
 	raw, err := encodeJSON(request)
 	if err != nil {
 		return nil, err
@@ -95,7 +103,7 @@ func requestMap(request any) (map[string]any, error) {
 	fields := make(map[string]bool, len(data))
 	for k, v := range data {
 		folded := strings.ToLower(k)
-		if !validField(k) || envelopeField(folded) || (evidenceField(folded) && k != folded) {
+		if !validField(k) || envelopeField(folded) && !(allowProductID && folded == "product_id") || (evidenceField(folded) && k != folded) {
 			return nil, errors.New("汇付请求字段无效")
 		}
 		fields[folded] = true

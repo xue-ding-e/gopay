@@ -87,7 +87,7 @@ func (cmd command) required(k string) bool {
 			return true
 		}
 	case "launch-file":
-		return cmd.name == "huiju face-apply" || cmd.name == "huiju agreement-gw-sign" || cmd.name == "huiju netbank-prepay" || cmd.name == "huiju alipay-h5-form"
+		return cmd.name == "huiju face-apply" || cmd.name == "huiju agreement-gw-sign" || cmd.name == "huiju netbank-prepay" || cmd.name == "huiju alipay-h5-form" || cmd.name == "huifu withhold-page"
 	case "receipt-file":
 		return cmd.name == "huiju agreement-sign-sms" || cmd.name == "huiju direct-pay-sms" || cmd.name == "huiju agreement-pay-sms" || cmd.name == "huifu quickpay-sms"
 	}
@@ -230,6 +230,8 @@ func (h *commandHelp) describe(provider string) {
 		add("只需平台公钥。短信通知不证明支付成功。--transaction 分别为支付流水或短信申请流水。")
 	case "huifu payment-notify":
 		add("只需平台公钥。默认 JSON，表单通知用 --format form。")
+	case "huifu card-bind", "huifu card-confirm", "huifu card-query", "huifu card-unbind", "huifu withhold-bind", "huifu withhold-page", "huifu withhold-query", "huifu bind-cardinfo-query", "huifu bank-query":
+		add("请求文件只在本地读取，不会出现在标准输出。卡号、证件号和手机号不写入错误信息。联网请求使用固定的 GoPay 路径，不接受命令行自定义路径。")
 	case "shouxinyi payment-submit":
 		add("默认复算商品合计，优惠等场景另用 --product-total-fen 指明商品总额。")
 	case "shouxinyi balance-query", "shouxinyi balance-snapshot":

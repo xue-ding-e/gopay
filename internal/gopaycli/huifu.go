@@ -29,6 +29,15 @@ func huifuCommands() []command {
 		{"huifu quickpay-query", query, "按原日期、金额及支付或充值类型查证快捷交易", quick + " transaction", prepareHuifuQuickpay},
 		{"huifu quickpay-notify", verify, "验签快捷支付或充值通知并匹配原交易", notice, prepareHuifuQuickpay},
 		{"huifu quickpay-sms-notify", verify, "核验快捷短信结果，不确认扣款", notice, prepareHuifuQuickpay},
+		{"huifu card-bind", submit, "发起 V3 快捷绑卡申请", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu card-confirm", submit, "使用用户验证码确认 V3 快捷绑卡", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu card-query", query, "查询用户的快捷绑卡关系", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu card-unbind", submit, "解除用户的一张快捷绑卡关系", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu withhold-bind", submit, "发起 V2 代扣绑卡申请", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu withhold-page", submit, "签发 V2 代扣绑卡页面请求", huifuFlags + " request-file launch-file", prepareHuifuQuickbuckle},
+		{"huifu withhold-query", query, "查询 V2 代扣绑卡订单", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu bind-cardinfo-query", query, "查询一键绑卡的银行卡信息", huifuFlags + " request-file", prepareHuifuQuickbuckle},
+		{"huifu bank-query", query, "查询快捷绑卡可用银行列表", huifuFlags + " request-file", prepareHuifuQuickbuckle},
 		{"huifu v4-create", submit, "汇付 V4 聚合下单，输入当前渠道的订单对象", huifuFlags + " request-file amount launch-file", prepareHuifuTrade},
 		{"huifu v4-query", query, "汇付 V4 支付查询，按原支付日期、请求号和金额查证", huifuFlags + " request-date request-no amount transaction", prepareHuifuTrade},
 		{"huifu v4-refund", submit, "汇付 V4 退款申请，使用独立退款请求号和原支付定位键", huifuFlags + " request-file amount", prepareHuifuTrade},
@@ -46,9 +55,11 @@ func huifuCommands() []command {
 // payment, refund or close into a read-only query.
 func huifuOperation(path string) string {
 	switch path {
-	case huifu.ScanpayQueryPath, huifu.ScanpayRefundQueryPath, huifu.OnlinePaymentQueryPath, huifu.QuickbuckleQueryPath:
+	case huifu.ScanpayQueryPath, huifu.ScanpayRefundQueryPath, huifu.OnlinePaymentQueryPath, huifu.QuickbuckleQueryPath,
+		huifu.WithholdQueryPath, huifu.BindCardinfoQueryPath, huifu.BankQueryPath:
 		return "query"
-	case huifu.JSPayPath, huifu.QuickpayFrontpayPath, huifu.QuickpayPayPath:
+	case huifu.JSPayPath, huifu.QuickpayFrontpayPath, huifu.QuickpayPayPath, huifu.OnekeyCardbindPath, huifu.WithholdApplyPath,
+		huifu.WithholdPageGetPath, huifu.QuickbuckleUnbindPath, huifu.QuickbuckleApplyPath, huifu.QuickbuckleConfirmPath:
 		return "submit"
 	case huifu.ScanpayRefundPath:
 		return "refund"

@@ -10,6 +10,53 @@
 | [短信预校验](https://paas.huifu.com/open/doc/api/#/kuaijie/api_kjdxyjy?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/smscheck` | 独立请求，含本次及原流水、日期与验证码。支付确认不自动调用该接口 |
 | [快捷支付页面版](https://paas.huifu.com/docs/api#/kuaijie/api_kjym?id=kj)，2025-03-11 | `/v2/trade/onlinepayment/quickpay/frontpay` | `QuickpayFrontpay`，使用托管页面交互，独立于卡基短信流程 |
 
+## 绑卡和代扣关系
+
+GoPay 将绑卡、代扣绑卡、绑卡查询和解绑分成独立的请求方法。卡号、证件号、手机号和用户号只在调用方的受控请求对象中出现，SDK 不把它们放入错误文本、日志或 CLI 的结果摘要。
+
+| 能力 | GoPay 方法 | POST 路径 |
+| --- | --- | --- |
+| 一键绑卡 | `OnekeyCardbind` | `/v2/quickbuckle/onekey/cardbind` |
+| 代扣绑卡申请 | `WithholdApply` | `/v2/quickbuckle/withhold/apply` |
+| 代扣绑卡页面 | `WithholdPageGet` | `/v2/quickbuckle/withhold/page/get` |
+| 代扣绑卡查询 | `WithholdQuery` | `/v2/quickbuckle/withhold/query` |
+| 一键绑卡信息查询 | `BindCardinfoQuery` | `/v2/quickbuckle/bind/cardInfo/query` |
+| 可绑银行查询 | `BankQuery` | `/v2/quickbuckle/bank/query` |
+| 用户绑卡查询 | `QuickbuckleQuery` | `/v2/quickbuckle/query` |
+| 快捷解绑 | `QuickbuckleUnbind` | `/v2/quickbuckle/unbind` |
+| 快捷绑卡申请 | `QuickbuckleApply` | `/v3/quickbuckle/apply` |
+| 快捷绑卡确认 | `QuickbuckleConfirm` | `/v3/quickbuckle/confirm` |
+
+所有入口都会在联网前校验商户号、日期、请求流水和该产品的最低字段集合。字段校验只代表报文可以签发，无法代表银行、用户授权或商户产品权限已经满足。
+
+~~~mermaid
+flowchart LR
+    A[选择绑卡产品] --> B{是否需要页面或短信}
+    B -->|页面| C[WithholdPageGet]
+    B -->|短信| D[QuickbuckleApply]
+    D --> E[用户提供验证码]
+    E --> F[QuickbuckleConfirm]
+    B -->|直接| G[OnekeyCardbind 或 WithholdApply]
+    C --> H[保存原请求与平台流水]
+    F --> H
+    G --> H
+    H --> I[QuickbuckleQuery 或 WithholdQuery]
+    I --> J{确认绑定状态}
+    J -->|需要解除| K[QuickbuckleUnbind]
+    J -->|继续使用| L[保存 token_no 与用户绑定关系]
+~~~
+
+```go
+response, err := client.QuickbuckleApply(ctx, huifu.QuickbuckleApplyRequest{
+    ReqDate: "20261229", ReqSeqId: "BIND-001", HuifuId: "DEMO",
+    OutCustId: "USER-001", CardNo: "6222000000000000", CardName: "测试用户",
+    CertNo: "110101199001010000", CertValidityType: "1", CertBeginDate: "20200101",
+    MobileNo: "13800000000",
+})
+```
+
+上面的字段均为合成示例。生产调用必须使用受控的持卡人资料，并把申请回执与确认请求建立一对一关系。收到超时或受理状态时，先按原请求流水查询，不要重新发起绑卡申请。
+
 ## 申请短信
 
 前提是商户已开通快捷产品，持卡人已完成绑卡且明确授权当前交易。用户客户号与绑卡标识分别来自原绑卡的用户身份和 `token_no`。以下仅为合成参数。

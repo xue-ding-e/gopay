@@ -20,8 +20,14 @@ type QuickpaySmsSendRequest = BsPaySdk.V3TradeOnlinepaymentQuickpaySmssendReques
 type QuickpayPayRequest = BsPaySdk.V3TradeOnlinepaymentQuickpayPayRequest
 type OnekeyCardbindRequest = BsPaySdk.V2QuickbuckleOnekeyCardbindRequest
 type WithholdApplyRequest = BsPaySdk.V2QuickbuckleWithholdApplyRequest
+type WithholdPageGetRequest = BsPaySdk.V2QuickbuckleWithholdPageGetRequest
+type WithholdQueryRequest = BsPaySdk.V2QuickbuckleWithholdQueryRequest
+type BindCardinfoQueryRequest = BsPaySdk.V2QuickbuckleBindCardinfoQueryRequest
+type BankQueryRequest = BsPaySdk.V2QuickbuckleBankQueryRequest
 type QuickbuckleUnbindRequest = BsPaySdk.V2QuickbuckleUnbindRequest
 type QuickbuckleQueryRequest = BsPaySdk.V2QuickbuckleQueryRequest
+type QuickbuckleApplyRequest = BsPaySdk.V3QuickbuckleApplyRequest
+type QuickbuckleConfirmRequest = BsPaySdk.V3QuickbuckleConfirmRequest
 type IndividualBasicDataRequest = BsPaySdk.V2UserBasicdataIndvRequest
 
 const (
@@ -36,8 +42,14 @@ const (
 	QuickpayPayPath         = BsPaySdk.V3_TRADE_ONLINEPAYMENT_QUICKPAY_PAY
 	OnekeyCardbindPath      = BsPaySdk.V2_QUICKBUCKLE_ONEKEY_CARDBIND
 	WithholdApplyPath       = BsPaySdk.V2_QUICKBUCKLE_WITHHOLD_APPLY
+	WithholdPageGetPath     = BsPaySdk.V2_QUICKBUCKLE_WITHHOLD_PAGE_GET
+	WithholdQueryPath       = BsPaySdk.V2_QUICKBUCKLE_WITHHOLD_QUERY
+	BindCardinfoQueryPath   = BsPaySdk.V2_QUICKBUCKLE_BIND_CARDINFO_QUERY
+	BankQueryPath           = BsPaySdk.V2_QUICKBUCKLE_BANK_QUERY
 	QuickbuckleUnbindPath   = BsPaySdk.V2_QUICKBUCKLE_UNBIND
 	QuickbuckleQueryPath    = BsPaySdk.V2_QUICKBUCKLE_QUERY
+	QuickbuckleApplyPath    = BsPaySdk.V3_QUICKBUCKLE_APPLY
+	QuickbuckleConfirmPath  = BsPaySdk.V3_QUICKBUCKLE_CONFIRM
 	IndividualBasicDataPath = BsPaySdk.V2_USER_BASICDATA_INDV
 )
 

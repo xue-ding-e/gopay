@@ -38,22 +38,6 @@ func (c *Client) QuickpayPay(ctx context.Context, req QuickpayPayRequest) (*Resp
 	return c.Execute(ctx, QuickpayPayPath, req)
 }
 
-func (c *Client) OnekeyCardbind(ctx context.Context, req OnekeyCardbindRequest) (*Response, error) {
-	return c.Execute(ctx, OnekeyCardbindPath, req)
-}
-
-func (c *Client) WithholdApply(ctx context.Context, req WithholdApplyRequest) (*Response, error) {
-	return c.Execute(ctx, WithholdApplyPath, req)
-}
-
-func (c *Client) QuickbuckleUnbind(ctx context.Context, req QuickbuckleUnbindRequest) (*Response, error) {
-	return c.Execute(ctx, QuickbuckleUnbindPath, req)
-}
-
-func (c *Client) QuickbuckleQuery(ctx context.Context, req QuickbuckleQueryRequest) (*Response, error) {
-	return c.Execute(ctx, QuickbuckleQueryPath, req)
-}
-
 func (c *Client) IndividualBasicData(ctx context.Context, req IndividualBasicDataRequest) (*Response, error) {
 	return c.Execute(ctx, IndividualBasicDataPath, req)
 }

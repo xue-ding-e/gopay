@@ -570,6 +570,38 @@ gopay huifu quickpay-query --sys-id DEMO --product-id PRODUCT --request-date 202
 
 离线计划核对输入。实际扣款前复验原始平台签名、金额、用户号、绑卡标识和原申请登记，核对回执文件字节，禁止修改或重新排版。回执包含用户号、绑卡标识和原始签名响应，Base64 不提供保密性。确认接口沿用原日期与请求号，只发验证码和所需字段。受理后通过 `quickpay-query` 查证，已知平台支付流水时加 `--transaction`。短信通知只报告 `observed` 或 `failed`。详细协议见[汇付快捷支付](huifu_quickpay.md)。
 
+### 汇付绑卡、代扣绑卡与银行列表
+
+绑卡命令的卡号、证件号、手机号、验证码和用户号都从私有 JSON 文件或标准输入读取。它们不会进入命令摘要以外的标准输出，也不会写入错误信息。每个命令使用固定的汇付接口路径，不能通过参数替换为其他网关路径。
+
+| 命令 | 产品 | 结果边界 |
+| --- | --- | --- |
+| `card-bind` | V3 快捷绑卡申请 | 只表示申请已受理，后续使用 `card-confirm` |
+| `card-confirm` | V3 快捷绑卡确认 | 验证码必须由持卡人本人提供，确认后仍按原请求查询 |
+| `card-query` | 用户快捷绑卡查询 | `observed` 只表示已验签的绑定观察结果 |
+| `card-unbind` | 快捷解绑 | 只表示解绑请求已受理 |
+| `withhold-bind` | V2 代扣绑卡申请 | 只表示代扣绑卡申请已受理 |
+| `withhold-page` | V2 代扣绑卡页面 | 页面材料保存到新的 `--launch-file`，页面跳转不是绑定成功证据 |
+| `withhold-query` | V2 代扣绑卡查询 | 按原订单日期和订单号查证绑定状态 |
+| `bind-cardinfo-query` | 一键绑卡信息查询 | 只保存平台签名内的查询结果，不把银行卡资料打印到终端 |
+| `bank-query` | 快捷绑卡银行列表 | 返回已验签的银行列表观察结果 |
+
+示例使用合成资料。真实调用要把输入文件放在权限受控的私有目录，先运行离线计划，再按命令类型追加 `--live --confirm <本次摘要>`。页面命令还必须指定一个不存在的新 `--launch-file`。
+
+```sh
+gopay huifu card-bind --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./card-bind.json
+gopay huifu card-confirm --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./card-confirm.json
+gopay huifu card-query --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./card-query.json
+gopay huifu card-unbind --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./card-unbind.json
+gopay huifu withhold-bind --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./withhold-bind.json
+gopay huifu withhold-page --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./withhold-page.json --launch-file ./withhold-page.json.out
+gopay huifu withhold-query --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./withhold-query.json
+gopay huifu bind-cardinfo-query --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./bind-cardinfo-query.json
+gopay huifu bank-query --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./bank-query.json
+```
+
+`card-confirm` 和 `withhold-page` 不能用一次性拼接命令自动完成用户授权。请求超时或返回不完整时保留原请求号，先查 `card-query` 或 `withhold-query`，不要更换请求号重发。
+
 ### V4 聚合支付与 V2 关单
 
 新版命令使用固定路径，不接收 `--path` 或 `--operation`。下单、退款和关单即使使用测试环境也要先离线生成计划，再单独确认。CLI 要求显式传入 `req_date`，以便未知结果时按同一日期和流水查证。渠道商将 `--sys-id` 设为系统号，另传 `--merchant-no`，并保证 JSON 的 `huifu_id` 与该商户一致。

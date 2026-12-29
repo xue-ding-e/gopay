@@ -81,6 +81,24 @@ func exampleBody(command string) json.RawMessage {
 		s = `{"user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_CARD","nucc_data":{"goods_short_name":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
 	case "huifu quickpay-confirm":
 		s = `{"sms_code":"000000"}`
+	case "huifu card-bind":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ01","out_cust_id":"DEMO_USER","card_no":"DEMO_CARD","card_name":"DEMO_NAME","cert_no":"DEMO_ID","cert_validity_type":"1","cert_begin_date":"20200101","mobile_no":"13800000000"}`
+	case "huifu card-confirm":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ02","org_req_seq_id":"REQ01","org_req_date":"20261201","verify_code":"000000"}`
+	case "huifu card-query":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ03","out_cust_id":"DEMO_USER"}`
+	case "huifu card-unbind":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ04","out_cust_id":"DEMO_USER","token_no":"DEMO_TOKEN"}`
+	case "huifu withhold-bind":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ05","return_url":"https://shop.invalid/return","out_cust_id":"DEMO_USER","order_id":"ORDER01","order_date":"20261201","card_id":"DEMO_CARD","card_name":"DEMO_NAME","cert_type":"01","cert_id":"DEMO_ID","card_mp":"13800000000","cert_validity_type":"1","cert_begin_date":"20200101","dc_type":"D"}`
+	case "huifu withhold-page":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ06","order_id":"ORDER01","order_date":"20261201"}`
+	case "huifu withhold-query":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ07","out_cust_id":"DEMO_USER","order_id":"ORDER01","order_date":"20261201"}`
+	case "huifu bind-cardinfo-query":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ08","product_id":"PRODUCT","card_name":"DEMO_NAME","cert_type":"01","cert_no":"DEMO_ID","card_mobile":"13800000000","notify_url":"https://shop.invalid/card"}`
+	case "huifu bank-query":
+		s = `{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"REQ09","biz_type":"QUICK_PAY","dc_type":"D"}`
 	case "yeepay account-book-query":
 		s = `{"ypAccountBookNo":"DEMO_BOOK"}`
 	case "yeepay aggregate-prepay":

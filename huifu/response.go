@@ -19,7 +19,12 @@ func (c *Client) VerifyResponse(raw []byte) (*Response, error) {
 // VerifyResponseFor 同时校验签名和请求中非空字段的回显。
 // request 应为构造请求时保存的参数，不能用响应里的值替代。
 func (c *Client) VerifyResponseFor(request any, raw []byte) (*Response, error) {
-	expected, err := requestMap(request)
+	allowProductID := false
+	switch request.(type) {
+	case BindCardinfoQueryRequest, *BindCardinfoQueryRequest:
+		allowProductID = true
+	}
+	expected, err := requestMapWithOptions(request, allowProductID)
 	if err != nil {
 		return nil, err
 	}
