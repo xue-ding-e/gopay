@@ -121,7 +121,7 @@ if !info.MatchesOrderAmount(originalYuan) {
 
 V2.6.12 的收款、退款、资金解冻、平台退款分别调用 VerifyPaymentNotify、VerifyRefundNotify、VerifyUnfreezeNotify、VerifyPlatformRefundNotify。传入原始 GET 查询串（不含问号）、POST 表单或 JSON 字节。不要在传入前做 URL 解码。只使用签名字段，另行比对原单和已冻结的金额、产品、状态。退款通知 2.4 的 rf_RefundDiscountAmount 也参与验签。QueryFunds 用于查询发货管理订单资金状态。
 
-聚合签验可使用 NewAggregateClient 注入 AggregateSecurity。NewAggregateMD5 和 NewAggregateRSA 提供本地实现，按账号约定选择，不能自动切换。旧版 V1.2 的 LegacyClose 走 .action，签名响应只回显商户号，必须随后查原单。当前 [官方接入资料](https://github.com/Joinpay-Official/hj-payment-skills) 的 tradeRt/closeOrder 单独走 AggregateClose。SubmitRefund 允许按需提供通知地址和资金账户。非生产模式须显式配置测试地址，默认不会向生产地址发送。
+聚合签验可使用 NewAggregateClient 注入 AggregateSecurity。NewAggregateMD5 和 NewAggregateRSA 提供本地实现，按账号约定选择，不能自动切换。旧版 V1.2 的 `LegacyClose` 走 `.action`，支持按签约配置注入 `AggregateSecurity`。只接受附录列出的原支付产品，`ra_Status` 和 `rb_Code` 都是 `100` 时确认接口成功。签名响应只回显商户号，必须随后查原单。当前 [官方接入资料](https://github.com/Joinpay-Official/hj-payment-skills) 的 tradeRt/closeOrder 单独走 AggregateClose。SubmitRefund 允许按需提供通知地址和资金账户。非生产模式须显式配置测试地址，默认不会向生产地址发送。
 
 旧聚合支付通知可以用 `ParseJoinNotifyResult` 解析，再用 `VerifyPayResultSign` 验签。平台异步通知处理成功后应返回小写 `success`。验签通过以后，业务层仍然需要核对商户号、订单号、金额、币种和本地幂等状态。
 

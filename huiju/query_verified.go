@@ -72,8 +72,7 @@ func (s md5Security) VerifyAggregate(ctx context.Context, merchant, op, v, signa
 	return nil
 }
 
-// NewAggregateClient configures a keyless tradeRt client. Legacy methods
-// requiring a local apiKey are disabled on this client.
+// NewAggregateClient 支持 tradeRt 和 LegacyClose。仍需本地 apiKey 的旧方法不通过此入口调用。
 func NewAggregateClient(merchant string, keys AggregateSecurity, client *http.Client) (*JoinClient, error) {
 	if keys == nil || strings.TrimSpace(merchant) != merchant || merchant == "" {
 		return nil, ErrInput
@@ -157,6 +156,11 @@ func (c *JoinClient) verifiedTradeRt(ctx context.Context, op string, form url.Va
 	if op == "uniPay" {
 		keys = prepayRequestFields
 	}
+	return c.verifiedAggregatePost(ctx, base+"/tradeRt/"+op, op, form, keys, fields)
+}
+
+// verifiedAggregatePost 共用有界传输和商户签验服务，字段顺序由具体协议入口确定。
+func (c *JoinClient) verifiedAggregatePost(ctx context.Context, endpoint, op string, form url.Values, keys, fields []string) (OrderQueryEvidence, error) {
 	var buf strings.Builder
 	for _, k := range keys {
 		buf.WriteString(form.Get(k))
@@ -169,7 +173,7 @@ func (c *JoinClient) verifiedTradeRt(ctx context.Context, op string, form url.Va
 		return nil, gopay.SignatureErr
 	}
 	form.Set("hmac", sig)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/tradeRt/"+op, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, paywire.ErrEndpoint
 	}
