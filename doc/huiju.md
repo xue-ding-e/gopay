@@ -180,6 +180,8 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 
 使用 `fastpay.WithContext(ctx)` 给签约、发短信、确认、支付、退款和查询分别设置期限。按路由调用 `VerifyPaymentNotify`、`VerifyRefundNotify`、`VerifyAgreementNotify`、`VerifyFaceCallback`。前两类结果分别看 order_status、refund_status，不能混用。先绑定商户、原单、产品、金额和状态，持久化后再返回对应的应答。`AcceptOK` 只判断同步受理码。详见 [合成报文测试](../huiju/fastpay_notify_test.go)。
 
+[快捷协议与直接支付手册](huiju_fastpay.md)列出 V1.6、V1.2 的字段表、签约与解约状态、支付流程和退款证据。按原操作类型调用 `QueryAgreementDetail`，网关签约通知使用 `VerifyAgreementNotifyDetail`。
+
 ### 发起前校验
 
 `ValidateAgreementSignSms`、`ValidateAgreementGwSign`、`ValidateAgreementPay`、`ValidateAgreementUnSign`、`ValidateDirectPaySms` 和 `ValidateSmsPay` 可离线使用。直接支付 V1.2 固定签名类型 2。快捷协议 V1.6 可按合同选择 2 或 3。

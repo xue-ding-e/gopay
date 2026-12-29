@@ -1,5 +1,7 @@
 package huiju
 
+import "context"
+
 // 汇聚快捷协议支付 API V1.6 §4，报文版本 1.0。
 const (
 	MethodAgreementSignSms = "fastPay.agreement.signSms" // 协议签约-签约短信(收卡)
@@ -51,14 +53,18 @@ func (c *FastpayClient) AgreementSignSms(req AgreementSignSmsReq) (*FastpayResp,
 
 // AgreementSmsSign 协议签约-短信确认:上送短信码完成绑卡,成功返回 sign_no(签约ID)。
 func (c *FastpayClient) AgreementSmsSign(orderNo, smsCode string) (*FastpayResp, error) {
-	if !validFastpayText(smsCode, 0, true) {
+	return c.AgreementSmsSignFor(c.context(), orderNo, smsCode, "")
+}
+
+// AgreementSmsSignFor 绑定发起短信时的报备商户。确认报文仅上送原签约请求号和验证码。
+func (c *FastpayClient) AgreementSmsSignFor(ctx context.Context, orderNo, smsCode, tradeMerchant string) (*FastpayResp, error) {
+	if !validFastpayText(smsCode, 0, true) || !validFastpayText(tradeMerchant, 15, false) {
 		return nil, ErrInput
 	}
-	biz := map[string]interface{}{
-		"mch_order_no": orderNo,
-		"sms_code":     smsCode,
-	}
-	return c.DoRequest(fastpayPathFastpay, MethodAgreementSmsSign, "1.0", biz, "")
+	data := map[string]any{"mch_order_no": orderNo, "sms_code": smsCode}
+	expected := map[string]any{"mch_order_no": orderNo}
+	putIf(expected, "mch_no_trade", tradeMerchant)
+	return c.protectedFor(ctx, fastpayPathFastpay, MethodAgreementSmsSign, "1.0", data, nil, expected)
 }
 
 // AgreementGwSignReq 网关签约(不输卡号,跳转银行绑卡)。仅姓名/证件 AES 加密。

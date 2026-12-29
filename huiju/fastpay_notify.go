@@ -30,11 +30,15 @@ type FastpayRefund struct {
 }
 
 type FastpayAgreement struct {
-	OrderNo    string `json:"mch_order_no"`
-	PlatformNo string `json:"jp_order_no"`
-	Operation  string `json:"op_type"`
-	Status     string `json:"status"`
-	SignNo     string `json:"sign_no"`
+	CreatedAt    string `json:"create_time"`
+	FinishedAt   string `json:"finish_time"`
+	BankCardType string `json:"bank_card_type"`
+	BankCode     string `json:"bank_code"`
+	OrderNo      string `json:"mch_order_no"`
+	PlatformNo   string `json:"jp_order_no"`
+	Operation    string `json:"op_type"`
+	Status       string `json:"status"`
+	SignNo       string `json:"sign_no,omitempty"`
 }
 
 func (c *FastpayClient) verifiedNotice(ctx context.Context, raw []byte, field string, dst any) error {
@@ -77,7 +81,7 @@ func (c *FastpayClient) VerifyAgreementNotify(ctx context.Context, raw []byte) (
 	if err := c.verifiedNotice(ctx, raw, "status", &r); err != nil {
 		return nil, err
 	}
-	if !aggregateOrder.MatchString(r.OrderNo) || r.PlatformNo == "" || r.Status != "02" && r.Status != "03" || r.Operation != "" && r.Operation != "01" && r.Operation != "02" {
+	if !r.valid(false) {
 		return nil, ErrIdentity
 	}
 	return &r, nil

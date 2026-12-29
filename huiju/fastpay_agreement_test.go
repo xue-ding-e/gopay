@@ -55,9 +55,28 @@ func agreementTestServer(t *testing.T) (*httptest.Server, *FastpayClient, *agree
 				}
 			}
 		}
+		var receipt string
+		switch m["method"] {
+		case "fastPay.agreement.signSms":
+			receipt = `{"mch_order_no":"O1","jp_order_no":"JP1","order_status":"P1000"}`
+		case "fastPay.agreement.smsSign":
+			receipt = `{"mch_order_no":"O1","jp_order_no":"JP1","order_status":"P1000","sign_no":"SN123"}`
+		case "fastPay.agreement.qrySign":
+			receipt = `{"mch_order_no":"O1","jp_order_no":"JP1","create_time":"2026-06-27 10:00:00","op_type":"01","status":"02","sign_no":"SN123"}`
+		case "fastPay.agreement.gwSign":
+			receipt = `{"mch_order_no":"O2","jp_order_no":"JP2","redirect_url":"https://bank.invalid/sign"}`
+		case "fastPay.agreement.pay", "fastPay.agreement.paySms":
+			receipt = `{"mch_order_no":"O3","jp_order_no":"JP3","order_amount":"0.10","order_desc":"教程","order_status":"P1000"}`
+		case "fastPay.agreement.smsPay":
+			receipt = `{"mch_order_no":"O3","jp_order_no":"JP3","order_status":"P3000"}`
+		case "fastPay.agreement.unSign":
+			receipt = `{"mch_order_no":"O4","jp_order_no":"JP4","order_status":"P1000"}`
+		default:
+			t.Error("unexpected agreement operation")
+		}
 		respFields := map[string]string{
 			"resp_code": "SUCCESS", "biz_code": "JS000000", "biz_msg": "成功",
-			"data":     `{"mch_order_no":"` + data["mch_order_no"] + `","order_status":"P1000","sign_no":"SN123"}`,
+			"data":     receipt,
 			"rand_str": "RR", "sign_type": "2", "mch_no": m["mch_no"],
 		}
 		sign, _ := RsaSignMD5(FastpaySignString(respFields), pk)

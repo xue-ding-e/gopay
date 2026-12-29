@@ -49,9 +49,18 @@ func fastpayTestServer(t *testing.T) (*httptest.Server, *FastpayClient, *struct 
 				cap.Name, _ = AesECBDecrypt(data["payer_name"], aesKey)
 			}
 		}
+		receipt := `{"mch_order_no":"ORD1","order_status":"P1000","jp_order_no":"JP1"}`
+		switch m["method"] {
+		case "fastPay.direct.paySms":
+			receipt = `{"mch_order_no":"ORD1","order_status":"P1000","jp_order_no":"JP1","order_amount":"0.10","order_desc":"教材"}`
+		case "fastPay.query":
+			receipt = `{"mch_order_no":"ORD1","order_status":"P1000","jp_order_no":"JP1","order_amount":"0.10","order_desc":"教材","bank_trx_no":"B1","org_mch_req_time":"2026-06-27 10:00:00","pay_success_time":"2026-06-27 10:01:00"}`
+		case "netPay.query":
+			receipt = `{"mch_order_no":"ORD1","order_status":"P1000","jp_order_no":"JP1","order_amount":"1.00","order_desc":"网银测试","bank_trx_no":"B1","bank_code":"ICBC","product_type":"NET_B2C","org_mch_req_time":"2026-06-27 10:00:00","pay_success_time":"2026-06-27 10:01:00"}`
+		}
 		respFields := map[string]string{
 			"resp_code": "SUCCESS", "biz_code": "JS000000", "biz_msg": "成功",
-			"data":     `{"mch_order_no":"` + data["mch_order_no"] + `","order_status":"P1000","jp_order_no":"JP1"}`,
+			"data":     receipt,
 			"rand_str": "RR", "sign_type": "2", "mch_no": m["mch_no"],
 		}
 		sign, _ := RsaSignMD5(FastpaySignString(respFields), platformKey)

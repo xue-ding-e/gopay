@@ -258,6 +258,10 @@ func (c *FastpayClient) ready(ctx context.Context, path string) error {
 }
 
 func (c *FastpayClient) protected(ctx context.Context, path, method, version string, biz map[string]any, sensitive map[string]string) (*FastpayResp, error) {
+	return c.protectedFor(ctx, path, method, version, biz, sensitive, biz)
+}
+
+func (c *FastpayClient) protectedFor(ctx context.Context, path, method, version string, biz map[string]any, sensitive map[string]string, expected map[string]any) (*FastpayResp, error) {
 	if err := c.ready(ctx, path); err != nil {
 		return nil, err
 	}
@@ -269,7 +273,7 @@ func (c *FastpayClient) protected(ctx context.Context, path, method, version str
 	if err != nil {
 		return nil, ErrInput
 	}
-	return c.sendSigned(ctx, path, method, biz, []byte(body))
+	return c.sendSigned(ctx, path, method, expected, []byte(body))
 }
 
 func (c *FastpayClient) seal(ctx context.Context, method, version string, biz map[string]any, sensitive map[string]string) (map[string]string, error) {
@@ -344,6 +348,9 @@ func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[strin
 		}
 	}
 	if r.AcceptOK() && r.BizCode == "JS000000" {
+		if err := validateFastpayReceipt(method, biz, r); err != nil {
+			return nil, err
+		}
 		switch method {
 		case MethodFastpayQuery, MethodNetbankQuery:
 			if r.Data["mch_order_no"] == nil || r.Data["mch_order_no"] == "" {
