@@ -37,6 +37,8 @@ type Config struct {
 
 	ProductID string
 	SysID     string
+	// HuifuID 可显式绑定交易商户，渠道模式下与 SysID 不同。
+	HuifuID string
 
 	RsaMerchantPrivateKey string
 	RsaHuifuPublicKey     string
@@ -52,6 +54,7 @@ type Client struct {
 	ProductID string
 	SysID     string
 	baseURL   string
+	huifuID   string
 
 	keys       *signKeys
 	httpClient *http.Client
@@ -97,6 +100,9 @@ func NewClient(cfg Config) (*Client, error) {
 	if strings.TrimSpace(cfg.SysID) == "" {
 		return nil, errors.New("汇付 SysID 不能为空")
 	}
+	if cfg.HuifuID != "" && (strings.TrimSpace(cfg.HuifuID) != cfg.HuifuID || len(cfg.HuifuID) > 32) {
+		return nil, errors.New("汇付商户号无效")
+	}
 	if cfg.SignType != "" && cfg.SignType != SignTypeRSA && cfg.SignType != SignTypeSM2 {
 		return nil, errors.New("汇付签名类型无效")
 	}
@@ -122,6 +128,7 @@ func NewClient(cfg Config) (*Client, error) {
 		ProductID:  strings.TrimSpace(cfg.ProductID),
 		SysID:      strings.TrimSpace(cfg.SysID),
 		baseURL:    baseURL,
+		huifuID:    cfg.HuifuID,
 		keys:       keys,
 		httpClient: httpClient,
 	}, nil
@@ -159,7 +166,7 @@ func (c *Client) BaseURL() string {
 
 // Execute 签名、发送并校验一次同步响应。
 func (c *Client) Execute(ctx context.Context, path string, request any) (*Response, error) {
-	req, _, err := c.buildRequest(ctx, path, request)
+	req, expected, err := c.buildRequest(ctx, path, request)
 	if err != nil {
 		return nil, err
 	}
@@ -170,80 +177,7 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 	if status != http.StatusOK {
 		return nil, &HTTPError{StatusCode: status}
 	}
-	return c.decodeResponse(status, raw)
-}
-
-// VerifyResponse 验证 HTTP 200 的原始 JSON 应答。独立发送时应先检查 HTTP 状态码。
-func (c *Client) VerifyResponse(raw []byte) (*Response, error) {
-	return c.decodeResponse(http.StatusOK, raw)
-}
-
-func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
-	if c == nil || c.keys == nil {
-		return nil, errors.New("汇付客户端未初始化")
-	}
-	var outer map[string]json.RawMessage
-	if err := paywire.DecodeObject(raw, MaxResponseBody, &outer); err != nil {
-		return nil, fmt.Errorf("汇付响应JSON解析失败: %w", err)
-	}
-	var sign string
-	if err := json.Unmarshal(outer["sign"], &sign); err != nil || strings.TrimSpace(sign) == "" {
-		return nil, &SignatureError{Message: "响应缺少sign"}
-	}
-	dataRaw, ok := outer["data"]
-	if !ok || len(dataRaw) == 0 || bytes.Equal(bytes.TrimSpace(dataRaw), []byte("null")) {
-		return nil, &SignatureError{Message: "响应缺少data"}
-	}
-	if err := c.VerifyDataSignature(dataRaw, sign); err != nil {
-		return nil, err
-	}
-	var data map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(dataRaw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&data); err != nil {
-		return nil, fmt.Errorf("汇付响应data解析失败: %w", err)
-	}
-	sysID, sysPresent, err := optionalStringField(outer, "sys_id")
-	if err != nil {
-		return nil, &SignatureError{Message: "响应sys_id类型无效"}
-	}
-	productID, productPresent, err := optionalStringField(outer, "product_id")
-	if err != nil {
-		return nil, &SignatureError{Message: "响应product_id类型无效"}
-	}
-	if !sysPresent {
-		sysID = ""
-	}
-	if !productPresent {
-		productID = ""
-	}
-	if sysPresent && sysID != c.SysID {
-		return nil, &SignatureError{Message: "响应商户身份不匹配"}
-	}
-	if productPresent && productID != c.ProductID {
-		return nil, &SignatureError{Message: "响应产品身份不匹配"}
-	}
-	return &Response{
-		HTTPStatus: status,
-		Raw:        append(json.RawMessage(nil), raw...),
-		DataRaw:    append(json.RawMessage(nil), dataRaw...),
-		Data:       data,
-		Sign:       sign,
-		SysID:      sysID,
-		ProductID:  productID,
-	}, nil
-}
-
-func optionalStringField(fields map[string]json.RawMessage, name string) (string, bool, error) {
-	raw, ok := fields[name]
-	if !ok || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return "", false, nil
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return "", true, err
-	}
-	return value, true, nil
+	return c.verifyResponse(raw, expected)
 }
 
 // VerifyDataSignature 对原始 data 或 resp_data 做验签和 JSON 结构检查。

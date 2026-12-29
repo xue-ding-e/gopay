@@ -207,7 +207,7 @@ func TestVerifyCallbackUsesExactRespDataAndBindsMerchant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const data = `{"huifu_id":"MERCHANT","trans_stat":"S","trans_amt":1.230}`
+	const data = `{"resp_code":"00000000","huifu_id":"MERCHANT","trans_stat":"S","trans_amt":1.230}`
 	sign, err := BsPaySdk.Sign(data, platformSigner)
 	if err != nil {
 		t.Fatal(err)

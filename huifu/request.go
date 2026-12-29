@@ -38,6 +38,9 @@ func (c *Client) buildRequest(ctx context.Context, path string, request any) (*h
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := c.checkRequestMerchant(data); err != nil {
+		return nil, nil, err
+	}
 	raw, err := encodeJSON(data)
 	if err != nil {
 		return nil, nil, err
@@ -128,6 +131,19 @@ func originalSelector(key string, data map[string]any) bool {
 	}
 	date, _ := data["org_req_date"].(string)
 	return date != "" && data["org_hf_seq_id"] == nil && data["org_req_seq_id"] == nil && data["org_party_order_id"] == nil
+}
+
+func (c *Client) checkRequestMerchant(data map[string]any) error {
+	if c == nil || c.keys == nil {
+		return errors.New("汇付客户端未初始化")
+	}
+	if v, ok := data["huifu_id"]; ok {
+		id, valid := v.(string)
+		if !valid || strings.TrimSpace(id) != id || c.huifuID != "" && c.huifuID != id {
+			return errors.New("汇付请求商户号不匹配")
+		}
+	}
+	return nil
 }
 
 func validField(key string) bool {

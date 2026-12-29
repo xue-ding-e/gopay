@@ -12,7 +12,7 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 | 响应证据 | `Response.DataRaw` 保留原始 JSON，数字用 `json.Number` |
 | 网络 | 每个客户端可注入独立 `http.Client` 和 context |
 | Endpoint 边界 | 自定义网关必须通过 HTTPS/回环校验，路径不允许查询串、片段或路径穿越 |
-| 回包身份 | 签名通过后继续绑定存在的 `sys_id` 和 `product_id` |
+| 回包身份 | 核对外层及签名内回显的 `sys_id` 和 `product_id`，交易身份使用 `huifu_id` |
 | 不做的事 | 不写业务订单，不做自动重试，不把受理当成到账 |
 
 ## 当前能力矩阵
@@ -30,7 +30,7 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 | 一键绑卡 | `OnekeyCardbind` | 绑卡关系和商户 |
 | 代扣绑卡 | `WithholdApply` | 协议关系和原请求 |
 | 解约和绑卡查询 | `QuickbuckleUnbind`、`QuickbuckleQuery` | 原协议号和商户 |
-| 回调 | `VerifyCallback` | `resp_data` 原文、签名、`huifu_id` |
+| 回调 | `VerifyCallback`、`VerifyFormCallback` | `resp_data` 原文、签名、签名内业务码、`huifu_id` |
 
 ```mermaid
 sequenceDiagram
@@ -55,9 +55,9 @@ flowchart TD
     B --> C[取出原始 resp_data]
     C --> D[按平台字段验签]
     D -->|失败| X[拒绝，不读取金融字段]
-    D -->|通过| E[校验 huifu_id 和原请求身份]
-    E --> F[解析 json.Number]
-    F --> G[业务幂等和资金状态机]
+    D -->|通过| E[保留 json.Number 和原始数据]
+    E --> F[核对签名内商户和已保存的原请求]
+    F --> G[业务幂等并按原单查证]
 ```
 
 ## 金额和状态

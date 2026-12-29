@@ -1,6 +1,10 @@
 package huifu
 
-import "github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+import (
+	"encoding/json"
+
+	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+)
 
 // Request aliases keep the generated Huifu field contracts available under
 // GoPay while the transport and verification implementation stays in this
@@ -43,7 +47,10 @@ func (r *Response) IsAccepted() bool {
 	if r == nil {
 		return false
 	}
-	code, _ := r.Data["resp_code"].(string)
+	return successCode(r.Data["resp_code"])
+}
+
+func successCode(code any) bool {
 	return code == "00000000" || code == "00000"
 }
 
@@ -54,10 +61,14 @@ func (r *Response) DataString(key string) string {
 	if r == nil {
 		return ""
 	}
-	switch value := r.Data[key].(type) {
+	return fieldText(r.Data[key])
+}
+
+func fieldText(v any) string {
+	switch value := v.(type) {
 	case string:
 		return value
-	case interface{ String() string }:
+	case json.Number:
 		return value.String()
 	default:
 		return ""

@@ -8,7 +8,8 @@
 client, err := huifu.NewClient(huifu.Config{
     IsProd:                true,
     ProductID:             productID,
-    SysID:                 huifuID,
+    SysID:                 systemID,
+    HuifuID:               huifuID,
     RsaMerchantPrivateKey: merchantPrivateKey,
     RsaHuifuPublicKey:     huifuPublicKey,
     HTTPClient: &http.Client{
@@ -24,13 +25,15 @@ if err != nil {
 
 RSA 支持单个 PEM、DER 或 Base64 DER，商户私钥可为 PKCS#1 或 PKCS#8，平台公钥可为 PKIX、PKCS#1 或已确认来源的固定证书。读取证书公钥不等于验证信任链。离线回归用独立的临时商户密钥和平台密钥与汇付官方 SDK 双向验证。
 
+`SysID` 是签约系统号，渠道商场景下它与交易商户号可能不同。`HuifuID` 可显式绑定一个交易商户。配置后，请求和签名内回显的 `huifu_id` 必须与它一致。未配置时，通用交易请求会按本次 `huifu_id` 核对回显，通知默认按 `SysID` 核对。渠道商接收通知时，从本地已保存的商户配置选择客户端，不能用通知自报的商户号设置预期值。
+
 自定义 `BaseURL` 只允许 HTTPS、无用户信息、无查询串和无片段的网关地址，测试可以使用回环 HTTP。请求路径必须是不含查询串和路径穿越的固定 API 路径。响应如果回传 `sys_id` 或 `product_id`，GoPay 会绑定当前客户端身份，跨商户或跨产品的签名回包会被拒绝。
 
 `SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。请求遵循调用方的 context 和更短的超时，超时上限为 60 秒。每次只发一次，不跟随重定向，成功响应体最大 4 MiB。非 200 响应仅返回 `*huifu.HTTPError` 的状态码，网络和读取错误不会附带地址或报文。可用 `errors.Is` 判断 `context.Canceled` 和 `context.DeadlineExceeded`。
 
 ## 分开构造请求和校验响应
 
-`BuildRequest(ctx, path, request)` 返回带签名的 `*http.Request`，不发送网络请求。`VerifyResponse(raw)` 接收 HTTP 200 的完整原始 JSON。需要自有网络层时，请保留请求上下文、体积上限和禁止重试及重定向的策略。常规调用优先使用下方的产品方法或 `Execute`。
+`BuildRequest(ctx, path, request)` 返回带签名的 `*http.Request`，不发送网络请求。`VerifyResponse(raw)` 接收 HTTP 200 的完整原始 JSON。`VerifyResponseFor(request, raw)` 和 `Execute` 还会核对商户、请求日期、请求流水、原单字段、`trans_amt` 和 `ord_amt` 的同名回显。接口未返回某字段时，通用方法不会凭空补足证据。需要自有网络层时，请保留请求上下文、体积上限和禁止重试及重定向的策略。常规调用优先使用下方的产品方法或 `Execute`。
 
 - 结构体、`gopay.BodyMap` 和 JSON 对象均经独立副本生成签名，单个请求上限 4 MiB。
 - `ExtendInfos` 可以补充通知地址、产品参数等字段。重复键、大小写别名、覆盖已有字段和从扩展字段注入商户号、金额或签名会在发送前返回错误。
@@ -93,7 +96,7 @@ result, err := client.QuickpayFrontpay(ctx, huifu.QuickpayFrontpayRequest{
 
 ## 回调验签
 
-汇付异步回调通常包含 `sign` 和 `resp_data`。`VerifyCallback` 会对 `resp_data` 的原始 JSON 文本验签，保留金额尾零和嵌套字段顺序，再校验 `huifu_id` 是否属于当前客户端。
+交易 `notify_url` 的 JSON 正文用 `VerifyCallback`，表单正文用 `VerifyFormCallback`。表单入口只解码一次，限制为 1 MiB。请传入原始 POST 正文，不要合并 URL 参数。两种入口都验证 `resp_data` 的原文和签名内商户号。独立的事件 Webhook 使用另一套终端密钥与协议，不能混用。
 
 ```go
 notify, err := client.VerifyCallback(rawBody)
@@ -104,6 +107,8 @@ if notify.IsPaySuccess() {
     // 业务层继续核对订单号、金额、原请求日期和本地幂等状态。
 }
 ```
+
+`IsPaySuccess` 只判断签名内的业务响应码和 `trans_stat=S`。外层 `resp_code`（例如 `10000`）只作诊断。支付、退款和解冻通知应使用独立入口，并核对本地保存的订单信息。聚合支付通知在业务已可靠接收后按协议返回 `RECV_ORD_ID_` 拼接原请求流水号，SDK 不代发确认。
 
 如果业务已经从外层回调中取出了原始 `resp_data` 和 `sign`，可以直接调用 `VerifyDataSignature`。不要把 `resp_data` 解析成 `map[string]any` 后重新序列化再验签。
 
