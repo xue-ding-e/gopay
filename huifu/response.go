@@ -56,7 +56,7 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	if err != nil || sign == "" {
 		return nil, &SignatureError{Message: "响应签名无效"}
 	}
-	data, err := c.signedData(outer["data"], sign)
+	data, err := c.signedData(outer["data"], sign, c.responseSignMode)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +66,13 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	}, nil
 }
 
-func (c *Client) signedData(raw []byte, sign string) (map[string]any, error) {
-	if err := c.VerifyDataSignature(raw, sign); err != nil {
+func (c *Client) signedData(raw []byte, sign, mode string) (map[string]any, error) {
+	if mode == ResponseSignSorted {
+		source, err := sortedResponse(raw)
+		if err != nil || !c.verifyContent(sign, string(source)) {
+			return nil, &SignatureError{Message: "同步data排序验签失败"}
+		}
+	} else if err := c.VerifyDataSignature(raw, sign); err != nil {
 		return nil, err
 	}
 	var data map[string]any

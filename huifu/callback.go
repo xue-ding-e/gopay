@@ -72,7 +72,7 @@ func (c *Client) verifyCallback(m map[string]json.RawMessage) (*AsyncNotify, err
 		}
 		raw = json.RawMessage(v)
 	}
-	data, err := c.signedData(raw, sign)
+	data, err := c.signedData(raw, sign, ResponseSignRaw)
 	if err != nil {
 		return nil, err
 	}

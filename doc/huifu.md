@@ -33,6 +33,8 @@ RSA 支持单个 PEM、DER 或 Base64 DER，商户私钥可为 PKCS#1 或 PKCS#8
 
 ## 分开构造请求和校验响应
 
+默认按 BSPay Go SDK 校验同步 `data` 原文。需要使用汇付 V2 指南的字段排序时，在初始化配置中显式指定 `ResponseSignMode: huifu.ResponseSignSorted`。该选项不改变通知原文。参见[验签模式与原文](huifu_protocols.md#原始-json-验签)。
+
 `BuildRequest(ctx, path, request)` 返回带签名的 `*http.Request`，不发送网络请求。`VerifyResponse(raw)` 接收 HTTP 200 的完整原始 JSON。`VerifyResponseFor(request, raw)` 和 `Execute` 还会核对商户、请求日期、请求流水、原单字段、`trans_amt` 和 `ord_amt` 的同名回显。接口未返回某字段时，通用方法不会凭空补足证据。需要自有网络层时，请保留请求上下文、体积上限和禁止重试及重定向的策略。常规调用优先使用下方的产品方法或 `Execute`。
 
 - 结构体、`gopay.BodyMap` 和 JSON 对象均经独立副本生成签名，单个请求上限 4 MiB。

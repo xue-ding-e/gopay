@@ -26,7 +26,7 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Verifier{client: Client{ProductID: strings.TrimSpace(cfg.ProductID), SysID: strings.TrimSpace(cfg.SysID), huifuID: cfg.HuifuID, keys: keys}}, nil
+	return &Verifier{client: Client{ProductID: strings.TrimSpace(cfg.ProductID), SysID: strings.TrimSpace(cfg.SysID), huifuID: cfg.HuifuID, keys: keys, responseSignMode: cfg.ResponseSignMode}}, nil
 }
 
 // VerifyDataSignature 验证单个原始数据对象。

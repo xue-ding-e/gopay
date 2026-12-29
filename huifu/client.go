@@ -19,6 +19,9 @@ const (
 	SignTypeRSA = BsPaySdk.SIGN_TYPE_RSA
 	SignTypeSM2 = BsPaySdk.SIGN_TYPE_SM2
 
+	ResponseSignRaw    = "raw"    // BSPay Go SDK v1.0.36 的同步 data 原文
+	ResponseSignSorted = "sorted" // 斗拱 V2 开发指南的同步字段排序
+
 	// ProductionBaseURL is Huifu's production API host.
 	ProductionBaseURL = BsPaySdk.BASE_API_URL_V2
 	// TestBaseURL is Huifu's integration environment host.
@@ -45,16 +48,19 @@ type Config struct {
 	Sm2MerchantPrivateKey string
 	Sm2HuifuPublicKey     string
 	SignType              string
+	// ResponseSignMode 仅对同步应答生效。空值沿用 raw，不按验签结果自动切换。
+	ResponseSignMode string
 
 	HTTPClient *http.Client
 }
 
 // Client is a Huifu protocol client. Configure it before concurrent use.
 type Client struct {
-	ProductID string
-	SysID     string
-	baseURL   string
-	huifuID   string
+	ProductID        string
+	SysID            string
+	baseURL          string
+	huifuID          string
+	responseSignMode string
 
 	keys       *signKeys
 	httpClient *http.Client
@@ -104,6 +110,9 @@ func (cfg Config) validateIdentity() error {
 	if cfg.SignType != "" && cfg.SignType != SignTypeRSA && cfg.SignType != SignTypeSM2 {
 		return errors.New("汇付签名类型无效")
 	}
+	if cfg.ResponseSignMode != "" && cfg.ResponseSignMode != ResponseSignRaw && cfg.ResponseSignMode != ResponseSignSorted {
+		return errors.New("汇付同步验签模式无效")
+	}
 	return nil
 }
 
@@ -132,12 +141,13 @@ func NewClient(cfg Config) (*Client, error) {
 	httpClient := huifuHTTPClient(cfg.HTTPClient)
 
 	return &Client{
-		ProductID:  strings.TrimSpace(cfg.ProductID),
-		SysID:      strings.TrimSpace(cfg.SysID),
-		baseURL:    baseURL,
-		huifuID:    cfg.HuifuID,
-		keys:       keys,
-		httpClient: httpClient,
+		ProductID:        strings.TrimSpace(cfg.ProductID),
+		SysID:            strings.TrimSpace(cfg.SysID),
+		baseURL:          baseURL,
+		huifuID:          cfg.HuifuID,
+		responseSignMode: cfg.ResponseSignMode,
+		keys:             keys,
+		httpClient:       httpClient,
 	}, nil
 }
 

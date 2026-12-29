@@ -121,6 +121,15 @@ sequenceDiagram
 
 ## 原始 JSON 验签
 
+汇付的[开发指南](https://paas.huifu.com/open/doc/guide/#/api_v2jqyq)对 V2 同步返回要求按参数名排序，异步返回无须排序。[BSPay Go SDK v1.0.36](https://github.com/huifurepo/bspay-go-sdk/blob/v1.0.36/BsPaySdk/http.go)采用原始 `data` 字节。[官方 PHP 工具](https://github.com/huifurepo/bspay-php-sdk/blob/master/BsPaySdk/core/BsPayTools.php)另有 `verifySign_sort`。按产品联调证据固定选择一种模式。
+
+| `Config.ResponseSignMode` | 同步验签原文 | 使用边界 |
+| --- | --- | --- |
+| 空或 `ResponseSignRaw` | `data` 原始 JSON，保留与 Go SDK 兼容的 HTML 转义处理 | 默认，保留旧客户端行为 |
+| `ResponseSignSorted` | `data` 第一层按 ASCII 字典序排列并紧凑编码。数值保留尾零，嵌套 JSON 字符串不重排 | 仅限要求此规则的同步接口 |
+
+`NewClient` 和 `NewVerifier` 共用同一配置。两种模式都不自动回退。`Response.DataRaw` 保留平台原始数据。`VerifyCallback` 和 `VerifyFormCallback` 始终校验原始 `resp_data`，不使用同步排序。`VerifyDataSignature` 是独立原文入口。同一份签名样本在两种模式之间的差异见[RSA 和 SM2 测试](../huifu/sign_test.go)。
+
 回调和同步响应中的 `data` 可能包含金额尾零、嵌套 JSON 和扩展字段。验签前不能把 `data` 解析到 `map[string]any` 后重新序列化。调用 `VerifyDataSignature` 或 `VerifyCallback` 时直接传原始响应字节，业务再核对原订单和金额。
 
 ```mermaid
