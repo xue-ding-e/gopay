@@ -194,3 +194,45 @@ func TestRemitProductAndExplicitRejections(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyCloseCommand(t *testing.T) {
+	t.Setenv("GOPAY_HUIJU_API_KEY", "fixture-secret")
+	args := strings.Fields("huiju legacy-close --merchant-no M --order-no O --product ALIPAY_NATIVE --transaction T")
+	for _, tc := range []struct {
+		code string
+		exit int
+	}{{"100", 0}, {"101", 4}, {"10083003", 4}} {
+		res := online(t, args, "", func(r *http.Request) *http.Response {
+			if r.URL.String() != "https://www.joinpay.com/trade/closeOrder.action" || r.ParseForm() != nil || r.PostForm.Has("p0_Version") || r.PostForm.Get("p4_TrxNo") != "T" {
+				t.Fatal("mixed closing protocols")
+			}
+			return reply(r, joinReply(t, `{"r1_MerchantNo":"M","ra_Status":"100","rb_Code":"`+tc.code+`"}`, "M100"+tc.code))
+		}, tc.exit)
+		if res.Accepted != (tc.exit == 0) || res.Outcome == "closed" {
+			t.Fatal("unverified closure")
+		}
+	}
+	args[7] = "WEIXIN_APP3"
+	invoke(t, runner{}, args, "", 2)
+}
+
+func TestNoFallbackAcrossCloseVersions(t *testing.T) {
+	t.Setenv("GOPAY_HUIJU_API_KEY", "fixture-secret")
+	calls := 0
+	r := runner{stateDir: privateDir(t), transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		calls++
+		return reply(req, "unverified"), nil
+	})}
+	for i, name := range []string{"legacy-close", "aggregate-close"} {
+		args := strings.Fields("huiju " + name + " --merchant-no M --order-no O --product WEIXIN_NATIVE")
+		p := invoke(t, r, args, "", 0)
+		live := append(args, "--live", "--confirm", p.Confirmation)
+		result := invoke(t, r, live, "", 4+i)
+		if result.Sent != (i == 0) {
+			t.Fatal("cross-product replay")
+		}
+	}
+	if calls != 1 {
+		t.Fatal("unexpected close retry")
+	}
+}

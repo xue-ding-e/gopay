@@ -17,6 +17,7 @@ func huijuCommands() []command {
 		{"huiju aggregate-prepay", submit, "聚合预支付，按产品保存调起参数", order + " product product-name product-desc trade-merchant-no notify-url request-file launch-file", prepareAggregate},
 		{"huiju aggregate-query", query, "查原支付订单并核对金额及可选产品", order + " product transaction", prepareAggregate},
 		{"huiju aggregate-notify", verify, "按 2.6 验签聚合支付原始通知", order + " product transaction request-file", prepareAggregate},
+		{"huiju legacy-close", submit, "按旧 V1.2 协议关闭微信或支付宝订单，原单仍需查证", auth + " order-no product transaction", prepareAggregate},
 		{"huiju aggregate-close", submit, "提交未付款订单关单请求，随后查原单", auth + " order-no product", prepareAggregate},
 		{"huiju refund-submit", submit, "按独立退款号申请聚合退款", refund + " order-no reason notify-url funds-account", prepareAggregate},
 		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction", prepareAggregate},
@@ -46,7 +47,7 @@ func prepareAggregate(c *call) error {
 		return invalid("choose one JoinPay signing profile: MD5 or RSA")
 	}
 	c.scope, c.Reference, c.Product = "payment", a["order-no"], a["product"]
-	if c.name != "huiju aggregate-close" {
+	if c.name != "huiju aggregate-close" && c.name != "huiju legacy-close" {
 		c.Amount, c.Unit = a["amount"], "yuan"
 		if !validYuan(c.Amount) {
 			return invalid("amount must be positive yuan with two decimal places")
@@ -91,6 +92,11 @@ func prepareAggregate(c *call) error {
 		if err := huiju.ValidateAggregatePrepay(c.merchant, order); err != nil {
 			return err
 		}
+	case "huiju legacy-close":
+		c.host, c.scope = "www.joinpay.com", "close"
+		if err := huiju.ValidateLegacyClose(c.Reference, c.Product, a["transaction"]); err != nil {
+			return err
+		}
 	case "huiju aggregate-close":
 		c.scope = "close"
 		if c.Product == "" {
@@ -131,6 +137,12 @@ func prepareAggregate(c *call) error {
 				ev.launch = map[string]string{"rc_Result": v["rc_Result"], "rd_Pic": v["rd_Pic"]}
 			}
 			return ev, nil
+		case "huiju legacy-close":
+			v, err := client.LegacyClose(ctx, c.Reference, c.Product, a["transaction"])
+			if err != nil {
+				return evidence{}, err
+			}
+			return evidence{Outcome: "accepted", ReturnCode: v["rb_Code"], Status: v["ra_Status"]}, nil
 		case "huiju aggregate-close":
 			if err := client.AggregateClose(ctx, c.Reference, c.Product); err != nil {
 				return evidence{}, err

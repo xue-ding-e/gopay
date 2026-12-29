@@ -71,7 +71,7 @@ func (cmd command) required(k string) bool {
 	case "operation":
 		return cmd.name == "huiju agreement-query"
 	case "product":
-		return cmd.name == "huiju aggregate-close" || cmd.name == "huiju netbank-query" || cmd.name == "huiju netbank-notify"
+		return cmd.name == "huiju legacy-close" || cmd.name == "huiju aggregate-close" || cmd.name == "huiju netbank-query" || cmd.name == "huiju netbank-notify"
 	case "notify-url":
 		switch cmd.name {
 		case "yeepay cashier-order", "yeepay aggregate-prepay", "huiju fastpay-refund-submit", "huiju netbank-refund-submit", "huiju netbank-prepay",
@@ -162,6 +162,8 @@ func (h *commandHelp) describe(provider string) {
 		add("提供 --refunded-amount 时必须同时提供 --original-amount。")
 	case "yeepay refund-query", "yeepay refund-notify":
 		add("--transaction 是平台支付单号，--refund-transaction 是平台退款单号。")
+	case "huiju legacy-close":
+		add("使用 V1.2 附录列出的原支付产品码。签名应答不回显原单，请按原支付协议查证。")
 	case "huiju refund-submit":
 		add("默认 2.4，--version 2.3 必须提供 --notify-url。")
 	case "huiju refund-query", "huiju refund-notify":

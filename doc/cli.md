@@ -135,10 +135,12 @@ gopay yeepay order-query --profile ./yeepay.json --order-no PAY_01 --amount 0.01
 gopay huiju aggregate-prepay --merchant-no DEMO --order-no PAY_02 --trade-merchant-no SHOP --product WEIXIN_NATIVE --product-name 商品 --amount 0.01 --launch-file ./qr.json
 gopay huiju aggregate-query --merchant-no DEMO --order-no PAY_02 --amount 0.01 --product WEIXIN_NATIVE
 gopay huiju aggregate-close --merchant-no DEMO --order-no PAY_02 --product WEIXIN_NATIVE
+gopay huiju legacy-close --merchant-no DEMO --order-no OLD_01 --product ALIPAY_NATIVE
 ```
 
 - 易宝 `aggregate-prepay` 与 `cashier-order` 使用同一组收款参数。聚合另传 `--request-file`，其中包含 `channel`、`payWay`、`scene` 和 `userIp`。收银台链接保存为 `cashierUrl`，聚合支付参数保存为 `prePayTn`。
 - 汇聚聚合可用 `--request-file` 提供产品扩展字段，如 `q5_OpenId` 和 `q7_AppId`。调起资料采用 `rc_Result` 和 `rd_Pic`。关单受理后查原单。查单可追加 `--transaction` 核对已保存的平台流水。
+- `legacy-close` 只操作原始 V1.2 `.action` 的微信或支付宝订单。可选 `--transaction` 传原平台流水。旧接口应答不回显原单，通过后仍要按原协议查证。`aggregate-close` 用于 `tradeRt`，两种关单命令不做失败切换。
 - 把上面命令的 `--launch-file` 放在已经建好的私有目录。命令只负责保存调起信息，不会打开浏览器或消费链接。
 
 ### 易宝关单
