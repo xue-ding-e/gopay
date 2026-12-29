@@ -1,4 +1,4 @@
-// Package gopaycli implements the operator-facing GoPay command line.
+// Package gopaycli 将 GoPay 的支付接口暴露为独立、可脚本调用的命令。
 package gopaycli
 
 import (
@@ -6,418 +6,375 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
-	"os"
+	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/huiju"
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/yeepay"
 )
 
-type cli struct {
-	ctx context.Context
-	out io.Writer
-	err io.Writer
+type operation string
+
+const (
+	routed   operation = "by-path"
+	validate operation = "validate"
+	query    operation = "query"
+	submit   operation = "submit"
+	verify   operation = "verify"
+)
+
+type command struct {
+	name    string
+	kind    operation
+	summary string
+	flags   string
+	prepare func(*call) error
 }
 
-type commandResult struct {
-	Command    string            `json:"command"`
-	Provider   string            `json:"provider"`
-	Mode       string            `json:"mode"`
-	Live       bool              `json:"live"`
-	MerchantNo string            `json:"merchantNo,omitempty"`
-	OrderNo    string            `json:"orderNo,omitempty"`
-	RequestNo  string            `json:"requestNo,omitempty"`
-	Amount     string            `json:"amount,omitempty"`
-	Product    string            `json:"product,omitempty"`
-	Status     string            `json:"status,omitempty"`
-	ReturnCode string            `json:"returnCode,omitempty"`
-	Accepted   bool              `json:"accepted"`
-	Unknown    bool              `json:"unknown"`
-	Evidence   map[string]string `json:"evidence,omitempty"`
+type runner struct {
+	in        io.Reader
+	out       io.Writer
+	transport http.RoundTripper
+	stateDir  string
 }
 
-type payoutOptions struct {
-	merchantNo          string
-	parentMerchantNo    string
-	requestNo           string
-	amount              string
-	receiveType         string
-	receiverAccountNo   string
-	receiverAccountName string
-	bankAccountType     string
-	receiverBankCode    string
-	branchBankCode      string
-	notifyURL           string
-	appKey              string
-	merchantPrivateFile string
-	platformPublicFile  string
-	serverRoot          string
-	live                bool
-	confirm             string
-	timeout             time.Duration
+type call struct {
+	command
+	args    map[string]string
+	timeout time.Duration
+	body    []byte
+	notice  []byte
+	host    string
+	plan
+	execute func(context.Context, *http.Client) (evidence, error)
 }
 
-type aggregateOptions struct {
-	merchantNo      string
-	apiKeyFile      string
-	apiKeyEnv       string
-	serverRoot      string
-	orderNo         string
-	amount          string
-	product         string
-	productName     string
-	productDesc     string
-	notifyURL       string
-	tradeMerchantNo string
-	live            bool
-	confirm         string
-	timeout         time.Duration
+// 仅 plan 中的公开字段可进入标准输出。私密参数留在本次调用内。
+type plan struct {
+	Command             string    `json:"command"`
+	Provider            string    `json:"provider"`
+	Environment         string    `json:"environment"`
+	Action              operation `json:"action"`
+	MerchantFingerprint string    `json:"merchantFingerprint,omitempty"`
+	Reference           string    `json:"reference,omitempty"`
+	Amount              string    `json:"amount,omitempty"`
+	Unit                string    `json:"unit,omitempty"`
+	Product             string    `json:"product,omitempty"`
+	merchant            string
+	scope               string
+}
+type evidence struct {
+	Outcome     string `json:"outcome"`
+	Status      string `json:"status,omitempty"`
+	ReturnCode  string `json:"returnCode,omitempty"`
+	Transaction string `json:"transaction,omitempty"`
+	Remaining   string `json:"remaining,omitempty"`
+	RecordCount *int   `json:"recordCount,omitempty"`
+	IsReversed  bool   `json:"isReversed,omitempty"`
+	LaunchSaved bool   `json:"launchSaved,omitempty"`
+	launch      map[string]string
+}
+type result struct {
+	plan
+	evidence
+	Mode         string `json:"mode"`
+	Live         bool   `json:"live"`
+	Valid        bool   `json:"valid"`
+	Sent         bool   `json:"sent"`
+	Accepted     bool   `json:"accepted"`
+	Unknown      bool   `json:"unknown"`
+	Confirmation string `json:"confirmation,omitempty"`
+	Error        string `json:"error,omitempty"`
 }
 
-// Run executes one CLI invocation. It writes only JSON to out on success.
-func Run(ctx context.Context, args []string, out, errOut io.Writer) error {
-	if ctx == nil {
-		return errors.New("context is required")
+type commandError struct {
+	code    int
+	message string
+}
+
+func (e *commandError) Error() string { return e.message }
+
+// ExitCode 区分调用失败、参数错误、渠道终态失败、结果未知和本地提交保护。
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
 	}
-	if out == nil {
-		return errors.New("output is required")
+	var e *commandError
+	if errors.As(err, &e) {
+		return e.code
 	}
-	if errOut == nil {
-		errOut = io.Discard
+	return 1
+}
+
+func invalid(message string) error { return &commandError{2, message} }
+
+func commands() []command {
+	return slices.Concat(yeepayCommands(), huijuCommands(), huifuCommands(), shouxinyiCommands())
+}
+
+// Run 向标准输出写一份 JSON。错误不包含输入原文、密钥、上游报文或文件路径。
+func Run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+	return (runner{in: in, out: out}).run(ctx, args)
+}
+
+func (r runner) run(ctx context.Context, args []string) error {
+	if ctx == nil || r.out == nil {
+		return invalid("context and output are required")
 	}
-	c := &cli{ctx: ctx, out: out, err: errOut}
 	if len(args) == 0 {
-		return usageError()
+		return r.help(nil)
 	}
-	switch args[0] {
-	case "help", "-h", "--help":
-		return c.writeHelp()
-	case "version":
-		return c.writeJSON(map[string]string{"version": gopay.Version})
-	case "yeepay":
-		return c.runYeepay(args[1:])
-	case "huiju":
-		return c.runHuiju(args[1:])
-	case "huifu":
-		return c.runHuifu(args[1:])
-	case "shouxinyi":
-		return c.runShouxinyi(args[1:])
-	default:
-		return fmt.Errorf("unknown command %q", args[0])
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		return r.write(map[string]string{"version": gopay.Version})
 	}
+	if args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		return r.help(args[1:])
+	}
+	if len(args) == 1 {
+		return r.help(args)
+	}
+	if args[len(args)-1] == "--help" || args[len(args)-1] == "-h" {
+		return r.help(args[:len(args)-1])
+	}
+	var c call
+	for _, cmd := range commands() {
+		if cmd.name == args[0]+" "+args[1] && !strings.ContainsAny(args[0]+args[1], " \r\n\t") {
+			c.command = cmd
+			c.Provider = args[0]
+			c.Command = cmd.name
+			c.Environment = "production"
+			break
+		}
+	}
+	if c.prepare == nil {
+		return r.fail(result{}, invalid("unknown command, see gopay help"))
+	}
+	if err := c.parse(args[2:]); err != nil {
+		return r.fail(result{}, err)
+	}
+	if ctx.Err() != nil {
+		return r.fail(result{}, invalid("cancelled before execution"))
+	}
+	if err := c.loadProfile(); err != nil {
+		return r.fail(result{}, err)
+	}
+	if path := c.args["request-file"]; path != "" {
+		b, err := r.read(path, requestLimit)
+		if err != nil {
+			return r.fail(result{}, invalid("cannot read bounded request input"))
+		}
+		c.body = b
+	}
+	if containsOption(c.command.flags, "notify-file") {
+		path := c.args["notify-file"]
+		if path == "" || path == "-" && c.args["request-file"] == "-" {
+			return r.fail(result{}, invalid("separate notification and request inputs are required"))
+		}
+		b, err := r.read(path, requestLimit)
+		if err != nil {
+			return r.fail(result{}, invalid("cannot read notification input"))
+		}
+		c.notice = b
+	}
+	if err := c.prepare(&c); err != nil {
+		return r.fail(result{}, err)
+	}
+	c.Action = c.kind
+	c.MerchantFingerprint = hash([]byte(c.Provider + "\x00" + c.merchant))[:12]
+	if c.kind != submit && (c.args["confirm"] != "" || c.args["launch-file"] != "") {
+		return r.fail(result{}, invalid("unexpected submission flags"))
+	}
+	if path := c.args["launch-file"]; path != "" {
+		if !safeLaunchPath(path) {
+			return r.fail(result{}, invalid("use a new launch file in an existing private directory"))
+		}
+	}
+	return r.perform(ctx, &c)
 }
 
-func (c *cli) runYeepay(args []string) error {
+func (cmd command) options() []string {
+	flags := append(strings.Fields(cmd.flags), "profile")
+	if cmd.kind == validate || cmd.kind == verify {
+		return flags
+	}
+	flags = append(flags, "live", "dry-run", "timeout")
+	if cmd.kind == submit {
+		flags = append(flags, "confirm")
+	}
+	return flags
+}
+
+func (c *call) parse(args []string) error {
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	c.args = make(map[string]string)
+	for _, name := range c.options() {
+		set := func(value string) error {
+			if _, used := c.args[name]; used || value == "" || strings.HasPrefix(value, "--") || strings.TrimSpace(value) != value || strings.ContainsAny(value, "\r\n\x00") {
+				return invalid("invalid or duplicate flag")
+			}
+			c.args[name] = value
+			return nil
+		}
+		if name == "live" || name == "dry-run" {
+			fs.BoolFunc(name, "", func(v string) error {
+				if v != "true" {
+					return invalid("invalid switch")
+				}
+				return set(v)
+			})
+		} else {
+			fs.Func(name, "", set)
+		}
+	}
+	if fs.Parse(args) != nil || fs.NArg() != 0 {
+		return invalid("invalid, duplicate or unexpected argument, see command --help")
+	}
+	if c.args["live"] != "" && c.args["dry-run"] != "" || c.args["confirm"] != "" && c.args["live"] == "" {
+		return invalid("incompatible execution flags")
+	}
+	c.timeout = 30 * time.Second
+	if raw := c.args["timeout"]; raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < time.Second || d > 5*time.Minute {
+			return invalid("timeout must be 1s to 5m")
+		}
+		c.timeout = d
+	}
+	return nil
+}
+
+func containsOption(options, flag string) bool { return slices.Contains(strings.Fields(options), flag) }
+
+func (r runner) help(args []string) error {
+	var list []string
 	if len(args) == 0 {
-		return errors.New("yeepay requires payout-submit, payout-query, or payout-validate")
+		list = append(list, "version", "help")
 	}
-	switch args[0] {
-	case "payout-validate":
-		return c.yeepayPayout(args[1:], false, false)
-	case "payout-submit":
-		return c.yeepayPayout(args[1:], true, false)
-	case "payout-query":
-		return c.yeepayPayout(args[1:], false, true)
+	for _, cmd := range commands() {
+		switch len(args) {
+		case 0:
+			list = append(list, cmd.name)
+		case 1:
+			if strings.HasPrefix(cmd.name, args[0]+" ") {
+				list = append(list, cmd.name)
+			}
+		case 2:
+			if strings.Join(args, " ") == cmd.name {
+				return r.write(struct {
+					Command string    `json:"command"`
+					Action  operation `json:"action"`
+					Summary string    `json:"summary"`
+					Options []string  `json:"options"`
+				}{cmd.name, cmd.kind, cmd.summary, cmd.options()})
+			}
+		}
+	}
+	if len(list) == 0 {
+		return r.fail(result{}, invalid("unknown command, see gopay help"))
+	}
+	return r.write(struct {
+		Name     string   `json:"name"`
+		Commands []string `json:"commands"`
+		Safety   string   `json:"safety"`
+	}{"gopay", list, "默认离线校验。联网查询加 --live，提交另需 --confirm 和本次计划摘要。敏感资料使用 --request-file 文件或 - 标准输入。"})
+}
+
+func (r runner) write(value any) error {
+	enc := json.NewEncoder(r.out)
+	if err := enc.Encode(value); err != nil {
+		return &commandError{1, "cannot write command result"}
+	}
+	return nil
+}
+
+func (r runner) fail(res result, err error) error {
+	var e *commandError
+	if !errors.As(err, &e) {
+		e = &commandError{2, "invalid provider parameters"}
+	}
+	if res.Outcome == "" {
+		res.Outcome = "not_sent"
+	}
+	res.Error = e.message
+	if err := r.write(res); err != nil {
+		return err
+	}
+	return e
+}
+
+func (r runner) perform(ctx context.Context, c *call) error {
+	res := result{plan: c.plan, Mode: "dry-run", Valid: true}
+	res.Outcome = "validated"
+	if c.kind == submit {
+		if c.scope == "" || c.Reference == "" || c.merchant == "" {
+			return r.fail(result{}, invalid("missing submission identity"))
+		}
+		if c.args["live"] == "" {
+			res.Confirmation = c.digest()
+		} else if c.args["confirm"] != c.digest() {
+			res.Outcome = "blocked"
+			return r.fail(res, invalid("use --live --confirm with the exact dry-run digest"))
+		}
+	}
+	if c.kind == validate || (c.kind != verify && c.args["live"] == "") {
+		return r.write(res)
+	}
+	if c.execute == nil || c.kind == routed {
+		return r.fail(result{}, invalid("unsupported command"))
+	}
+	if c.kind == verify {
+		res.Mode = "verify"
+	} else {
+		res.Mode = "live"
+		res.Live = true
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	tx := newTransport(r, c)
+	ev, err := c.execute(ctx, &http.Client{Transport: tx, Timeout: c.timeout})
+	res.Sent = tx.sent
+	if tx.blocked != "" {
+		res.Outcome = "blocked"
+		return r.fail(res, &commandError{5, tx.blocked})
+	}
+	if err != nil {
+		if res.Sent {
+			res.Outcome = "unknown"
+			res.Unknown = true
+			return r.fail(res, &commandError{4, "result unconfirmed, query the original reference before any further action"})
+		}
+		if c.kind == verify {
+			res.Outcome = "unverified"
+			return r.fail(res, &commandError{4, "callback could not be verified against the original request"})
+		}
+		res.Outcome = "not_sent"
+		return r.fail(res, invalid("client configuration or request rejected before dispatch"))
+	}
+	if !validEvidence(ev) || c.kind != verify && !res.Sent {
+		res.Outcome = "unknown"
+		res.Unknown = true
+		return r.fail(res, &commandError{4, "incomplete provider evidence"})
+	}
+	res.evidence = ev
+	switch ev.Outcome {
+	case "accepted":
+		res.Accepted = true
+	case "succeeded", "pending", "closed", "observed":
+	case "failed", "cancelled", "reversed", "rejected":
+		return r.fail(res, &commandError{3, "provider reports a negative result"})
 	default:
-		return fmt.Errorf("unknown yeepay command %q", args[0])
+		res.Outcome = "unknown"
+		res.Unknown = true
+		return r.fail(res, &commandError{4, "unexpected provider result"})
 	}
-}
-
-func (c *cli) runHuiju(args []string) error {
-	if len(args) == 0 {
-		return errors.New("huiju requires aggregate-query or aggregate-prepay")
-	}
-	switch args[0] {
-	case "aggregate-query":
-		return c.huijuAggregate(args[1:], false)
-	case "aggregate-prepay":
-		return c.huijuAggregate(args[1:], true)
-	case "remit-submit":
-		return c.huijuRemit(args[1:], true)
-	case "remit-query":
-		return c.huijuRemit(args[1:], false)
-	default:
-		return fmt.Errorf("unknown huiju command %q", args[0])
-	}
-}
-
-func (c *cli) yeepayPayout(args []string, submit, query bool) error {
-	var opt payoutOptions
-	flags := flag.NewFlagSet("gopay yeepay", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	flags.StringVar(&opt.merchantNo, "merchant-no", "", "merchant number")
-	flags.StringVar(&opt.parentMerchantNo, "parent-merchant-no", "", "parent merchant number")
-	flags.StringVar(&opt.requestNo, "request-no", "", "immutable provider request number")
-	flags.StringVar(&opt.amount, "amount", "", "amount in yuan with two decimals")
-	flags.StringVar(&opt.receiveType, "receive-type", "REAL_TIME", "provider receive type")
-	flags.StringVar(&opt.receiverAccountNo, "receiver-account-no", "", "receiver account")
-	flags.StringVar(&opt.receiverAccountName, "receiver-account-name", "", "receiver name")
-	flags.StringVar(&opt.bankAccountType, "bank-account-type", "", "bank account type")
-	flags.StringVar(&opt.receiverBankCode, "receiver-bank-code", "", "receiver bank code")
-	flags.StringVar(&opt.branchBankCode, "branch-bank-code", "", "branch bank code")
-	flags.StringVar(&opt.notifyURL, "notify-url", "", "HTTPS notification URL")
-	flags.StringVar(&opt.appKey, "app-key", "", "YOP app key")
-	flags.StringVar(&opt.merchantPrivateFile, "merchant-private-key-file", "", "merchant RSA private key file")
-	flags.StringVar(&opt.platformPublicFile, "platform-public-key-file", "", "YOP platform RSA public key file")
-	flags.StringVar(&opt.serverRoot, "server-root", "", "YOP server root")
-	flags.BoolVar(&opt.live, "live", false, "allow one real network operation")
-	flags.StringVar(&opt.confirm, "confirm", "", "must equal LIVE for a financial submit")
-	flags.DurationVar(&opt.timeout, "timeout", 30*time.Second, "operation timeout")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() != 0 {
-		return errors.New("unexpected positional arguments")
-	}
-	if opt.merchantNo == "" || opt.requestNo == "" {
-		return errors.New("--merchant-no and --request-no are required")
-	}
-	if opt.timeout <= 0 || opt.timeout > 5*time.Minute {
-		return errors.New("--timeout must be between 1s and 5m")
-	}
-	if query {
-		if !opt.live {
-			return c.writeJSON(commandResult{Command: "yeepay payout-query", Provider: "yeepay", Mode: "dry-run", RequestNo: opt.requestNo})
+	if file := c.args["launch-file"]; file != "" {
+		if len(ev.launch) == 0 || saveLaunch(file, ev.launch) != nil {
+			return r.fail(res, &commandError{1, "launch data unavailable, do not repeat the submission"})
 		}
-		return c.executeYeepayQuery(opt)
+		res.LaunchSaved = true
 	}
-	params := map[string]string{
-		"requestNo": opt.requestNo, "orderAmount": opt.amount, "receiveType": opt.receiveType,
-		"receiverAccountNo": opt.receiverAccountNo, "receiverAccountName": opt.receiverAccountName,
-		"bankAccountType": opt.bankAccountType, "receiverBankCode": opt.receiverBankCode,
-		"branchBankCode": opt.branchBankCode, "notifyUrl": opt.notifyURL,
-	}
-	if err := yeepay.ValidatePayoutParams(opt.merchantNo, opt.parentMerchantNo, params); err != nil {
-		return fmt.Errorf("payout validation failed: %w", err)
-	}
-	if !submit || !opt.live {
-		command := "yeepay payout-validate"
-		if submit {
-			command = "yeepay payout-submit"
-		}
-		return c.writeJSON(commandResult{Command: command, Provider: "yeepay", Mode: "dry-run", MerchantNo: opt.merchantNo, RequestNo: opt.requestNo, Amount: opt.amount, Accepted: true})
-	}
-	if opt.confirm != "LIVE" {
-		return errors.New("real payout requires --live --confirm LIVE")
-	}
-	return c.executeYeepayPayout(opt, params)
-}
-
-func (c *cli) executeYeepayPayout(opt payoutOptions, params map[string]string) error {
-	privateKey, err := readSecretFile(opt.merchantPrivateFile, "GOPAY_YEEPAY_MERCHANT_PRIVATE_KEY")
-	if err != nil {
-		return err
-	}
-	platformKey, err := readSecretFile(opt.platformPublicFile, "GOPAY_YEEPAY_PLATFORM_PUBLIC_KEY")
-	if err != nil {
-		return err
-	}
-	if opt.appKey == "" {
-		opt.appKey = os.Getenv("GOPAY_YEEPAY_APP_KEY")
-	}
-	if opt.appKey == "" {
-		return errors.New("--app-key or GOPAY_YEEPAY_APP_KEY is required")
-	}
-	client, err := yeepay.NewClient(opt.appKey, opt.merchantNo, opt.parentMerchantNo, privateKey, platformKey, opt.serverRoot)
-	if err != nil {
-		return fmt.Errorf("create yeepay client: %w", err)
-	}
-	ctx, cancel := context.WithTimeout(c.ctx, opt.timeout)
-	defer cancel()
-	raw, err := client.CreatePayoutContext(ctx, params)
-	if err != nil {
-		return c.reportOperationError(commandResult{Command: "yeepay payout-submit", Provider: "yeepay", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: opt.requestNo, Amount: opt.amount}, fmt.Errorf("yeepay payout result is not confirmed: %w", err))
-	}
-	var payout yeepay.PayoutResult
-	if err := json.Unmarshal(raw, &payout); err != nil {
-		return errors.New("yeepay payout response was not a supported JSON object")
-	}
-	return c.writeJSON(commandResult{Command: "yeepay payout-submit", Provider: "yeepay", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: opt.requestNo, Amount: opt.amount, Status: payout.Status, ReturnCode: payout.ReturnCode, Accepted: payout.ReturnCode == "UA00000"})
-}
-
-func (c *cli) executeYeepayQuery(opt payoutOptions) error {
-	privateKey, err := readSecretFile(opt.merchantPrivateFile, "GOPAY_YEEPAY_MERCHANT_PRIVATE_KEY")
-	if err != nil {
-		return err
-	}
-	platformKey, err := readSecretFile(opt.platformPublicFile, "GOPAY_YEEPAY_PLATFORM_PUBLIC_KEY")
-	if err != nil {
-		return err
-	}
-	if opt.appKey == "" {
-		opt.appKey = os.Getenv("GOPAY_YEEPAY_APP_KEY")
-	}
-	if opt.appKey == "" {
-		return errors.New("--app-key or GOPAY_YEEPAY_APP_KEY is required")
-	}
-	client, err := yeepay.NewClient(opt.appKey, opt.merchantNo, opt.parentMerchantNo, privateKey, platformKey, opt.serverRoot)
-	if err != nil {
-		return fmt.Errorf("create yeepay client: %w", err)
-	}
-	ctx, cancel := context.WithTimeout(c.ctx, opt.timeout)
-	defer cancel()
-	raw, err := client.QueryPayoutContext(ctx, opt.requestNo)
-	if err != nil {
-		return c.reportOperationError(commandResult{Command: "yeepay payout-query", Provider: "yeepay", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: opt.requestNo}, fmt.Errorf("yeepay payout query is not confirmed: %w", err))
-	}
-	var payout yeepay.PayoutResult
-	if err := json.Unmarshal(raw, &payout); err != nil {
-		return errors.New("yeepay payout query response was not a supported JSON object")
-	}
-	return c.writeJSON(commandResult{Command: "yeepay payout-query", Provider: "yeepay", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: opt.requestNo, Amount: payout.OrderAmount.String(), Status: payout.Status, ReturnCode: payout.ReturnCode, Accepted: payout.Status == "SUCCESS" && !payout.IsReversed})
-}
-
-func (c *cli) huijuAggregate(args []string, prepay bool) error {
-	var opt aggregateOptions
-	flags := flag.NewFlagSet("gopay huiju", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	flags.StringVar(&opt.merchantNo, "merchant-no", "", "merchant number")
-	flags.StringVar(&opt.apiKeyFile, "api-key-file", "", "merchant API key file")
-	flags.StringVar(&opt.apiKeyEnv, "api-key-env", "GOPAY_HUIJU_API_KEY", "environment variable containing API key")
-	flags.StringVar(&opt.serverRoot, "server-root", "", "tradeRt origin")
-	flags.StringVar(&opt.orderNo, "order-no", "", "immutable merchant order number")
-	flags.StringVar(&opt.amount, "amount", "", "amount in yuan with two decimals")
-	flags.StringVar(&opt.product, "product", "WEIXIN_NATIVE", "trade product code")
-	flags.StringVar(&opt.productName, "product-name", "", "product name")
-	flags.StringVar(&opt.productDesc, "product-desc", "", "product description")
-	flags.StringVar(&opt.notifyURL, "notify-url", "", "HTTPS notification URL")
-	flags.StringVar(&opt.tradeMerchantNo, "trade-merchant-no", "", "registered sub-merchant number")
-	flags.BoolVar(&opt.live, "live", false, "allow one real network operation")
-	flags.StringVar(&opt.confirm, "confirm", "", "must equal LIVE for a payment submit")
-	flags.DurationVar(&opt.timeout, "timeout", 30*time.Second, "operation timeout")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() != 0 {
-		return errors.New("unexpected positional arguments")
-	}
-	if opt.merchantNo == "" || opt.orderNo == "" {
-		return errors.New("--merchant-no and --order-no are required")
-	}
-	if opt.timeout <= 0 || opt.timeout > 5*time.Minute {
-		return errors.New("--timeout must be between 1s and 5m")
-	}
-	if !prepay {
-		if !opt.live {
-			return c.writeJSON(commandResult{Command: "huiju aggregate-query", Provider: "huiju", Mode: "dry-run", MerchantNo: opt.merchantNo, OrderNo: opt.orderNo})
-		}
-		key, err := readSecretFile(opt.apiKeyFile, opt.apiKeyEnv)
-		if err != nil {
-			return err
-		}
-		client, err := newHuijuClient(opt, key)
-		if err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(c.ctx, opt.timeout)
-		defer cancel()
-		evidence, err := client.AggregateQuery(ctx, opt.orderNo)
-		if err != nil {
-			return c.reportOperationError(commandResult{Command: "huiju aggregate-query", Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, OrderNo: opt.orderNo}, fmt.Errorf("huiju aggregate query is not confirmed: %w", err))
-		}
-		return c.writeJSON(commandResult{Command: "huiju aggregate-query", Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, OrderNo: opt.orderNo, Amount: evidence["r3_Amount"], Status: evidence["ra_Status"], ReturnCode: evidence["rb_Code"], Accepted: evidence["ra_Status"] == "100" && evidence["rb_Code"] == "100", Evidence: selectEvidence(evidence, "r0_Version", "r5_TrxNo", "r6_BankTrxNo", "r8_FrpCode", "ra_Status", "rb_Code")})
-	}
-	if opt.amount == "" || opt.productName == "" || opt.productDesc == "" || opt.tradeMerchantNo == "" {
-		return errors.New("aggregate-prepay requires --amount, --product-name, --product-desc, and --trade-merchant-no")
-	}
-	body := huiju.BodyMap{"p2_OrderNo": opt.orderNo, "p3_Amount": opt.amount, "p4_Cur": "1", "p5_ProductName": opt.productName, "p6_ProductDesc": opt.productDesc, "p9_NotifyUrl": opt.notifyURL, "q1_FrpCode": opt.product, "qa_TradeMerchantNo": opt.tradeMerchantNo}
-	if err := huiju.ValidateAggregatePrepay(opt.merchantNo, body); err != nil {
-		return fmt.Errorf("aggregate prepay validation failed: %w", err)
-	}
-	if !opt.live {
-		return c.writeJSON(commandResult{Command: "huiju aggregate-prepay", Provider: "huiju", Mode: "dry-run", MerchantNo: opt.merchantNo, OrderNo: opt.orderNo, Amount: opt.amount, Product: opt.product, Accepted: true})
-	}
-	if opt.confirm != "LIVE" {
-		return errors.New("real aggregate prepay requires --live --confirm LIVE")
-	}
-	key, err := readSecretFile(opt.apiKeyFile, opt.apiKeyEnv)
-	if err != nil {
-		return err
-	}
-	client, err := newHuijuClient(opt, key)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(c.ctx, opt.timeout)
-	defer cancel()
-	evidence, err := client.AggregatePrepay(ctx, body)
-	if err != nil {
-		return c.reportOperationError(commandResult{Command: "huiju aggregate-prepay", Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, OrderNo: opt.orderNo, Amount: opt.amount, Product: opt.product}, fmt.Errorf("huiju aggregate prepay is not confirmed: %w", err))
-	}
-	return c.writeJSON(commandResult{Command: "huiju aggregate-prepay", Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, OrderNo: opt.orderNo, Amount: opt.amount, Product: opt.product, Status: evidence["ra_Code"], ReturnCode: evidence["ra_Code"], Accepted: evidence["ra_Code"] == "100", Evidence: selectEvidence(evidence, "r0_Version", "r6_FrpCode", "r7_TrxNo", "ra_Code")})
-}
-
-func newHuijuClient(opt aggregateOptions, key string) (*huiju.JoinClient, error) {
-	security, err := huiju.NewAggregateMD5(key)
-	if err != nil {
-		return nil, fmt.Errorf("create huiju signing profile: %w", err)
-	}
-	client, err := huiju.NewAggregateClient(opt.merchantNo, security, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create huiju client: %w", err)
-	}
-	if opt.serverRoot != "" {
-		client.BaseURL = opt.serverRoot
-	}
-	return client, nil
-}
-
-func readSecretFile(file, envName string) (string, error) {
-	if file != "" {
-		value, err := os.ReadFile(file)
-		if err != nil {
-			return "", fmt.Errorf("read secret file: %w", err)
-		}
-		if strings.TrimSpace(string(value)) == "" {
-			return "", errors.New("secret file is empty")
-		}
-		return strings.TrimSpace(string(value)), nil
-	}
-	if envName != "" {
-		if value := os.Getenv(envName); value != "" {
-			return strings.TrimSpace(value), nil
-		}
-	}
-	return "", errors.New("secret source is required")
-}
-
-func selectEvidence(input map[string]string, keys ...string) map[string]string {
-	out := make(map[string]string, len(keys))
-	for _, key := range keys {
-		if value := input[key]; value != "" {
-			out[key] = value
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func (c *cli) writeHelp() error {
-	_, err := fmt.Fprintln(c.out, `{"name":"gopay","commands":["version","yeepay payout-validate","yeepay payout-submit","yeepay payout-query","huiju aggregate-query","huiju aggregate-prepay","huiju remit-submit","huiju remit-query","huifu request","shouxinyi transfer-submit","shouxinyi transfer-query"],"safety":"network and financial commands are dry-run by default; live submits require --live --confirm LIVE"}`)
-	return err
-}
-
-func (c *cli) writeJSON(value any) error {
-	encoder := json.NewEncoder(c.out)
-	encoder.SetEscapeHTML(false)
-	return encoder.Encode(value)
-}
-
-func (c *cli) reportOperationError(result commandResult, err error) error {
-	result.Unknown = errors.Is(err, paywire.ErrTransport) || errors.Is(err, context.DeadlineExceeded)
-	if writeErr := c.writeJSON(result); writeErr != nil {
-		return errors.Join(err, writeErr)
-	}
-	return err
-}
-
-func usageError() error {
-	return errors.New("command is required, use version or help")
+	return r.write(res)
 }

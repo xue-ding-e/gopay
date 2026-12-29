@@ -18,7 +18,7 @@ import (
 
 const prefix = "github.com/go-pay/gopay/"
 
-var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "internal/gopaycli", "internal/paycheck", "internal/paywire"}
+var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "cmd/gopay", "internal/gopaycli", "internal/paycheck", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 
 func main() {

@@ -1,183 +1,191 @@
-# GoPay CLI
+# GoPay 命令行
 
-GoPay provides a small operator CLI at `cmd/gopay`. It follows the repository's provider-first layout and emits one JSON object per invocation, which makes it suitable for shell scripts and AI operators.
+`gopay` 是 GoPay 的命令行入口。可在本地校验参数、创建临时收款单、取得调起链接、提交单笔付款、查询原单和通过指定接口申请退款。业务余额、提现审核、补账和重试调度仍由接入方负责。
 
-## Build and run
+## 一、构建与帮助
 
-```bash
-go run ./cmd/gopay version
-go build -o gopay ./cmd/gopay
+在包含四家渠道的 GoPay 源码根目录运行。Windows 可将输出名改为 `gopay.exe`。
+
+```sh
+go build -mod=readonly -trimpath -o gopay ./cmd/gopay
+./gopay version
+./gopay help
+./gopay help huiju
+./gopay yeepay payout-submit --help
 ```
 
-The CLI does not read business databases, does not use application order state, and does not automatically retry payment operations.
+下文用 `gopay` 指代本地二进制。可用 `go run -mod=readonly ./cmd/gopay` 替换它做离线试验。脚本需要区分错误类型时，请直接执行编译后的程序，`go run` 会把子进程的非零退出码映射成自己的错误码。
 
-## Safety model
+## 二、先离线校验
 
-Network and financial commands are dry-run by default. Dry-run validates the request and prints a plan without loading private keys or making a network request.
+以下示例都用合成资料，默认不发送网络请求。执行命令后，标准输出只有一份 JSON。
 
-Financial submit commands require both flags below.
-
-```text
---live --confirm LIVE
+```sh
+gopay huiju aggregate-prepay --merchant-no DEMO --trade-merchant-no SHOP --order-no DEMO_01 --amount 0.01 --product-name 商品 --product WEIXIN_NATIVE
+gopay yeepay cashier-order --merchant-no DEMO --order-no DEMO_02 --amount 0.01 --goods-name 商品 --notify-url https://merchant.invalid/notify
 ```
 
-`--live` alone is rejected for submit operations. A live submit sends one request with the supplied immutable request number. The CLI does not create a second request number or retry after an unknown result. Private keys are read from files or environment variables and are never printed in JSON output.
+| 字段 | 如何使用 |
+| --- | --- |
+| `mode`、`action` | `dry-run` 为离线计划，`live` 为联网模式，`verify` 为本地通知验证。操作分别为 `validate`、`query`、`submit` 或 `verify` |
+| `valid`、`sent` | 前者表示参数通过校验，后者表示已进入 HTTP 传输。服务器可能还没收到请求 |
+| `reference`、`amount`、`unit` | 本次核对的请求标识、期望金额与单位。金额为字符串。首信易使用 `--amount-fen 1`，其他渠道使用 `--amount 0.01` |
+| `environment`、`merchantFingerprint` | 目标环境和商户标识摘要。先核对商户配置，摘要仅供区分配置 |
+| `confirmation` | 离线提交计划的摘要。核对本次操作后，才可将原值作为 `--confirm` 传入 |
+| `accepted`、`outcome` | 只有提交受理时 `accepted=true`。对账看 `outcome` 及签名内的 `status`、`transaction`、`isReversed`，不要用退出码判断是否到账 |
+| `unknown`、`error` | 发出后发生超时、重定向、验签不通过、字段不一致或未知状态，保留原号查证。通知验签失败不得入账 |
+| `launchSaved` | 调起资料已写入 `--launch-file`。未指定文件时不输出收银台链接、支付串或二维码 |
 
-If a live network operation times out or the transport result is unknown, the JSON result includes `unknown: true`. Stop and query the original request number before considering any further action.
+### 命令执行规则
 
-Read-only query commands require `--live` before making a network request. They do not require `--confirm LIVE`.
+1. 先保存本次商户、产品、收款人、原始订单或付款请求号、金额、单位和通知地址。在安全目录准备配置，收款人信息仅从 `--request-file` 或标准输入读取。
+2. 查询命令加 `--live` 后联网。提交命令先按原参数运行一次，在本地核对计划、收款人和金额并取得授权。再次执行同一命令，额外传入 `--live --confirm <本次计划的完整摘要>`。固定字符串 `LIVE` 无效。禁止将计划自动管道到提交命令。
+3. 参数、SDK 版本、目标环境和请求文件内容参与摘要。不要改变输入字节，换行或空格变化也会使确认值失效。摘要用于发现参数变化。它无法证明操作者身份或取代业务审批。实际授权由持有凭据的环境管理。
+4. 预支付如需向付款人展示链接，应在校验和提交时均指定 `--launch-file`，使用受保护目录下未占用的新文件。文件按独占方式创建，类 Unix 权限为 `0600`。Windows 继承目录 ACL。只将指定字段交给可信支付界面，禁止输出整份文件到终端、聊天或 CI 日志。
+5. 联网超时默认 30 秒，`--timeout` 支持 Go 时长格式，范围为 1 秒到 5 分钟。SDK 自身的较短超时仍然有效。收到中断或遇到结果不明时使用原号查询。
 
-## Current commands
-
-### Version
-
-```bash
-go run ./cmd/gopay version
+```mermaid
+flowchart TD
+    A[读取渠道与操作参数] --> B{参数校验}
+    B -->|失败| X[拒绝发送]
+    B -->|通过| C{运行模式}
+    C -->|离线| D[输出校验结果和提交摘要]
+    C -->|验签| E[核对原始通知与原单]
+    C -->|联网查询| F[查询原请求]
+    C -->|资金提交| G{确认摘要匹配}
+    G -->|否| X
+    G -->|是| H{独占登记原请求号}
+    H -->|已登记或无法登记| X
+    H -->|首次| I[只发送一次]
+    I --> J{平台签名和原单核对}
+    J -->|未确认| K[保留原号，停止提交]
+    J -->|已受理| L[保存受理或调起资料]
+    K --> F
+    L --> F
+    F --> M[读取已核实的当前状态]
 ```
+
+### 防重复提交与退出码
+
+同一环境、渠道、商户、操作类别和请求号共用一次本地提交登记。CLI 在首次发送前独占创建并同步 `.intent` 文件，内容仅为计划摘要。金额、收款人或文件路径变化不会重新开放原请求号。程序中断、写出失败、网络超时、明确失败均保留记录。默认目录为 Go `os.UserConfigDir()` 下的 `gopay/operations`，也可用 `GOPAY_STATE_DIR` 指定固定的私有绝对目录。类 Unix 环境目录使用 `0700`。
+
+本地登记只保护共享同一目录且具有可靠独占创建语义的调用。多主机、不同用户、容器重建或切换目录时仍须由调用方保证全局唯一请求号和幂等。不要通过删除登记、换目录、换渠道或改请求号绕过重复提交保护。
+
+| 退出码 | 结果与处理 |
+| ---: | --- |
+| 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
+| 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
+| 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
+| 3 | 受信报文显示失败、取消或冲退。按对应产品规则核查 |
+| 4 | 结果未知或通知无法核实。不要自动重试，使用原请求号查证 |
+| 5 | 已有提交登记或登记不可用。检查原请求及本地目录，不会发送新请求 |
+
+## 三、商户配置与密钥
+
+`--profile` 是可选的本地 JSON 配置。字段名对应同名命令参数，不含前导短横线。仅允许当前渠道的身份、环境、签名类型和密钥文件路径。同一字段不能再由命令行覆盖。配置不能设置 `live`、`confirm`、金额、订单号或任意网关。相对密钥路径从配置文件所在目录解析。
+
+```json
+{
+  "provider": "yeepay",
+  "app-key": "DEMO_APP",
+  "merchant-no": "DEMO",
+  "merchant-private-key-file": "keys/merchant.pem",
+  "platform-public-key-file": "keys/platform.pem"
+}
+```
+
+| 渠道 | 主要参数 | 密钥来源 |
+| --- | --- | --- |
+| 易宝 | `--merchant-no`、可选 `--parent-merchant-no`，联网或验签时提供 `--app-key` 或 `GOPAY_YEEPAY_APP_KEY` | `GOPAY_YEEPAY_MERCHANT_PRIVATE_KEY`、`GOPAY_YEEPAY_PLATFORM_PUBLIC_KEY` |
+| 汇聚聚合 | `--merchant-no`，`--sign-type MD5` 或 `RSA`，按签约选定 | 默认 `--api-key-file` 或 `GOPAY_HUIJU_API_KEY`。RSA 使用下行的密钥来源，按产品单独配置 |
+| 汇聚委托付款 | `--merchant-no`，`--sign-type 2` 或 `3` | `GOPAY_HUIJU_MERCHANT_PRIVATE_KEY`、`GOPAY_HUIJU_PLATFORM_PUBLIC_KEY` |
+| 汇付 | `--sys-id`、`--product-id`、可选 `--merchant-no`，默认 `--environment test`，生产明确选择 `production` | `GOPAY_HUIFU_MERCHANT_PRIVATE_KEY`、`GOPAY_HUIFU_PLATFORM_PUBLIC_KEY` |
+| 首信易 | `--merchant-id`、按商户类型选填 `--partner-id` | `GOPAY_SHOUXINYI_MERCHANT_PRIVATE_KEY`、`GOPAY_SHOUXINYI_PLATFORM_PUBLIC_KEY`。通知另需 `--encrypt-key-file` 或 `GOPAY_SHOUXINYI_ENCRYPT_KEY` |
+
+RSA 私钥和平台公钥也可使用 `--merchant-private-key-file` 和 `--platform-public-key-file`。文件优先，读取失败直接报错。普通离线计划不读取签名密钥。除汇付默认联调外，这些渠道联网使用 SDK 固定的生产地址。没有自由填写网关、忽略证书或失败切换端点的命令行开关。密钥、商户资料、收款资料、回调和调起文件应保存在仓库以外的私有目录。
+
+## 四、临时收款
+
+汇聚 `aggregate-prepay` 可以在离线校验和提交时同时指定 `--launch-file`，以私有 JSON 文件保存调起资料。完成支付后使用原单号和金额查单。
+
+```sh
+gopay huiju aggregate-query --merchant-no DEMO --order-no DEMO_01 --amount 0.01 --product WEIXIN_NATIVE
+```
+
+## 五、代付
+
+`--request-file -` 从标准输入读取一个 UTF-8 JSON 对象。也可以直接传入私有文件。请求号、订单号和金额只从命令参数读取，文件不能覆盖这些字段。
 
 ### 易宝企业付款
 
-Offline validation and plan output
-
-```bash
-go run ./cmd/gopay yeepay payout-validate \
-  --merchant-no MERCHANT_NO \
-  --request-no TEST_PAYOUT_001 \
-  --amount 0.01 \
-  --receiver-account-no RECEIVER_ACCOUNT_NO \
-  --receiver-account-name test \
-  --bank-account-type DEBIT_CARD \
-  --receiver-bank-code ICBC
+```json
+{
+  "receiveType": "REAL_TIME",
+  "receiverAccountNo": "DEMO_ACCOUNT",
+  "receiverAccountName": "DEMO_HOLDER",
+  "bankAccountType": "DEBIT_CARD",
+  "receiverBankCode": "DEMO_BANK"
+}
 ```
 
-The dry-run output contains the merchant, immutable request number and amount. It does not contain the account number or receiver name.
-
-One live submit
-
-```bash
-go run ./cmd/gopay yeepay payout-submit \
-  --live --confirm LIVE \
-  --app-key "$GOPAY_YEEPAY_APP_KEY" \
-  --merchant-private-key-file ./private.key \
-  --platform-public-key-file ./platform-public.key \
-  --merchant-no MERCHANT_NO \
-  --request-no TEST_PAYOUT_001 \
-  --amount 0.01 \
-  --receiver-account-no RECEIVER_ACCOUNT_NO \
-  --receiver-account-name test \
-  --bank-account-type DEBIT_CARD \
-  --receiver-bank-code ICBC
+```sh
+gopay yeepay payout-validate --merchant-no DEMO --request-no OUT_01 --amount 0.01 --request-file ./receiver.json
+gopay yeepay payout-submit --profile ./yeepay.json --request-no OUT_01 --amount 0.01 --request-file ./receiver.json
+gopay yeepay payout-query --profile ./yeepay.json --request-no OUT_01 --amount 0.01
 ```
 
-The CLI reports acceptance evidence. `UA00000` is an acceptance result and is not treated as final arrival.
-
-Read-only query
-
-```bash
-go run ./cmd/gopay yeepay payout-query \
-  --live \
-  --app-key "$GOPAY_YEEPAY_APP_KEY" \
-  --merchant-private-key-file ./private.key \
-  --platform-public-key-file ./platform-public.key \
-  --merchant-no MERCHANT_NO \
-  --request-no TEST_PAYOUT_001
-```
-
-The query uses the original request number and reports `isReversed` when the provider returns a reversal.
-
-### 汇聚聚合支付
-
-Offline plan
-
-```bash
-go run ./cmd/gopay huiju aggregate-prepay \
-  --merchant-no MERCHANT_NO \
-  --order-no TEST_ORDER_001 \
-  --amount 0.01 \
-  --product-name test \
-  --product-desc test \
-  --trade-merchant-no TRADE_MERCHANT_NO
-```
-
-Live aggregate prepayment
-
-```bash
-go run ./cmd/gopay huiju aggregate-prepay \
-  --live --confirm LIVE \
-  --api-key-file ./huiju-api-key.txt \
-  --merchant-no MERCHANT_NO \
-  --order-no TEST_ORDER_001 \
-  --amount 0.01 \
-  --product-name test \
-  --product-desc test \
-  --trade-merchant-no TRADE_MERCHANT_NO
-```
-
-Read-only aggregate query
-
-```bash
-go run ./cmd/gopay huiju aggregate-query \
-  --live \
-  --api-key-env GOPAY_HUIJU_API_KEY \
-  --merchant-no MERCHANT_NO \
-  --order-no TEST_ORDER_001
-```
-
-The CLI only returns a whitelist of authenticated evidence fields. It does not print the provider response body or signing key.
+`payout-validate` 仅校验，真正提交的确认摘要由 `payout-submit` 的离线计划提供。付款查询核对的是申请付款金额。若银行后续冲退，`isReversed=true` 优先于曾经的 `SUCCESS`，结果标记为 `reversed`。
 
 ### 汇聚委托付款
 
-Single-remit submit and query use the frozen original order and receiver fields. Submit is dry-run by default.
-
-```bash
-go run ./cmd/gopay huiju remit-submit \
-  --merchant-no MERCHANT_NO \
-  --order-no TEST_REMIT_001 \
-  --amount 0.01 \
-  --account-no RECEIVER_ACCOUNT \
-  --name test \
-  --description test
+```json
+{
+  "receiver_account_no": "DEMO_ACCOUNT",
+  "receiver_name": "DEMO_HOLDER",
+  "receiver_account_type": "201",
+  "paid_use": "204",
+  "paid_desc": "货款"
+}
 ```
 
-Live remit submit requires `--live --confirm LIVE` plus the merchant private key and platform public key files. Query requires `--live` and the same frozen receiver and amount fields. The CLI does not expose the receiver account in its JSON result.
-
-### 汇付
-
-`huifu request` 只接受 GoPay 列出的固定路径。操作类型由路径决定，`--operation` 必须与实际接口一致。查询限于扫码查单、扫码退款查询、线上交易查询和绑卡查询。下单、退款和关单需要额外确认。默认使用汇付联调地址，网关覆盖只允许 SDK 中的联调或生产地址。
-
-```bash
-go run ./cmd/gopay huifu request \
-  --operation query \
-  --path /v3/trade/payment/scanpay/query \
-  --request-file ./huifu-query.json
+```sh
+gopay huiju remit-submit --merchant-no DEMO --order-no OUT_02 --amount 0.01 --request-file ./remit.json
+gopay huiju remit-query --merchant-no DEMO --order-no OUT_02 --amount 0.01 --request-file ./remit.json
 ```
 
-For a live operation, provide `--product-id`, `--sys-id`, `--merchant-private-key-file`, and `--platform-public-key-file`. The output is a whitelist of request IDs, provider sequence IDs, amount, response code, and transaction state.
+单笔 V2 固定商户复核。对公账户传 `receiver_account_type=204` 和 `receiver_bank_channel_no`。查询沿用提交时的收款资料，在本地与已解密的回包核对，查询只上送原单及可选报备号。`201` 是受理或已创建，`205` 才是平台报告付款成功。
 
 ### 首信易单笔代付
 
-```bash
-go run ./cmd/gopay shouxinyi transfer-submit \
-  --merchant-id MERCHANT_ID \
-  --partner-id PARTNER_ID \
-  --request-id TEST_TRANSFER_001 \
-  --amount 100 \
-  --payee-name test \
-  --notify-url https://merchant.invalid/notify \
-  --bank-card-num RECEIVER_ACCOUNT
+```json
+{"name":"DEMO_HOLDER","bankCardNum":"DEMO_ACCOUNT"}
 ```
 
-The dry-run is the default. Live submission requires `--live --confirm LIVE` and both RSA key files. Query uses the original `--request-id` and requires `--live` before network access.
+```sh
+gopay shouxinyi transfer-submit --merchant-id DEMO --request-id OUT_03 --amount-fen 1 --notify-url https://merchant.invalid/payout --request-file ./payee.json
+gopay shouxinyi transfer-query --merchant-id DEMO --request-id OUT_03 --amount-fen 1
+```
 
-## Extension rules
+按签约场景提供 `bankName`、`branchBankName` 和 `remark`。所有金额都是人民币分。提交同步应答的 `SUCCESS` 只作为受理保存。
 
-New provider commands should follow the same shape.
+## 六、汇付
 
-1. Add a provider subcommand under `internal/gopaycli`.
-2. Keep provider protocol validation in the provider package. The CLI should call exported provider methods instead of duplicating signatures or status rules.
-3. Make dry-run the default.
-4. Require an explicit live gate before financial side effects.
-5. Emit stable JSON with whitelisted evidence only.
-6. Add offline command tests and include the package in `internal/paycheck`.
+通用入口仅允许 GoPay 明确列出的路径。传入扁平业务 JSON，不带 `data`、`extend_infos`、签名、凭据或网关地址。示例查询文件与离线命令如下。
 
-The CLI is a protocol operator tool. Business database mutation, account balance updates, callback replay, and automatic retry belong to the business or payment service layer.
+```json
+{"huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_03"}
+```
+
+```sh
+gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --sys-id DEMO --product-id PRODUCT --amount 0.01 --request-file ./query.json
+```
+
+| `--operation` | SDK 接口常量 | 业务输入 |
+| --- | --- | --- |
+| `query` | `ScanpayQueryPath`、`ScanpayRefundQueryPath`、`OnlinePaymentQueryPath` | 原日期、原请求号和可选原流水。网银另需 `pay_type` |
+| `query` | `QuickbuckleQueryPath` | 请求日期、流水号、`out_cust_id`。仅查询绑卡信息，不返回卡资料 |
+| `submit` | `JSPayPath`、`QuickpayFrontpayPath`、`QuickpayPayPath` | 本次日期和请求号，加所选产品的支付参数。短信验证码仅从私有文件或标准输入读取 |
+| `refund` | `ScanpayRefundPath` | 本次日期、退款号、`ord_amt`、原支付日期和原流水 |
+| `close` | `ScanpayClosePath` | 本次日期、请求号、原支付日期和原流水 |
+
+路径取值以 [SDK 常量](../huifu/models.go) 和 [CLI 字段表](../internal/gopaycli/huifu.go) 为准。客户端不接受任意 URL 或自定义请求头。回包缺少可核对的凭证时保留为未知。签名、商户开通条件和联调地址详见[汇付支付](huifu.md)。

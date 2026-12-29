@@ -24,7 +24,7 @@ go get github.com/go-pay/gopay
 
 #### 查看 GoPay 版本
 
-  [版本更新记录](https://github.com/go-pay/gopay/blob/main/release_note.md)
+  [版本更新记录](release_note.md)
 
 ```go
 import (
@@ -68,6 +68,17 @@ func main() {
 * #### [首信易支付协议矩阵](doc/shouxinyi_protocols.md)
 * #### [支付 Provider 规划与能力矩阵](doc/provider_plan.md)
 * #### [GoPay CLI](doc/cli.md)
+
+#### GoPay 命令行
+
+本分支的四家新增渠道和命令行需使用本分支源码。进入 GoPay 仓库根目录即可查看命令或离线校验。
+
+```bash
+go run -mod=readonly ./cmd/gopay help
+go run -mod=readonly ./cmd/gopay huiju aggregate-query --merchant-no DEMO --order-no DEMO_01 --amount 0.01
+```
+
+命令默认不联网。资金提交还需核对本次校验摘要。敏感资料、支付调起文件和本地防重记录的使用方式见 [GoPay CLI](doc/cli.md)。
 
 ---
 

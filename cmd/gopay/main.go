@@ -1,18 +1,21 @@
-// Command gopay provides a small, machine-readable operator CLI for the
-// maintained payment providers.
+// Command gopay 通过 GoPay 发起单次支付操作、查询原单或验证渠道通知。
 package main
 
 import (
 	"context"
-	"fmt"
+	"io"
 	"os"
+	"os/signal"
 
 	"github.com/go-pay/gopay/internal/gopaycli"
 )
 
 func main() {
-	if err := gopaycli.Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "gopay:", err)
-		os.Exit(2)
-	}
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout))
+}
+
+func run(args []string, in io.Reader, out io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return gopaycli.ExitCode(gopaycli.Run(ctx, args, in, out))
 }
