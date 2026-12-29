@@ -11,10 +11,27 @@ go build -mod=readonly -trimpath -o gopay ./cmd/gopay
 ./gopay version
 ./gopay help
 ./gopay help huiju
+./gopay help --all
+./gopay help huiju --all
 ./gopay yeepay payout-submit --help
 ```
 
 下文用 `gopay` 指代本地二进制。可用 `go run -mod=readonly ./cmd/gopay` 替换它做离线试验。脚本需要区分错误类型时，请直接执行编译后的程序，`go run` 会把子进程的非零退出码映射成自己的错误码。
+
+### 脚本和 AI 获取参数
+
+`gopay help --all` 返回当前 SDK 版本和所有渠道命令，`gopay help huiju --all` 可只取汇聚。单条命令用 `gopay help yeepay payout-submit` 或 `gopay yeepay payout-submit --help`。帮助不会读取配置、凭据或请求文件。
+
+| JSON 字段 | 用途 |
+| --- | --- |
+| `command`、`action`、`summary` | 命令名、操作类别和简要说明 |
+| `options`、`required` | 全部可用参数和始终必填的输入。字段名不带 `--`，身份参数也能由配置提供 |
+| `unit`、`conditions` | 金额单位与版本、产品、交易状态相关的附加条件 |
+| `defaultMode`、`activate` | 默认执行模式和额外开关。确认值只是占位符，执行前必须另行获得授权 |
+| `credentialEnv` | 适用的环境变量名。不同签名方式按条件选用，私有文件可替代对应环境变量 |
+| `exampleArgs`、`stdin`、`files` | 不含程序名的参数数组、合成标准输入和文件要求。按参数数组调用，不拼接 shell 命令 |
+
+`exampleArgs` 从不包含联网、签发或确认开关。通知验签要换成实际收到的原始报文及匹配的公钥或私钥。依赖前一步回执的命令需要先取得对应的真实回执。示例中的合成卡号、证件、验证码和金额仅供验证格式，不能用于实际业务。脚本必须检查退出码以及 `outcome`、`sent`、`accepted` 和 `unknown`。
 
 ## 二、先离线校验
 
@@ -86,6 +103,8 @@ flowchart TD
 
 `--profile` 是可选的本地 JSON 配置。字段名对应同名命令参数，不含前导短横线。仅允许当前渠道的身份、环境、签名类型和密钥文件路径。同一字段不能再由命令行覆盖。配置不能设置 `live`、`confirm`、金额、订单号或任意网关。相对密钥路径从配置文件所在目录解析。
 
+示例文件 `yeepay.json`
+
 ```json
 {
   "provider": "yeepay",
@@ -142,6 +161,8 @@ gopay yeepay combined-close --parent-merchant-no PLATFORM --order-no MAIN_01
 
 ### 易宝企业付款
 
+示例文件 `receiver.json`
+
 ```json
 {
   "receiveType": "REAL_TIME",
@@ -161,6 +182,8 @@ gopay yeepay payout-query --profile ./yeepay.json --request-no OUT_01 --amount 0
 `payout-validate` 仅校验，真正提交的确认摘要由 `payout-submit` 的离线计划提供。付款查询核对的是申请付款金额。若银行后续冲退，`isReversed=true` 优先于曾经的 `SUCCESS`，结果标记为 `reversed`。
 
 ### 汇聚委托付款
+
+示例文件 `remit.json`
 
 ```json
 {
@@ -182,6 +205,8 @@ gopay huiju remit-query --merchant-no DEMO --order-no OUT_02 --amount 0.01 --req
 ### 汇聚批量委托付款
 
 `--request-file` 传一份 1 到 200 行的 JSON 数组。每笔商户订单号仅允许字母和数字，独立且不可重复。提交固定使用 `is_checked=201`，出款前由商户复核。查询和验证通知时使用提交前保存的同一份明细。收款资料不会再次发送给查单接口。
+
+示例文件 `batch.json`
 
 ```json
 [
@@ -208,6 +233,8 @@ CLI 不打印明细、收款资料或银行错误原文。需要逐笔处理时�
 
 ### 首信易单笔代付
 
+示例文件 `payee.json`
+
 ```json
 {"name":"DEMO_HOLDER","bankCardNum":"DEMO_ACCOUNT"}
 ```
@@ -222,6 +249,8 @@ gopay shouxinyi transfer-query --merchant-id DEMO --request-id OUT_03 --amount-f
 ### 首信易统一收单
 
 下单命令从标准输入或私有文件读取 `PayOrder` 的商品和付款参数。商户、服务商、请求号、金额由命令参数提供，币种固定 CNY，签名由 SDK 创建。输入文件不要重复传 `merchantId`、`partnerId`、`requestId`、`orderAmount`、`orderCurrency` 或 `hmac`。下面的 IP 和地址仅用于说明格式。
+
+示例文件 `order.json`
 
 ```json
 {
@@ -272,7 +301,7 @@ gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --ver
 申请需要持卡人本人知情和通过平台页面完成认证。实名资料只通过私有文件或标准输入提供，JSON 字段为 `name` 和 `id_no`。不要把真实资料放在命令行、仓库或聊天记录中。以下命令默认离线校验。
 
 ```sh
-gopay huiju face-apply --merchant-no DEMO --order-no FACE_01 --source browser --return-url https://merchant.invalid/face --request-file ./identity.json --launch-file ./face-start.json
+gopay huiju face-apply --merchant-no DEMO --order-no FACE_01 --source browser --return-url https://merchant.invalid/face --request-file ./face-identity.json --launch-file ./face-start.json
 gopay huiju face-query --merchant-no DEMO --order-no FACE_01 --request-file ./face-start.json --receipt-file ./face-verified.json
 ```
 
@@ -283,7 +312,7 @@ gopay huiju face-query --merchant-no DEMO --order-no FACE_01 --request-file ./fa
 ### 汇聚网关签约与解约
 
 ```sh
-gopay huiju agreement-gw-sign --merchant-no DEMO --order-no SIGN01 --return-url https://merchant.invalid/return --model POST --request-file ./identity.json --launch-file ./bank-launch.json
+gopay huiju agreement-gw-sign --merchant-no DEMO --order-no SIGN01 --return-url https://merchant.invalid/return --model POST --request-file ./bank-identity.json --launch-file ./bank-launch.json
 gopay huiju agreement-query --merchant-no DEMO --order-no SIGN01 --operation sign --receipt-file ./agreement.json
 gopay huiju agreement-unsign --merchant-no DEMO --order-no END01 --request-time "2026-12-01 10:11:12" --request-file ./agreement.json
 gopay huiju agreement-query --merchant-no DEMO --order-no END01 --operation unsign
@@ -374,17 +403,25 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 
 以下是四份不同的输入文件，示例数据仅用于离线校验。
 
+示例文件 `pay.json`
+
 ```json
 {"req_date":"20261011","req_seq_id":"PAY_04","huifu_id":"DEMO","trade_type":"A_NATIVE","goods_desc":"测试商品","trans_amt":"0.10"}
 ```
+
+示例文件 `refund.json`
 
 ```json
 {"req_date":"20261012","req_seq_id":"REF_04","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_04","ord_amt":"0.01"}
 ```
 
+示例文件 `close.json`
+
 ```json
 {"req_date":"20261012","req_seq_id":"CLOSE_05","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_05"}
 ```
+
+示例文件 `close-query.json`
 
 ```json
 {"req_date":"20261012","req_seq_id":"QUERY_05","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_05"}
@@ -404,6 +441,8 @@ gopay huifu v2-close-query --sys-id DEMO --product-id PRODUCT --request-file ./c
 ### 通用入口
 
 通用入口仅允许 GoPay 明确列出的路径。传入扁平业务 JSON，不带 `data`、`extend_infos`、签名、凭据或网关地址。示例查询文件与离线命令如下。
+
+示例文件 `query.json`
 
 ```json
 {"huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_03"}

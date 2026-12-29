@@ -75,10 +75,11 @@ func main() {
 
 ```bash
 go run -mod=readonly ./cmd/gopay help
+go run -mod=readonly ./cmd/gopay help --all
 go run -mod=readonly ./cmd/gopay huiju aggregate-query --merchant-no DEMO --order-no DEMO_01 --amount 0.01
 ```
 
-命令默认不联网。资金提交还需核对本次校验摘要。敏感资料、支付调起文件和本地防重记录的使用方式见 [GoPay CLI](doc/cli.md)。
+命令默认不联网。`help --all` 返回所有命令的必要参数、金额单位和离线示例。资金提交还需核对本次校验摘要。敏感资料、支付调起文件和本地防重记录的使用方式见 [GoPay CLI](doc/cli.md)。
 
 ---
 

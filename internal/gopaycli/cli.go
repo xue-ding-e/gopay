@@ -284,6 +284,12 @@ func (c *call) parse(args []string) error {
 func containsOption(options, flag string) bool { return slices.Contains(strings.Fields(options), flag) }
 
 func (r runner) help(args []string) error {
+	if len(args) == 1 && args[0] == "--all" {
+		return r.catalog("")
+	}
+	if len(args) == 2 && args[1] == "--all" {
+		return r.catalog(args[0])
+	}
 	var list []string
 	if len(args) == 0 {
 		list = append(list, "version", "help")
@@ -298,12 +304,7 @@ func (r runner) help(args []string) error {
 			}
 		case 2:
 			if strings.Join(args, " ") == cmd.name {
-				return r.write(struct {
-					Command string    `json:"command"`
-					Action  operation `json:"action"`
-					Summary string    `json:"summary"`
-					Options []string  `json:"options"`
-				}{cmd.name, cmd.kind, cmd.summary, cmd.options()})
+				return r.write(cmd.help())
 			}
 		}
 	}
@@ -314,7 +315,7 @@ func (r runner) help(args []string) error {
 		Name     string   `json:"name"`
 		Commands []string `json:"commands"`
 		Safety   string   `json:"safety"`
-	}{"gopay", list, "默认离线校验。联网查询加 --live，提交另需 --confirm 和本次计划摘要。敏感资料使用 --request-file 文件或 - 标准输入。"})
+	}{"gopay", list, "默认离线校验。查询加 --live，提交另需 --confirm 和本次计划摘要。网银表单用 --issue --confirm 本地签发。help --all 显示参数与示例。"})
 }
 
 func (r runner) write(value any) error {
