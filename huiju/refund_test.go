@@ -150,3 +150,18 @@ func TestRefundQueryStatus(t *testing.T) {
 		t.Error("modified discount accepted")
 	}
 }
+
+func TestRefundValidationVersions(t *testing.T) {
+	var r = RefundRequest{OrderNo: "ORDER", RefundNo: "REFUND", Amount: "0.01"}
+	if r.Validate("2.3") == nil || r.Validate("2.4") != nil || r.Validate("2.5") == nil {
+		t.Fatal("refund version policy")
+	}
+	r.NotifyURL = "https://example.invalid/refund"
+	if r.Validate("2.3") != nil {
+		t.Error("2.3 request rejected")
+	}
+	r.FundsAccount = "invalid"
+	if r.Validate("2.4") == nil {
+		t.Error("unexpected account accepted")
+	}
+}

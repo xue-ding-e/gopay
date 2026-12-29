@@ -35,9 +35,6 @@ func (c *JoinClient) SubmitRefund(ctx context.Context, req RefundRequest) (Order
 
 // SubmitRefundV23 按 2.3 协议提交退款。该版本要求提供通知地址。
 func (c *JoinClient) SubmitRefundV23(ctx context.Context, req RefundRequest) (OrderQueryEvidence, error) {
-	if req.NotifyURL == "" {
-		return nil, ErrInput
-	}
 	return c.submitRefund(ctx, req, "2.3")
 }
 
@@ -57,14 +54,32 @@ func validRefundState(status, code string) bool {
 	}
 }
 
-func (c *JoinClient) submitRefund(ctx context.Context, req RefundRequest, version string) (OrderQueryEvidence, error) {
-	if c == nil || !aggregateOrder.MatchString(req.OrderNo) || !validRefundNo(req.RefundNo) || req.OrderNo == req.RefundNo {
-		return nil, ErrInput
+// Validate 按请求版本校验聚合退款资料，不触发签名或网络操作。
+func (req RefundRequest) Validate(version string) error {
+	if version != "2.3" && version != "2.4" || version == "2.3" && req.NotifyURL == "" {
+		return ErrInput
+	}
+	if req.FundsAccount != "" && req.FundsAccount != "SETTLED" && req.FundsAccount != "ADVANCE" {
+		return ErrInput
+	}
+	if !aggregateOrder.MatchString(req.OrderNo) || !validRefundNo(req.RefundNo) || req.OrderNo == req.RefundNo {
+		return ErrInput
 	}
 	if !requestAmount.MatchString(req.Amount) || aggregateCents(req.Amount) == "" ||
 		!utf8.ValidString(req.Reason) || utf8.RuneCountInString(req.Reason) > 400 ||
 		req.NotifyURL != "" && !validOrderURL(req.NotifyURL) {
+		return ErrInput
+	}
+
+	return nil
+}
+
+func (c *JoinClient) submitRefund(ctx context.Context, req RefundRequest, version string) (OrderQueryEvidence, error) {
+	if c == nil {
 		return nil, ErrInput
+	}
+	if err := req.Validate(version); err != nil {
+		return nil, err
 	}
 	var form = url.Values{
 		"p0_Version": {version}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {req.OrderNo},
@@ -76,12 +91,8 @@ func (c *JoinClient) submitRefund(ctx context.Context, req RefundRequest, versio
 	if req.NotifyURL != "" {
 		form.Set("p6_NotifyUrl", req.NotifyURL)
 	}
-	switch req.FundsAccount {
-	case "":
-	case "SETTLED", "ADVANCE":
+	if req.FundsAccount != "" {
 		form.Set("pa_FundsAccount", req.FundsAccount)
-	default:
-		return nil, ErrInput
 	}
 	r, err := c.verifiedTradeRt(ctx, "refund", form, refundResponseFields)
 	if err != nil {
