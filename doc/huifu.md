@@ -1,6 +1,6 @@
 # 汇付支付
 
-`huifu` 包封装汇付天下 BSPay JSON envelope 协议。GoPay 自己负责 HTTP 传输、响应大小限制、原始 `data` 验签和回调处理。官方 `bspay-go-sdk v1.0.36` 只作为签名算法和生成请求结构的依赖，调用方无需直接依赖官方 SDK 的全局 HTTP client。
+`huifu` 包封装汇付天下 BSPay JSON envelope 协议。GoPay 自己负责 HTTP 传输、响应大小限制、原始 `data` 验签和回调处理。官方 `bspay-go-sdk v1.0.36` 提供产品常量和生成请求类型。客户端在初始化时解析密钥，RSA 使用 Go 标准库，SM2 使用与该版本相同的 `gmsm` 库。签验和传输不调用官方 SDK 的全局日志及 `http.DefaultClient`。
 
 ## 初始化
 
@@ -20,7 +20,9 @@ if err != nil {
 }
 ```
 
-`BaseURL` 可以覆盖默认生产或联调地址。生产环境应使用 HTTPS。RSA 是默认模式。商户明确开通国密协议时，设置 `SignType` 为 `BsPaySdk.SIGN_TYPE_SM2`，并提供 SM2 商户私钥与汇付公钥。
+`BaseURL` 可以覆盖默认生产或联调地址。生产环境应使用 HTTPS。RSA 是默认模式。商户明确开通国密协议时，设置 `SignType` 为 `huifu.SignTypeSM2`，并提供 `Sm2MerchantPrivateKey` 和 `Sm2HuifuPublicKey`。SM2 接收 BSPay 的 Base64 PKCS#8 未加密私钥和 Base64 PKIX 公钥，请求头携带 `signType: SM2`。密钥格式错误时 `NewClient` 直接返回错误。
+
+RSA 支持单个 PEM、DER 或 Base64 DER，商户私钥可为 PKCS#1 或 PKCS#8，平台公钥可为 PKIX、PKCS#1 或已确认来源的固定证书。读取证书公钥不等于验证信任链。离线回归用独立的临时商户密钥和平台密钥与汇付官方 SDK 双向验证。
 
 自定义 `BaseURL` 只允许 HTTPS、无用户信息、无查询串和无片段的网关地址，测试可以使用回环 HTTP。请求路径必须是不含查询串和路径穿越的固定 API 路径。响应如果回传 `sys_id` 或 `product_id`，GoPay 会绑定当前客户端身份，跨商户或跨产品的签名回包会被拒绝。
 
@@ -78,7 +80,7 @@ result, err := client.QuickpayFrontpay(ctx, huifu.QuickpayFrontpayRequest{
 * `WithholdApply`，代扣绑卡
 * `QuickbuckleUnbind` 和 `QuickbuckleQuery`，解约和绑卡查询
 
-请求结构使用官方生成字段别名，调用方只需要导入 `github.com/go-pay/gopay/huifu`。敏感字段的加密和请求签名仍在协议层完成，业务层不要自行拼 envelope 或签名串。
+请求结构使用官方生成字段别名，调用方只需要导入 `github.com/go-pay/gopay/huifu`。SDK 对 `data` 签名。签名不提供保密性，产品文档要求单独加密的卡要素等字段须在提交前按相应协议处理。
 
 ## 回调验签
 

@@ -1,9 +1,4 @@
-// Package huifu provides a transport-safe facade for Huifu's BSPay protocol.
-//
-// The official Huifu module is used only for the provider's signing algorithms
-// and generated request types. HTTP, response-size limits, exact response-data
-// verification, and callback handling live in this package so callers do not
-// depend on the official SDK's process-wide http.DefaultClient or logger.
+// Package huifu 封装汇付天下 BSPay 协议。
 package huifu
 
 import (
@@ -22,6 +17,9 @@ import (
 )
 
 const (
+	SignTypeRSA = BsPaySdk.SIGN_TYPE_RSA
+	SignTypeSM2 = BsPaySdk.SIGN_TYPE_SM2
+
 	// ProductionBaseURL is Huifu's production API host.
 	ProductionBaseURL = BsPaySdk.BASE_API_URL_V2
 	// TestBaseURL is Huifu's integration environment host.
@@ -31,7 +29,7 @@ const (
 )
 
 // Config contains merchant identity, signing keys, and transport policy.
-// RSA is the default signing mode. Set SignType to BsPaySdk.SIGN_TYPE_SM2 and
+// RSA is the default signing mode. Set SignType to SignTypeSM2 and
 // provide the SM2 fields when the merchant contract explicitly requires SM2.
 type Config struct {
 	IsProd  bool
@@ -55,8 +53,8 @@ type Client struct {
 	SysID     string
 	baseURL   string
 
-	merchantConfig *BsPaySdk.MerchSysConfig
-	httpClient     *http.Client
+	keys       *signKeys
+	httpClient *http.Client
 }
 
 // HTTPError identifies a non-successful gateway response without copying the
@@ -99,18 +97,12 @@ func NewClient(cfg Config) (*Client, error) {
 	if strings.TrimSpace(cfg.SysID) == "" {
 		return nil, errors.New("汇付 SysID 不能为空")
 	}
-	if cfg.SignType == "" {
-		cfg.SignType = BsPaySdk.SIGN_TYPE_RSA
-	}
-	if cfg.SignType != BsPaySdk.SIGN_TYPE_RSA && cfg.SignType != BsPaySdk.SIGN_TYPE_SM2 {
+	if cfg.SignType != "" && cfg.SignType != SignTypeRSA && cfg.SignType != SignTypeSM2 {
 		return nil, errors.New("汇付签名类型无效")
 	}
-	if cfg.SignType == BsPaySdk.SIGN_TYPE_SM2 {
-		if strings.TrimSpace(cfg.Sm2MerchantPrivateKey) == "" || strings.TrimSpace(cfg.Sm2HuifuPublicKey) == "" {
-			return nil, errors.New("汇付SM2密钥配置不完整")
-		}
-	} else if strings.TrimSpace(cfg.RsaMerchantPrivateKey) == "" || strings.TrimSpace(cfg.RsaHuifuPublicKey) == "" {
-		return nil, errors.New("汇付RSA密钥配置不完整")
+	keys, err := newSignKeys(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	baseURL := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
@@ -128,18 +120,10 @@ func NewClient(cfg Config) (*Client, error) {
 	httpClient = huifuHTTPClient(httpClient)
 
 	return &Client{
-		ProductID: strings.TrimSpace(cfg.ProductID),
-		SysID:     strings.TrimSpace(cfg.SysID),
-		baseURL:   baseURL,
-		merchantConfig: &BsPaySdk.MerchSysConfig{
-			ProductId:          strings.TrimSpace(cfg.ProductID),
-			SysId:              strings.TrimSpace(cfg.SysID),
-			RsaMerchPrivateKey: cfg.RsaMerchantPrivateKey,
-			RsaHuifuPublicKey:  cfg.RsaHuifuPublicKey,
-			Sm2MerchPrivateKey: cfg.Sm2MerchantPrivateKey,
-			Sm2HuifuPublicKey:  cfg.Sm2HuifuPublicKey,
-			SignType:           cfg.SignType,
-		},
+		ProductID:  strings.TrimSpace(cfg.ProductID),
+		SysID:      strings.TrimSpace(cfg.SysID),
+		baseURL:    baseURL,
+		keys:       keys,
 		httpClient: httpClient,
 	}, nil
 }
@@ -186,7 +170,7 @@ func (c *Client) BaseURL() string {
 // Huifu request struct or a map[string]any. The request's extend_infos map is
 // merged into the signed data exactly like the official SDK.
 func (c *Client) Execute(ctx context.Context, path string, request any) (*Response, error) {
-	if c == nil || c.merchantConfig == nil {
+	if c == nil || c.keys == nil {
 		return nil, errors.New("汇付客户端未初始化")
 	}
 	if ctx == nil {
@@ -235,8 +219,8 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.merchantConfig.SignType == BsPaySdk.SIGN_TYPE_SM2 {
-		req.Header.Set("signType", BsPaySdk.SIGN_TYPE_SM2)
+	if c.keys.sm2Private != nil {
+		req.Header.Set("signType", SignTypeSM2)
 	}
 	client := c.httpClient
 	if client == nil {
@@ -261,7 +245,7 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 }
 
 func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
-	if c == nil || c.merchantConfig == nil {
+	if c == nil || c.keys == nil {
 		return nil, errors.New("汇付客户端未初始化")
 	}
 	var outer map[string]json.RawMessage
@@ -280,8 +264,7 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	content = strings.ReplaceAll(content, "\\u003c", "<")
 	content = strings.ReplaceAll(content, "\\u003e", ">")
 	content = strings.ReplaceAll(content, "\\u0026", "&")
-	verified, verifyErr := c.verifyContent(sign, content)
-	if verifyErr != nil || !verified {
+	if !c.verifyContent(sign, content) {
 		return nil, &SignatureError{Message: "响应data验签失败"}
 	}
 	var data map[string]any
@@ -336,7 +319,7 @@ func optionalStringField(fields map[string]json.RawMessage, name string) (string
 // VerifyDataSignature verifies a provider signature over an exact data JSON
 // string. Use this for callback resp_data values without re-marshalling them.
 func (c *Client) VerifyDataSignature(data []byte, sign string) error {
-	if c == nil || c.merchantConfig == nil {
+	if c == nil || c.keys == nil {
 		return errors.New("汇付客户端未初始化")
 	}
 	if strings.TrimSpace(sign) == "" {
@@ -346,8 +329,7 @@ func (c *Client) VerifyDataSignature(data []byte, sign string) error {
 	content = strings.ReplaceAll(content, "\\u003c", "<")
 	content = strings.ReplaceAll(content, "\\u003e", ">")
 	content = strings.ReplaceAll(content, "\\u0026", "&")
-	ok, err := c.verifyContent(sign, content)
-	if err != nil || !ok {
+	if !c.verifyContent(sign, content) {
 		return &SignatureError{Message: "data验签失败"}
 	}
 	if err := paywire.Object(data, MaxResponseBody); err != nil {
