@@ -19,6 +19,9 @@ func yeepayCommands() []command {
 	return []command{
 		{"yeepay cashier-order", submit, "统一收银台下单，调起地址写入独立文件", pay, prepareYeePay},
 		{"yeepay aggregate-prepay", submit, "聚合支付预下单，支付参数写入独立文件", pay, prepareYeePay},
+		{"yeepay trade-close", submit, "按原商户订单号或已核实的易宝单号申请交易关单", auth + " order-no transaction", prepareYeeClose},
+		{"yeepay aggregate-close", submit, "聚合关单，仅限微信和支付宝，排除微信直连 B2B", auth + " order-no transaction channel", prepareYeeClose},
+		{"yeepay combined-close", submit, "按合单主单申请关单，使用发起方商编", "parent-merchant-no app-key order-no transaction" + keyFlags, prepareYeeClose},
 		{"yeepay order-query", query, "按原订单号与订单金额查证支付", order + " transaction", prepareYeePay},
 		{"yeepay order-notify", verify, "验签原始支付通知表单并核对原单与金额", order + " transaction request-file", prepareYeePay},
 		{"yeepay refund-submit", submit, "按独立退款请求号申请退款", refund + " reason notify-url", prepareYeePay},
@@ -46,11 +49,8 @@ func prepareYeePay(c *call) error {
 		return invalid("invalid transaction")
 	}
 	if c.kind != validate {
-		if a["app-key"] == "" {
-			a["app-key"] = os.Getenv("GOPAY_YEEPAY_APP_KEY")
-		}
-		if a["app-key"] != "" && !validID(a["app-key"], 128) {
-			return invalid("invalid YOP app key")
+		if err := c.yeeAppKey(); err != nil {
+			return err
 		}
 	}
 	if c.kind == verify && len(c.body) == 0 {
@@ -112,15 +112,10 @@ func prepareYeePay(c *call) error {
 		}
 	}
 	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
-		priv, pub, err := c.keys("YEEPAY")
+		client, err := c.yeeClient(h)
 		if err != nil {
 			return evidence{}, err
 		}
-		client, err := yeepay.NewClient(a["app-key"], c.merchant, a["parent-merchant-no"], priv, pub, "")
-		if err != nil {
-			return evidence{}, err
-		}
-		client.SetHttpClient(h)
 		switch c.name {
 		case "yeepay payout-submit":
 			raw, err := client.CreatePayoutContext(ctx, params)
@@ -181,7 +176,11 @@ func prepareYeePay(c *call) error {
 			if !matches(a["transaction"], v.UniqueOrderNo) {
 				return evidence{}, yeepay.ErrIdentity
 			}
-			return yeeStatus(v.Status, v.UniqueOrderNo), nil
+			res := yeeStatus(v.Status, v.UniqueOrderNo)
+			if v.Status == "CLOSE" {
+				res.Outcome = "closed"
+			}
+			return res, nil
 		case "yeepay order-notify":
 			v, err := client.VerifyPaymentNotify(ctx, c.body)
 			if err != nil {
@@ -243,4 +242,26 @@ func yeeStatus(status, tx string) evidence {
 		v.Outcome = "pending"
 	}
 	return v
+}
+
+func (c *call) yeeAppKey() error {
+	if c.args["app-key"] == "" {
+		c.args["app-key"] = os.Getenv("GOPAY_YEEPAY_APP_KEY")
+	}
+	if v := c.args["app-key"]; v != "" && !validID(v, 128) {
+		return invalid("invalid YOP app key")
+	}
+	return nil
+}
+
+func (c *call) yeeClient(h *http.Client) (*yeepay.Client, error) {
+	priv, pub, err := c.keys("YEEPAY")
+	if err != nil {
+		return nil, err
+	}
+	client, err := yeepay.NewClient(c.args["app-key"], c.merchant, c.args["parent-merchant-no"], priv, pub, "")
+	if err != nil {
+		return nil, err
+	}
+	return client.SetHttpClient(h), nil
 }

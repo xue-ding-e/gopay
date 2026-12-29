@@ -122,6 +122,20 @@ gopay huiju aggregate-close --merchant-no DEMO --order-no PAY_02 --product WEIXI
 - 汇聚聚合可用 `--request-file` 提供产品扩展字段，如 `q5_OpenId` 和 `q7_AppId`。调起资料采用 `rc_Result` 和 `rd_Pic`。关单受理后查原单。查单可追加 `--transaction` 核对已保存的平台流水。
 - 把上面命令的 `--launch-file` 放在已经建好的私有目录。命令只负责保存调起信息，不会打开浏览器或消费链接。
 
+### 易宝关单
+
+```sh
+gopay yeepay trade-close --merchant-no DEMO --order-no PAY_01
+gopay yeepay aggregate-close --merchant-no DEMO --order-no PAY_04 --channel ALIPAY
+gopay yeepay combined-close --parent-merchant-no PLATFORM --order-no MAIN_01
+```
+
+三条命令均需生成计划并单独确认。交易和合单关单的定位键最多 32 位，聚合关单最多 64 位。商户单号超过交易关单的上限时，保留原始 `--order-no`，另传从已验签查单结果取得的 `--transaction`。指定后只向平台传易宝订单号，原商户单号用于回显比对和防重。
+
+- `aggregate-close` 在本地检查 `--channel WECHAT` 或 `--channel ALIPAY`，不把这个参数上送。请按原单确认渠道，微信直连 B2B 不支持该接口。
+- `combined-close` 关闭合单主单，使用发起方商编，命令不接受 `--merchant-no`。
+- 受理结果缺少可核对的商户订单号时返回 `unknown`。收到 `accepted` 后仍应查证原支付状态。`order-query` 对已核对的 `CLOSE` 返回 `closed`。合单查询按产品规则提供子单商户请求号。
+
 ## 五、代付
 
 `--request-file -` 从标准输入读取一个 UTF-8 JSON 对象。也可以直接传入私有文件。请求号、订单号和金额只从命令参数读取，文件不能覆盖这些字段。
