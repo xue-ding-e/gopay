@@ -239,6 +239,43 @@ gopay yeepay payout-query --profile ./yeepay.json --request-no OUT_01 --amount 0
 
 `payout-validate` 仅校验，真正提交的确认摘要由 `payout-submit` 的离线计划提供。付款查询核对的是申请付款金额。若银行后续冲退，`isReversed=true` 优先于曾经的 `SUCCESS`，结果标记为 `reversed`。
 
+### 易宝 YJZF 快捷协议支付
+
+GoPay CLI 将 YJZF 的首次用卡、绑卡支付、短信申请和确认支付拆成四个固定命令。卡号、证件号、手机号、绑卡号、令牌和验证码只从私有 JSON 文件或标准输入读取。每一步都先生成离线计划，联网提交仍需 `--live --confirm <本次摘要>`。
+
+```sh
+gopay yeepay yjzf-firstpay --merchant-no DEMO --parent-merchant-no DEMO --request-no YJZF01 --request-file ./yjzf-firstpay.json
+gopay yeepay yjzf-bindpay --merchant-no DEMO --parent-merchant-no DEMO --request-no YJZF02 --request-file ./yjzf-bindpay.json
+gopay yeepay yjzf-sendsms --merchant-no DEMO --parent-merchant-no DEMO --request-no REC01 --request-file ./yjzf-sendsms.json
+gopay yeepay yjzf-confirm --merchant-no DEMO --parent-merchant-no DEMO --request-no REC01 --request-file ./yjzf-confirm.json
+```
+
+示例文件 `yjzf-firstpay.json`
+
+```json
+{"token":"DEMO_TOKEN","version":"1.0","userIp":"192.0.2.1","userNo":"DEMO_USER","userType":"PERSON","cardNo":"DEMO_CARD","owner":"DEMO_NAME","idNo":"DEMO_ID","phoneNo":"13800000000"}
+```
+
+示例文件 `yjzf-bindpay.json`
+
+```json
+{"token":"DEMO_TOKEN","version":"1.0","userIp":"192.0.2.1","userNo":"DEMO_USER","userType":"PERSON","bindId":"DEMO_BIND"}
+```
+
+示例文件 `yjzf-sendsms.json`
+
+```json
+{"token":"DEMO_TOKEN","version":"1.0","recordId":"REC01"}
+```
+
+示例文件 `yjzf-confirm.json`
+
+```json
+{"token":"DEMO_TOKEN","version":"1.0","recordId":"REC01","verifyCode":"000000"}
+```
+
+首次用卡或绑卡申请返回的 `recordId` 由接入方安全保存。发送短信和确认支付的 `--request-no` 必须与 JSON 中的 `recordId` 一致。`CAS00000` 只表示当前请求受理，确认后仍要通过易宝原单查证，不能把短信申请或确认响应当成到账成功。
+
 ### 汇聚旧单笔代付查证
 
 示例文件 `legacy-payout.json`

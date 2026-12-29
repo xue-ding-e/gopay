@@ -38,6 +38,10 @@ func yeepayCommands() []command {
 		{"yeepay payout-submit", submit, "发起一笔企业付款", payout + " request-file", prepareYeePay},
 		{"yeepay payout-query", query, "按原请求号与付款金额查询，保留冲退状态", payout + " transaction", prepareYeePay},
 		{"yeepay payout-notify", verify, "解密并验签企业付款通知", payout + " transaction request-file", prepareYeePay},
+		{"yeepay yjzf-firstpay", submit, "易宝 YJZF 首次用卡申请", auth + " request-no request-file", prepareYeeYJZF},
+		{"yeepay yjzf-bindpay", submit, "易宝 YJZF 绑卡支付申请", auth + " request-no request-file", prepareYeeYJZF},
+		{"yeepay yjzf-sendsms", submit, "易宝 YJZF 发送快捷支付短信", auth + " request-no request-file", prepareYeeYJZF},
+		{"yeepay yjzf-confirm", submit, "易宝 YJZF 确认快捷支付", auth + " request-no request-file", prepareYeeYJZF},
 	}
 }
 

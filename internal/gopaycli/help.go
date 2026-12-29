@@ -179,6 +179,8 @@ func (h *commandHelp) describe(provider string) {
 		add("--pay-type BANK_TRANSFER、B2B、B2C 需 --launch-file。网银、BANK_PAY 和 QUICK_PUBLIC 需 --request-file。默认 FUND_ACCOUNT 和 OUTER。")
 	case "yeepay recharge-query", "yeepay recharge-notify":
 		add("--amount 是充值申请金额。--transaction 只填易宝充值单号。ACCOUNTING_EXCEPTION 需要查证，禁止再次充值。")
+	case "yeepay yjzf-firstpay", "yeepay yjzf-bindpay", "yeepay yjzf-sendsms", "yeepay yjzf-confirm":
+		add("YJZF 请求资料只从私有 JSON 文件读取。首付或绑卡申请返回 recordId 后，后续命令的 --request-no 必须与 recordId 一致。短信和确认受理不代表支付成功，仍需按易宝原单查证。")
 	case "yeepay trade-close", "yeepay combined-close":
 		add("定位键上限 32 位。商户订单号超过 32 位时另提供已核实的 --transaction，保留完整 --order-no。")
 	case "yeepay aggregate-close":

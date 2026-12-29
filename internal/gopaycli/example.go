@@ -105,6 +105,14 @@ func exampleBody(command string) json.RawMessage {
 		s = `{"channel":"ALIPAY","payWay":"USER_SCAN","scene":"OFFLINE","userIp":"192.0.2.1"}`
 	case "yeepay payout-validate", "yeepay payout-submit":
 		s = `{"receiveType":"REAL_TIME","receiverAccountNo":"DEMO_ACCOUNT","receiverAccountName":"DEMO_NAME","bankAccountType":"DEBIT_CARD","receiverBankCode":"BANK"}`
+	case "yeepay yjzf-firstpay":
+		s = `{"token":"DEMO_TOKEN","version":"1.0","userIp":"192.0.2.1","userNo":"DEMO_USER","userType":"PERSON","cardNo":"DEMO_CARD","owner":"DEMO_NAME","idNo":"DEMO_ID","phoneNo":"13800000000"}`
+	case "yeepay yjzf-bindpay":
+		s = `{"token":"DEMO_TOKEN","version":"1.0","userIp":"192.0.2.1","userNo":"DEMO_USER","userType":"PERSON","bindId":"DEMO_BIND"}`
+	case "yeepay yjzf-sendsms":
+		s = `{"token":"DEMO_TOKEN","version":"1.0","recordId":"REQ01"}`
+	case "yeepay yjzf-confirm":
+		s = `{"token":"DEMO_TOKEN","version":"1.0","recordId":"REQ01","verifyCode":"000000"}`
 	case "huiju remit-submit", "huiju remit-query", "huiju remit-notify":
 		s = `{"receiver_account_no":"DEMO_ACCOUNT","receiver_name":"DEMO_NAME","receiver_account_type":"201","paid_desc":"货款","paid_use":"204"}`
 	case "huiju batch-remit-submit", "huiju batch-remit-query", "huiju batch-remit-notify":
