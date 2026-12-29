@@ -307,7 +307,7 @@ flowchart LR
 
 `pay.singlePay`、`pay.singlePayQuery`、`pay.batchPay` 和 `pay.batchPayQuery` 都通过 `https://api.joinpay.com/remit`，`version` 固定为 `2.0`。公共 envelope 字段按文档参与签名，`sign` 和 `sec_key` 不参与签名。`data` 是 JSON 字符串，批量报文的 `details` 是 JSON 数组。
 
-敏感字段 `receiver_account_no` 和 `receiver_name` 使用同一批次会话 AES 密钥加密，AES 密钥再用汇聚平台 RSA 公钥加密到 `sec_key`。批量场景必须使用持有商户私钥的平台客户端，当前 `FastpaySecurity` 只覆盖顶层敏感字段，因此 `SubmitBatchRemit` 明确拒绝远程签验客户端，避免把明细加密降级成明文或不完整封装。
+敏感字段 `receiver_account_no` 和 `receiver_name` 使用同一批次会话 AES 密钥加密，AES 密钥再用汇聚平台 RSA 公钥加密到 `sec_key`。批量提交可用内置签验能力或实现了 `BatchRemitSigner` 的密钥服务。仅支持顶层字段的签验服务不能处理批量申请。按原指令逐笔核对使用 `BatchRemitVerifier`，校验后不返回收款人明文。
 
 ### 批量提交
 

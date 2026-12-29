@@ -225,6 +225,9 @@ func (c *FastpayClient) DoRequestContext(ctx context.Context, path, method, vers
 	if err := c.ready(ctx, path); err != nil {
 		return nil, err
 	}
+	if method == MethodBatchRemit {
+		return nil, ErrInput
+	}
 	if secKeyPlain != "" {
 		if c.security != nil {
 			return nil, ErrInput
@@ -276,11 +279,24 @@ func (c *FastpayClient) protected(ctx context.Context, path, method, version str
 }
 
 func (c *FastpayClient) sendSigned(ctx context.Context, path, method string, biz map[string]any, raw []byte) (*FastpayResp, error) {
+	req, err := c.signedRequest(ctx, path, raw)
+	if err != nil {
+		return nil, err
+	}
+	return c.doSigned(req, method, biz)
+}
+
+func (c *FastpayClient) signedRequest(ctx context.Context, path string, raw []byte) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+path, bytes.NewReader(raw))
 	if err != nil {
 		return nil, ErrInput
 	}
 	req.Header.Set("Content-Type", "application/json;charset=UTF-8")
+	return req, nil
+}
+
+func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[string]any) (*FastpayResp, error) {
+	ctx := req.Context()
 	status, _, wire, err := paywire.Do(c.httpClient, req, maxGatewayBody)
 	if err != nil {
 		return nil, err

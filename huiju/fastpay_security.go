@@ -150,6 +150,10 @@ func (c *FastpayClient) DecryptFields(ctx context.Context, wire []byte, fields .
 }
 
 func validateProduct(method string, data map[string]any, private map[string]string) error {
+	// 顶层加密接口不能安全处理批量付款的嵌套收款字段。
+	if method == MethodBatchRemit {
+		return ErrInput
+	}
 	text := func(k string) string { v, _ := data[k].(string); return v }
 	require := func(keys string) bool {
 		for _, key := range strings.Fields(keys) {

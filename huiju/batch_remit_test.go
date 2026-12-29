@@ -136,7 +136,8 @@ func batchTransport(t *testing.T, f *fixtureGateway, method string, reply []byte
 func TestBatchRemitProtocol(t *testing.T) {
 	f := newFixtureGateway(t)
 	original := batchFixture()
-	keyless := f.client
+	keyless := *f.client
+	keyless.security = basicFastpaySecurity{keyless.security}
 	local := *f.client
 	local.priv, local.platformPub, local.security = f.m, &f.p.PublicKey, nil
 	f.client = &local
@@ -149,7 +150,7 @@ func TestBatchRemitProtocol(t *testing.T) {
 		t.Fatal("mutated input")
 	}
 	if _, err := keyless.SubmitBatchRemit(t.Context(), original); !errors.Is(err, ErrInput) {
-		t.Fatal("remote batch signer was accepted")
+		t.Fatal("signer without batch support was accepted")
 	}
 	response := batchReply(t, f, false, nil)
 	queryClient := batchTransport(t, f, "pay.batchPayQuery", response)

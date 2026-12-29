@@ -2,7 +2,6 @@ package huiju
 
 import (
 	"context"
-	"errors"
 	"unicode/utf8"
 )
 
@@ -117,37 +116,32 @@ func (d BatchRemitDetail) validate() error {
 	return nil
 }
 
-// SubmitBatchRemit submits a V2.0 batch. It requires local RSA/AES keys
-// because each detail has its own encrypted sensitive fields.
+// SubmitBatchRemit 一次提交一个批次。密钥服务需要显式支持嵌套收款信息。
 func (c *FastpayClient) SubmitBatchRemit(ctx context.Context, req BatchRemitRequest) (*BatchRemitResult, error) {
-	if ctx == nil {
-		return nil, ErrInput
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err := req.validate(); err != nil || c == nil || c.security != nil {
-		if err != nil {
-			return nil, err
-		}
-		return nil, ErrInput
-	}
-	key := GetRandomString(16)
-	if len(key) != 16 {
-		return nil, errors.New("汇聚批量委托付款会话密钥生成失败")
-	}
-	data, err := c.batchRemitData(req, key)
+	request, err := c.BuildBatchRemitRequest(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	body, err := c.buildRequestBody(MethodBatchRemit, "2.0", data, key)
+	resp, err := c.doSigned(request, MethodBatchRemit, req.header())
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.sendSigned(ctx, remitPath, MethodBatchRemit, data, body)
+	return batchAcknowledgement(resp, req)
+}
+
+// VerifyBatchRemitAcknowledgement 验证独立发送后取得的同步受理回包，核对原批次号、笔数和金额。
+func (c *FastpayClient) VerifyBatchRemitAcknowledgement(ctx context.Context, raw []byte, req BatchRemitRequest) (*BatchRemitResult, error) {
+	if err := req.validate(); err != nil {
+		return nil, err
+	}
+	r, err := c.verified(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
+	return batchAcknowledgement(r, req)
+}
+
+func batchAcknowledgement(resp *FastpayResp, req BatchRemitRequest) (*BatchRemitResult, error) {
 	result, err := parseBatchRemitResult(resp, req.MerchantBatchNo, MethodBatchRemit)
 	if err != nil {
 		return nil, err
@@ -198,17 +192,9 @@ func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[s
 		if err != nil {
 			return nil, err
 		}
-		item := map[string]any{
-			"merchant_order_no": d.MerchantOrderNo, "receiver_account_no": account, "receiver_name": name,
-			"receiver_account_type": d.ReceiverAccountType, "paid_amount": d.PaidAmount,
-			"is_checked": d.IsChecked, "paid_desc": d.PaidDesc, "paid_use": d.PaidUse,
-		}
-		putIf(item, "trade_merchant_no", d.TradeMerchantNo)
-		putIf(item, "receiver_bank_channel_no", d.ReceiverBankChannelNo)
-		details = append(details, item)
+		details = append(details, d.fields(account, name))
 	}
-	data := map[string]any{"product_code": remitProduct(req.ProductCode), "merchant_batch_no": req.MerchantBatchNo, "details": details}
-	putIf(data, "callback_url", req.CallbackURL)
-	putIf(data, "first_product_code", req.FirstProductCode)
+	data := req.header()
+	data["details"] = details
 	return data, nil
 }
