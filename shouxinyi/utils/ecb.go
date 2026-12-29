@@ -64,14 +64,17 @@ func (x *ecbDecryptEr) CryptBlocks(dst, src []byte) {
 	}
 }
 
-// PKCS7加填充/和PKCS5填充一样,只是填充字段多少的区别
+// PKCS7Padding 增加 PKCS#7 填充。无效块大小返回 nil。
 func PKCS7Padding(cipherText []byte, blockSize int) []byte {
+	if blockSize <= 0 || blockSize > 255 {
+		return nil
+	}
 	padding := blockSize - len(cipherText)%blockSize
 	padText := bytes.Repeat([]byte{byte(padding)}, padding)
 	return append(cipherText, padText...)
 }
 
-// PKCS7解填充/和PKCS5填充一样,只是填充字段多少的区别
+// PKCS7UnPadding 校验并去掉 AES 块的 PKCS#7 填充。错误时返回 nil。
 func PKCS7UnPadding(encrypt []byte) []byte {
 	result, _ := unpadPKCS7(encrypt, aes.BlockSize)
 	return result

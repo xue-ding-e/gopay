@@ -13,77 +13,93 @@ import (
 	"github.com/go-pay/gopay/internal/paywire"
 )
 
-// 对数字进行Sha1加密
+var errRSAInput = errors.New("首信易 RSA 密钥或数据无效")
+
+func validPublicKey(key *rsa.PublicKey) bool {
+	return key != nil && key.N != nil && key.N.Sign() > 0 && key.E >= 3 && key.E%2 == 1
+}
+
+func validPrivateKey(key *rsa.PrivateKey) bool {
+	if key == nil || !validPublicKey(&key.PublicKey) || key.D == nil || key.D.Sign() <= 0 || len(key.Primes) < 2 {
+		return false
+	}
+	for _, prime := range key.Primes {
+		if prime == nil || prime.Sign() <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Sha1 返回首信易 v3.0 规定的 Base64 摘要。
 func Sha1(data string) string {
-	//产生一个散列值得方式是 sha1.New()，sha1.Write(bytes)，然后 sha1.Sum([]byte{})。这里我们从一个新的散列开始。
-	h := sha1.New()
-	//写入要处理的字节。如果是一个字符串，需要使用[]byte(s) 来强制转换成字节数组。
-	h.Write([]byte(data))
-	//这个用来得到最终的散列值的字符切片。Sum 的参数可以用来都现有的字符切片追加额外的字节切片：一般不需要要。
-	bs := h.Sum(nil)
-	base64Str := base64.StdEncoding.EncodeToString(bs)
-	return base64Str
+	sum := sha1.Sum([]byte(data))
+	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
-// 根据私钥证书对数据进行私钥加密,返回Base64数据
+// Sign 对 Base64 摘要按首信易 v3.0 协议进行 RSA 签名。
 func Sign(data string, privateKey *rsa.PrivateKey) (string, error) {
-	ciphertext, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return "", err
+	if !validPrivateKey(privateKey) || data == "" {
+		return "", errRSAInput
 	}
-	hash := md5.New()
-	hash.Write(ciphertext)
-	hashed := hash.Sum(nil)
-	signer, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.MD5, hashed[:])
-	if err != nil {
-		return "", err
+	digest, err := base64.StdEncoding.Strict().DecodeString(data)
+	if err != nil || len(digest) == 0 {
+		return "", errRSAInput
 	}
-	base64Str := base64.StdEncoding.EncodeToString(signer)
-	return base64Str, nil
+	hash := md5.Sum(digest)
+	signature, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.MD5, hash[:])
+	if err != nil {
+		return "", errRSAInput
+	}
+	return base64.StdEncoding.EncodeToString(signature), nil
 }
 
+// VerifySign 使用已确认的首信易平台公钥验证签名。
 func VerifySign(data string, publicKey *rsa.PublicKey, sign string) error {
-	datasign, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return err
+	if !validPublicKey(publicKey) || data == "" || len(sign) != base64.StdEncoding.EncodedLen(publicKey.Size()) {
+		return errRSAInput
 	}
-	hash := md5.New()
-	hash.Write(datasign)
-	hashed := hash.Sum(nil)
-
-	signdata, err := base64.StdEncoding.DecodeString(sign)
-	if err != nil {
-		return err
+	digest, err := base64.StdEncoding.Strict().DecodeString(data)
+	if err != nil || len(digest) == 0 {
+		return errRSAInput
 	}
-	//对Sign验签
-	return rsa.VerifyPKCS1v15(publicKey, crypto.MD5, hashed[:], signdata)
+	sig, err := base64.StdEncoding.Strict().DecodeString(sign)
+	if err != nil || len(sig) != publicKey.Size() {
+		return errRSAInput
+	}
+	hash := md5.Sum(digest)
+	return rsa.VerifyPKCS1v15(publicKey, crypto.MD5, hash[:], sig)
 }
 
-// 使用已解析的公钥对数据进行加密，避免重复读取文件
+// PublicEncrypt 使用平台公钥加密会话密钥。
 func PublicEncrypt(data string, publicKey *rsa.PublicKey) (string, error) {
-	dataByte := []byte(data)
-	//对明文进行加密
-	cipherText, err := rsa.EncryptPKCS1v15(rand.Reader, publicKey, dataByte)
-	if err != nil {
-		return "", err
+	if !validPublicKey(publicKey) || data == "" {
+		return "", errRSAInput
 	}
-	//返回密文
-	base64Str := base64.StdEncoding.EncodeToString(cipherText)
-	return base64Str, nil
+	raw, err := rsa.EncryptPKCS1v15(rand.Reader, publicKey, []byte(data))
+	if err != nil {
+		return "", errRSAInput
+	}
+	return base64.StdEncoding.EncodeToString(raw), nil
 }
 
-// 使用已解析的私钥对数据进行解密，避免重复读取文件
+// PrivateDecrypt 使用商户私钥解开单个会话密钥。
 func PrivateDecrypt(data string, privateKey *rsa.PrivateKey) (string, error) {
-	ciphertext, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return "", err
+	if !validPrivateKey(privateKey) || len(data) != base64.StdEncoding.EncodedLen(privateKey.Size()) {
+		return "", errRSAInput
 	}
-	result, err := rsa.DecryptPKCS1v15(rand.Reader, privateKey, ciphertext)
-
-	return string(result), err
+	sealed, err := base64.StdEncoding.Strict().DecodeString(data)
+	if err != nil || len(sealed) != privateKey.Size() {
+		return "", errRSAInput
+	}
+	plaintext, err := rsa.DecryptPKCS1v15(rand.Reader, privateKey, sealed)
+	if err != nil {
+		return "", errRSAInput
+	}
+	return string(plaintext), nil
 }
 
-// AES/ECB/PKCS7模式加密--签名加密方式
+// AesECBEncrypt 加密首信易 v3.0 请求正文，使用 PKCS#7 填充。
 func AesECBEncrypt(data string, key string) (string, error) {
 	newKey := []byte(key)
 	dataByte := []byte(data)
