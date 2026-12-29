@@ -217,6 +217,10 @@ if err != nil {
 _ = batch
 ```
 
+资金核对优先使用 `QueryBatchRemitDetail(ctx, original)` 和 `VerifyBatchRemitNotifyDetail(ctx, raw, original)`。其中 `original` 是业务在发出前保存的完整 `BatchRemitRequest`。查询仅发送批次号，SDK 在验签后按商户订单号匹配已受理明细，逐笔核对报备商户号、金额、收款账户和姓名。明细可以重排，部分受理的缺项不能当作成功。批次不存在时没有可核对的收款人。
+
+`QueryBatchRemit` 和 `VerifyBatchRemitNotify` 只接受批次号，无法核对原收款人。隔离密钥服务可实现可选接口 `BatchRemitVerifier`，服务内要重新校验原始报文，核对收款资料后只返回结果。未实现时明细入口会返回错误，不降级到仅查汇总。
+
 提交只读取 `SubmitStatus`，旧代码若使用 `batch.Status` 判断提交成功，应改为读取 `batch.SubmitStatus`。查询和通知只读取 `Status`。同步应答须先通过外层 `resp_code=SUCCESS` 和 `biz_code=JS000000` 校验，再验证请求笔数和金额。
 
 | 位置 | 状态值 | 可以据此判断的结果 |

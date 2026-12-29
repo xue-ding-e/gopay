@@ -163,11 +163,15 @@ func (c *FastpayClient) QueryBatchRemit(ctx context.Context, batchNo string) (*B
 	if c == nil || !batchRemitOrder.MatchString(batchNo) || len(batchNo) > 30 {
 		return nil, ErrInput
 	}
-	resp, err := c.DoRequestContext(ctx, remitPath, MethodBatchRemitQuery, "2.0", map[string]any{"merchant_batch_no": batchNo}, "")
+	resp, err := c.batchQuery(ctx, batchNo)
 	if err != nil {
 		return nil, err
 	}
 	return parseBatchRemitResult(resp, batchNo, MethodBatchRemitQuery)
+}
+
+func (c *FastpayClient) batchQuery(ctx context.Context, batchNo string) (*FastpayResp, error) {
+	return c.DoRequestContext(ctx, remitPath, MethodBatchRemitQuery, "2.0", map[string]any{"merchant_batch_no": batchNo}, "")
 }
 
 // VerifyBatchRemitNotify verifies an asynchronous batch notification and
