@@ -34,6 +34,33 @@ prepay, err := client.AggregatePrepay(ctx, huiju.BodyMap{
 
 旧 `.action` 入口的签名和响应字段独立于 `tradeRt`。`UniPayApi` 使用文档规定的固定请求字段顺序，`Refund`、`QueryOrder` 和 `QueryRefund` 分别按各自响应字段顺序验签。SDK 只有在响应 HMAC、商户号、原订单号或退款订单号及金额核对通过后才返回金融结果。`OnlinePay` 返回的是网关启动页面，不能作为支付成功凭证。
 
+### 聚合请求分步签验
+
+`BuildAggregatePrepayRequest(ctx, bm)` 返回已签名的表单 POST，不会联网。由独立网络服务发送时不跟随重定向、不记录表单、不自动重发。拿到 HTTP 200 后将原始响应和已保存的原下单参数传给 `VerifyAggregatePrepayResponse(ctx, raw, bm)`。这两个方法与一次调用 `AggregatePrepay` 的签名顺序、普通响应核对和云闪付 TN 校验一致。
+
+### 支付宝 H5 直接跳转
+
+`ALIPAY_H5` 的 `MODEL2` 要由前端向网关直接提交表单，没有普通 JSON 应答。调用 `ValidateAlipayH5Form` 离线预检，再用 `AlipayH5Form` 签发表单。`GatewayURL` 是商户配置的目标网关。`Params` 包含签名和原始表单字段，需要经受控页面按 UTF-8 表单编码提交一次。不要拼接 HTML、记录完整表单或将签名材料放入公共响应日志。
+
+~~~mermaid
+sequenceDiagram
+    participant C as 接入服务
+    participant G as GoPay
+    participant U as 用户页面
+    participant J as 汇聚
+    C->>G: ALIPAY_H5 和 MODEL2 原始下单参数
+    G-->>C: 签名表单，仅签发
+    C-->>U: 按原订单提供一次性支付入口
+    U->>J: 向固定地址提交表单
+    J-->>U: 交互页面
+    J-->>C: 后台支付结果通知
+    C->>G: 验签并核对原订单
+    C->>G: 按原单查询
+    G-->>C: 已查证的支付状态
+~~~
+
+`MODEL1`（默认）和 `MODEL3` 仍使用 `AggregatePrepay`。前者返回的 HTML 属于不可信页面内容，后者返回 HTTPS 跳转地址。签发、调起、回跳均不能代替查单或已核对的支付通知。见[三种模式与分步签验测试](../huiju/aggregate_request_test.go)。
+
 ## 退款和关单
 
 ```go

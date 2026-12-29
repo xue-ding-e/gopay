@@ -107,16 +107,26 @@ func (c *JoinClient) AggregatePrepay(ctx context.Context, body BodyMap) (OrderQu
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if IsUnionAppProduct(body.Get("q1_FrpCode")) {
-		return c.UnionAppPrepay(ctx, body)
-	}
 	form, err := c.aggregatePrepayForm(body)
 	if err != nil {
 		return nil, err
 	}
+	if form.Get("q9_TransactionModel") == "MODEL2" {
+		return nil, ErrInput
+	}
 	r, err := c.verifiedTradeRt(ctx, "uniPay", form, unionPrepayFields)
 	if err != nil {
 		return nil, err
+	}
+	return prepayResult(form, r)
+}
+
+func prepayResult(form url.Values, r OrderQueryEvidence) (OrderQueryEvidence, error) {
+	if memo := form.Get("p7_Mp"); memo != "" && r["r5_Mp"] != memo {
+		return nil, ErrIdentity
+	}
+	if product := form.Get("q1_FrpCode"); IsUnionAppProduct(product) {
+		return unionPrepayResult(r, product, form.Get("p2_OrderNo"), form.Get("p3_Amount"))
 	}
 	if r["r0_Version"] != "2.6" || r["r2_OrderNo"] != form.Get("p2_OrderNo") || r["r4_Cur"] != "1" || r["r6_FrpCode"] != form.Get("q1_FrpCode") || aggregateCents(r["r3_Amount"]) != aggregateCents(form.Get("p3_Amount")) {
 		return nil, ErrIdentity
@@ -124,7 +134,10 @@ func (c *JoinClient) AggregatePrepay(ctx context.Context, body BodyMap) (OrderQu
 	if r["ra_Code"] != "100" {
 		return nil, &AggregateError{Code: r["ra_Code"]}
 	}
-	if r["r7_TrxNo"] == "" {
+	if !validFastpayText(r["r7_TrxNo"], 30, true) {
+		return nil, ErrIdentity
+	}
+	if r["r6_FrpCode"] == TradeType_Ali_H5 && (r["rc_Result"] == "" || form.Get("q9_TransactionModel") == "MODEL3" && !validH5Launch(r["rc_Result"])) {
 		return nil, ErrIdentity
 	}
 	return r, nil
@@ -137,7 +150,10 @@ func ValidateAggregatePrepay(merchant string, body BodyMap) error {
 		return ErrInput
 	}
 	c := &JoinClient{MerchantNo: merchant}
-	_, err := c.aggregatePrepayForm(body)
+	form, err := c.aggregatePrepayForm(body)
+	if err == nil && form.Get("q9_TransactionModel") == "MODEL2" {
+		return ErrInput
+	}
 	return err
 }
 

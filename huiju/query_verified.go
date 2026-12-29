@@ -132,6 +132,14 @@ func (c *JoinClient) queryOrderVerifiedWithClient(h *http.Client, orderNo string
 }
 
 func (c *JoinClient) verifiedTradeRt(ctx context.Context, op string, form url.Values, fields []string) (OrderQueryEvidence, error) {
+	req, err := c.tradeRequest(ctx, op, form)
+	if err != nil {
+		return nil, err
+	}
+	return c.sendAggregate(req, op, fields)
+}
+
+func (c *JoinClient) tradeRequest(ctx context.Context, op string, form url.Values) (*http.Request, error) {
 	if c == nil || ctx == nil || c.aggregate == nil || c.MerchantNo == "" || form.Get("p1_MerchantNo") != c.MerchantNo {
 		return nil, ErrInput
 	}
@@ -156,11 +164,19 @@ func (c *JoinClient) verifiedTradeRt(ctx context.Context, op string, form url.Va
 	if op == "uniPay" {
 		keys = prepayRequestFields
 	}
-	return c.verifiedAggregatePost(ctx, base+"/tradeRt/"+op, op, form, keys, fields)
+	return c.buildAggregatePost(ctx, base+"/tradeRt/"+op, op, form, keys)
 }
 
 // verifiedAggregatePost 共用有界传输和商户签验服务，字段顺序由具体协议入口确定。
 func (c *JoinClient) verifiedAggregatePost(ctx context.Context, endpoint, op string, form url.Values, keys, fields []string) (OrderQueryEvidence, error) {
+	req, err := c.buildAggregatePost(ctx, endpoint, op, form, keys)
+	if err != nil {
+		return nil, err
+	}
+	return c.sendAggregate(req, op, fields)
+}
+
+func (c *JoinClient) buildAggregatePost(ctx context.Context, endpoint, op string, form url.Values, keys []string) (*http.Request, error) {
 	var buf strings.Builder
 	for _, k := range keys {
 		buf.WriteString(form.Get(k))
@@ -172,12 +188,23 @@ func (c *JoinClient) verifiedAggregatePost(ctx context.Context, endpoint, op str
 		}
 		return nil, gopay.SignatureErr
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	form.Set("hmac", sig)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	body := form.Encode()
+	if len(body) > 2<<20 {
+		return nil, paywire.ErrTooLarge
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
 	if err != nil {
 		return nil, paywire.ErrEndpoint
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return req, nil
+}
+
+func (c *JoinClient) sendAggregate(req *http.Request, op string, fields []string) (OrderQueryEvidence, error) {
 	h := c.httpClient
 	if h == nil {
 		h = defaultTradeTransport
@@ -189,7 +216,7 @@ func (c *JoinClient) verifiedAggregatePost(ctx context.Context, endpoint, op str
 	if status != http.StatusOK {
 		return nil, &GatewayHTTPError{StatusCode: status}
 	}
-	return c.verifyAggregate(ctx, op, data, fields)
+	return c.verifyAggregate(req.Context(), op, data, fields)
 }
 
 func (c *JoinClient) verifyAggregate(ctx context.Context, op string, body []byte, fields []string) (OrderQueryEvidence, error) {
@@ -232,6 +259,9 @@ func (c *JoinClient) verifyAggregate(ctx context.Context, op string, body []byte
 			return nil, ctx.Err()
 		}
 		return nil, gopay.VerifySignatureErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

@@ -73,18 +73,14 @@ func (c *JoinClient) UnionAppPrepay(ctx context.Context, b BodyMap) (OrderQueryE
 	if !IsUnionAppProduct(product) {
 		return nil, ErrInput
 	}
-	form, err := c.aggregatePrepayForm(b)
-	if err != nil {
-		return nil, err
-	}
-	r, err := c.verifiedTradeRt(ctx, "uniPay", form, unionPrepayFields)
-	if err != nil {
-		return nil, err
-	}
+	return c.AggregatePrepay(ctx, b)
+}
+
+func unionPrepayResult(r OrderQueryEvidence, product, order, amount string) (OrderQueryEvidence, error) {
 	// Both the current table (2.6) and the merchant's mobile control example (1.0)
 	// require an authenticated version, echoed transaction type and the original amount.
-	matches := (r["r0_Version"] == "2.6" || r["r0_Version"] == "1.0") && r["r2_OrderNo"] == b.Get("p2_OrderNo") &&
-		r["r4_Cur"] == "1" && r["r6_FrpCode"] == product && aggregateCents(r["r3_Amount"]) == aggregateCents(b.Get("p3_Amount"))
+	matches := (r["r0_Version"] == "2.6" || r["r0_Version"] == "1.0") && r["r2_OrderNo"] == order &&
+		r["r4_Cur"] == "1" && r["r6_FrpCode"] == product && aggregateCents(r["r3_Amount"]) == aggregateCents(amount)
 	if code := r["ra_Code"]; code != "100" {
 		if !aggregateResponseCode.MatchString(code) {
 			return nil, errors.New("汇聚未返回有效的预下单响应码")
