@@ -42,7 +42,9 @@ type OrderResponse struct {
 	ResponseObject
 }
 
+// CallbackData 为支付终态通知，OrderAmount 和 TotalRefundAmount 的单位为分。
 type CallbackData struct {
+	PartnerId             string `json:"partnerId"`
 	ClearingOrg           string `json:"clearingOrg"`           // 清算机构
 	CompleteDateTime      string `json:"completeDateTime"`      // 完成时间
 	DeliveryStatus        string `json:"deliveryStatus"`        // 交付状态

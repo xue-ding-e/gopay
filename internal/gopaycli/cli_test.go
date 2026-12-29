@@ -86,7 +86,7 @@ func TestHuifuAndShouxinyiDryRunCommands(t *testing.T) {
 	if result["provider"] != "huifu" || result["mode"] != "dry-run" || result["accepted"] != true {
 		t.Fatalf("unexpected Huifu plan %#v", result)
 	}
-	result = runJSON(t, "shouxinyi", "transfer-submit", "--merchant-id", "MERCHANT", "--partner-id", "PARTNER", "--request-id", "REQ-1", "--amount", "100", "--payee-name", "test", "--bank-card-num", "CARD")
+	result = runJSON(t, "shouxinyi", "transfer-submit", "--merchant-id", "MERCHANT", "--partner-id", "PARTNER", "--request-id", "REQ-1", "--amount", "100", "--payee-name", "test", "--bank-card-num", "CARD", "--notify-url", "https://notify.invalid/payout")
 	if result["provider"] != "shouxinyi" || result["mode"] != "dry-run" || result["accepted"] != true {
 		t.Fatalf("unexpected Shouxinyi plan %#v", result)
 	}

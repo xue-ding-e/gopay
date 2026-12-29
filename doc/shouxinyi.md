@@ -77,6 +77,8 @@ result, err := client.SingleTransfer(&shouxinyi.TransferOrder{
 
 需要设置调用方 deadline 或取消请求时使用 `SingleTransferContext` 和 `SingleTransferQueryContext`。无 context 的旧方法保留为 background context 包装。
 
+通过 `ValidateTransfer` 离线检查单笔代付。金额必须是 1–18 位正整数分，币种 `CNY`，收款人、收款账户、HTTPS 异步通知地址必填。对公账户另填银行名称。调用 `QueryTransferDetail(ctx, requestID, amount)` 可按原指令核对金额，查询报文只带商户、服务商和请求号。查询允许 `INIT` 和 `REMITING`，终态通知只允许 `SUCCESS`、`FAILED`、`CANCEL`。成功必须有平台流水。详见[离线测试](../shouxinyi/transfer_test.go)。
+
 ## 回调验签
 
 首信易回调包含两部分

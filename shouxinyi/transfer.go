@@ -5,11 +5,7 @@ import (
 	"errors"
 )
 
-// 代付(transferDomestic)API:单笔代付提交/查询 + 异步通知结构。
-// 文档:markdown/支付/首信易/代付API/API_transferDomestic_transferDomestic_single_order.md、
-//      API_transferDomestic_transferDomestic_single_query.md。
-// 金额单位:首信易原生【分】(1元=100),与本系统契约同口径,无需元转换。
-
+// 单笔代付使用首信易原生分金额。
 const (
 	TransferSingleOrder = "/transferDomestic/single/order" // 单笔代付提交
 	TransferSingleQuery = "/transferDomestic/single/query" // 单笔代付查询
@@ -18,8 +14,8 @@ const (
 // 代付状态(三方协议字符串,同步/异步/查询共用同一状态字面量)
 const (
 	TransferStatusSuccess  = "SUCCESS"  // 打款到账成功(下单同步应答里=请求受理成功,是否到账以异步/查询为准)
-	TransferStatusFailed   = "FAILED"   // 打款失败,可重新发起
-	TransferStatusCancel   = "CANCEL"   // 打款取消,可重新发起
+	TransferStatusFailed   = "FAILED"   // 打款失败
+	TransferStatusCancel   = "CANCEL"   // 打款取消
 	TransferStatusInit     = "INIT"     // 待处理(仅查询)
 	TransferStatusRemiting = "REMITING" // 代付中(仅查询)
 	TransferStatusError    = "ERROR"    // 异常
@@ -36,7 +32,7 @@ type TransferPayee struct {
 // TransferOrder 单笔代付提交请求
 type TransferOrder struct {
 	MerchantId string        `json:"merchantId"` // 商户编号
-	RequestId  string        `json:"requestId"`  // 商户侧唯一订单号(=我方代付流水号)
+	RequestId  string        `json:"requestId"`  // 商户侧唯一订单号
 	PartnerId  string        `json:"partnerId"`  // 服务商编号(可空)
 	Amount     string        `json:"amount"`     // 代付金额(分,1元=100)
 	Currency   string        `json:"currency"`   // CNY
@@ -82,11 +78,10 @@ type TransferQueryResponse struct {
 	ResponseObject          // Status: SUCCESS/FAILED/CANCEL/INIT/REMITING/ERROR
 }
 
-// TransferNotify 单笔代付终态异步通知(通知报文与收款回调同一信封:encryptKey 头 + AES body + hmac 验签,
-// 由 pay 插件 commonService.ParseShouXinYiTransferNotify 解密验签后得到本结构)。
+// TransferNotify 单笔代付终态异步通知。金额单位为分。
 type TransferNotify struct {
 	MerchantId       string `json:"merchantId"`
-	RequestId        string `json:"requestId"` // = 我方代付流水号(payoutSeqID)
+	RequestId        string `json:"requestId"` // 商户原请求号
 	PartnerId        string `json:"partnerId"`
 	SerialNumber     string `json:"serialNumber"`
 	Amount           string `json:"amount"` // 分
@@ -110,12 +105,27 @@ func (c *Client) SingleTransferContext(ctx context.Context, req *TransferOrder) 
 	if req == nil {
 		return nil, errors.New("首信易代付请求为空")
 	}
+	if ctx == nil {
+		return nil, ErrInput
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := ValidateTransfer(*req); err != nil {
+		return nil, err
+	}
+	if req.MerchantId != "" && req.MerchantId != c.MerchantID || req.PartnerId != "" && req.PartnerId != c.PartnerID {
+		return nil, ErrIdentity
+	}
 	copyReq := *req
 	copyReq.MerchantId = c.MerchantID
 	copyReq.PartnerId = c.PartnerID
 	var resp TransferOrderResponse
 	if err := c.ExecuteRequestContext(ctx, TransferSingleOrder, &copyReq, &resp); err != nil {
 		return nil, err
+	}
+	if resp.Status != TransferStatusSuccess && resp.Status != TransferStatusFailed {
+		return nil, ErrIdentity
 	}
 	return &resp, nil
 }
@@ -130,10 +140,59 @@ func (c *Client) SingleTransferQueryContext(ctx context.Context, requestId strin
 	if c == nil {
 		return nil, errors.New("首信易客户端未初始化")
 	}
+	if !validRequestID(requestId) {
+		return nil, ErrInput
+	}
 	req := &TransferQuery{MerchantId: c.MerchantID, PartnerId: c.PartnerID, RequestId: requestId}
 	var resp TransferQueryResponse
 	if err := c.ExecuteRequestContext(ctx, TransferSingleQuery, req, &resp); err != nil {
 		return nil, err
 	}
+	if !validTransferResult(resp.Status, resp.Amount, resp.Currency, resp.SerialNumber, true) {
+		return nil, ErrIdentity
+	}
 	return &resp, nil
+}
+
+// ValidateTransfer 根据单笔代付请求表校验收款资料，金额为正整数分。
+func ValidateTransfer(req TransferOrder) error {
+	if !validRequestID(req.RequestId) || !validFen(req.Amount) || req.Currency != "CNY" || !validURL(req.NotifyUrl) || !validText(req.Remark, 64, false) {
+		return ErrInput
+	}
+	p := req.Payee
+	if !validText(p.Name, 100, true) || !validText(p.BankCardNum, 100, true) || !validText(p.BankName, 100, false) || !validText(p.BranchBankName, 100, false) {
+		return ErrInput
+	}
+	return nil
+}
+
+func validTransferResult(status, amount, currency, serial string, query bool) bool {
+	if !validFen(amount) || currency != "CNY" {
+		return false
+	}
+	switch status {
+	case TransferStatusSuccess:
+		return validText(serial, 128, true)
+	case TransferStatusFailed, TransferStatusCancel:
+		return true
+	case TransferStatusInit, TransferStatusRemiting:
+		return query
+	default:
+		return false
+	}
+}
+
+// QueryTransferDetail 将查单结果与原代付金额核对，网络请求不携带收款资料。
+func (c *Client) QueryTransferDetail(ctx context.Context, requestID, amount string) (*TransferQueryResponse, error) {
+	if !validFen(amount) {
+		return nil, ErrInput
+	}
+	r, err := c.SingleTransferQueryContext(ctx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if r.Amount != amount {
+		return nil, ErrIdentity
+	}
+	return r, nil
 }

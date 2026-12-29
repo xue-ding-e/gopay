@@ -2,9 +2,8 @@ package shouxinyi
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
-	"strings"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // CallbackEnvelope is the encrypted callback outer body.
@@ -21,11 +20,12 @@ func (c *Client) VerifyCallback(body []byte, encryptKey string) (*CallbackData, 
 		return nil, err
 	}
 	var callback CallbackData
-	if err := json.Unmarshal(plain, &callback); err != nil {
-		return nil, fmt.Errorf("首信易支付回调解析失败: %w", err)
+	if json.Unmarshal(plain, &callback) != nil {
+		return nil, paywire.ErrMessage
 	}
-	if strings.TrimSpace(callback.MerchantId) == "" || callback.MerchantId != c.MerchantID {
-		return nil, errors.New("首信易支付回调商户身份不匹配")
+	if callback.MerchantId != c.MerchantID || callback.PartnerId != "" && callback.PartnerId != c.PartnerID || !validRequestID(callback.RequestId) ||
+		!validFen(callback.OrderAmount) || callback.OrderCurrency != "CNY" || !paymentStatus(callback.Status, false) || callback.Status == "SUCCESS" && !validText(callback.SerialNumber, 128, true) {
+		return nil, ErrIdentity
 	}
 	return &callback, nil
 }
@@ -38,14 +38,12 @@ func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*Transf
 		return nil, err
 	}
 	var notify TransferNotify
-	if err := json.Unmarshal(plain, &notify); err != nil {
-		return nil, fmt.Errorf("首信易代付回调解析失败: %w", err)
+	if json.Unmarshal(plain, &notify) != nil {
+		return nil, paywire.ErrMessage
 	}
-	if strings.TrimSpace(notify.MerchantId) == "" || notify.MerchantId != c.MerchantID {
-		return nil, errors.New("首信易代付回调商户身份不匹配")
-	}
-	if strings.TrimSpace(notify.RequestId) == "" {
-		return nil, errors.New("首信易代付回调缺少requestId")
+	if notify.MerchantId != c.MerchantID || notify.PartnerId != "" && notify.PartnerId != c.PartnerID || !validRequestID(notify.RequestId) ||
+		!validTransferResult(notify.Status, notify.Amount, notify.Currency, notify.SerialNumber, false) {
+		return nil, ErrIdentity
 	}
 	return &notify, nil
 }
@@ -57,6 +55,10 @@ func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byt
 	}
 	if err = c.authenticate(raw, false); err != nil {
 		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || (fields["orderAmount"] != nil) == (fields["amount"] != nil) {
+		return nil, ErrIdentity
 	}
 	return raw, nil
 }

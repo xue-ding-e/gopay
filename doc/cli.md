@@ -163,6 +163,7 @@ go run ./cmd/gopay shouxinyi transfer-submit \
   --request-id TEST_TRANSFER_001 \
   --amount 100 \
   --payee-name test \
+  --notify-url https://merchant.invalid/notify \
   --bank-card-num RECEIVER_ACCOUNT
 ```
 

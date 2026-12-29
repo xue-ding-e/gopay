@@ -10,9 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -253,22 +251,8 @@ func newShouxinyiClient(opt shouxinyiOptions) (*shouxinyi.Client, error) {
 	return client, nil
 }
 
-var centsPattern = regexp.MustCompile(`^[0-9]+$`)
-
 func validateShouxinyiTransfer(opt shouxinyiOptions) error {
-	if !centsPattern.MatchString(opt.amount) || opt.amount == "0" {
-		return errors.New("--amount must be a positive integer number of cents")
-	}
-	if opt.currency != "CNY" || opt.payeeName == "" || opt.bankCardNum == "" {
-		return errors.New("--currency must be CNY and payee fields are required")
-	}
-	if opt.notifyURL != "" {
-		u, err := url.Parse(opt.notifyURL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
-			return errors.New("--notify-url must be an HTTPS URL")
-		}
-	}
-	return nil
+	return shouxinyi.ValidateTransfer(shouxinyi.TransferOrder{RequestId: opt.requestID, Amount: opt.amount, Currency: opt.currency, NotifyUrl: opt.notifyURL, Payee: shouxinyi.TransferPayee{Name: opt.payeeName, BankCardNum: opt.bankCardNum, BankName: opt.bankName, BranchBankName: opt.branchBankName}})
 }
 
 func readJSONMap(path string) (map[string]any, error) {
