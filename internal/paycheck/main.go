@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -16,7 +17,7 @@ import (
 
 const prefix = "github.com/go-pay/gopay/"
 
-var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "cmd/gopay", "internal/gopaycli", "internal/paycheck", "internal/paywire"}
+var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "cmd/gopay", "internal/gopaycli", "internal/paycheck", "internal/paytest", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 
 func main() {
@@ -60,7 +61,16 @@ func main() {
 func run(stage string) error {
 	switch stage {
 	case "fmt-check":
-		cmd := exec.Command("gofmt", "-l", "body_map.go", "body_map_test.go", "constant.go", "error.go", "gopay_test.go", "cmd/gopay", "yeepay", "huiju", "huifu", "shouxinyi", "internal/gopaycli", "internal/paycheck", "internal/paywire")
+		files, err := filepath.Glob("*.go")
+		if err != nil || len(files) == 0 {
+			return errors.New("missing Go module sources")
+		}
+		for _, p := range packages {
+			if p != "." {
+				files = append(files, p)
+			}
+		}
+		cmd := exec.Command("gofmt", append([]string{"-l"}, files...)...)
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()
 		if err != nil {

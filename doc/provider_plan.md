@@ -122,6 +122,8 @@ go run -mod=readonly ./internal/paycheck ci
 
 ### 阶段四，接入者测试体验
 
+[外部接入样本和验收场景](provider_testing.md)提供四家 `example_test.go` 的独立运行命令。外部测试只依赖公开 SDK。`internal/paytest` 提供合成环境、临时密钥和统一测试条件。每个渠道独立构造自己的请求断言与响应签名。
+
 把每个协议的最小接入示例、字段表、状态判断和未知结果处理写成可以独立运行的测试模板。测试需要覆盖正确报文、错签、缺签、重复字段、金额篡改、订单错配、商户错配、响应过大、重定向、超时和 context 取消。
 
 ### 阶段五，本地和内网 CI
@@ -150,6 +152,7 @@ go run -mod=readonly ./internal/paycheck ci
 | Provider 测试 | `<provider>/*_test.go` | 默认离线，包含成功和拒绝路径 |
 | Provider 接入文档 | `doc/<provider>.md` | 与方法、版本和字段保持同步 |
 | 共享 HTTP/输入边界 | `internal/paywire/` | 只放多家 Provider 都证明适用的边界能力 |
+| 外部调用样本 | 各渠道 `example_test.go` 和 `internal/paytest/` | 统一验收场景，独立构造渠道报文，不允许真实网关请求 |
 | 本地质量门禁 | `internal/paycheck/`、`Makefile` | 保持本地、内网和后续 CI 使用同一入口 |
 | 版本记录 | `constant.go`、`release_note.md` | 每个可交付功能记录公开行为变化 |
 | 稳定规划 | `doc/provider_plan.md` | 只记录长期规则、矩阵和阶段，不记录现场日志 |
