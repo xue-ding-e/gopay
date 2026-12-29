@@ -53,3 +53,19 @@ func (v *Verifier) VerifyCallback(raw []byte) (*AsyncNotify, error) {
 func (v *Verifier) VerifyFormCallback(raw []byte) (*AsyncNotify, error) {
 	return v.client.VerifyFormCallback(raw)
 }
+
+// VerifySettlementNotify 只用平台公钥和原出金记录验证 JSON 通知。
+func (v *Verifier) VerifySettlementNotify(raw []byte, original SettlementOrder) (*SettlementResult, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
+	return v.client.VerifySettlementNotify(raw, original)
+}
+
+// VerifySettlementFormNotify 只用平台公钥和原出金记录验证表单通知。
+func (v *Verifier) VerifySettlementFormNotify(raw []byte, original SettlementOrder) (*SettlementResult, error) {
+	if v == nil {
+		return nil, ErrIdentity
+	}
+	return v.client.VerifySettlementFormNotify(raw, original)
+}

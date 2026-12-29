@@ -1,0 +1,63 @@
+# 汇付取现与银行卡代发
+
+斗拱的[取现](https://paas.huifu.com/docs/api#/jyjs/qx/api_qx)与[银行卡代发](https://paas.huifu.com/docs/api#/daifa/api_daifa_yhkdf)使用 2026-07-09 版，二者共用 2026-07-20 版的[出金交易查询](https://paas.huifu.com/docs/api#/jyjs/qx/api_cjjycx)。从接口说明进入取现结算或银行卡代发，按原产品固定请求地址。配置系统商户号 `SysID`、产品号 `ProductID`，渠道模式另配实际交易商户号 `HuifuID`。
+
+## 出金查单
+
+~~~go
+original := huifu.SettlementOrder{
+    Kind: huifu.SettlementSurrogate,
+    HuifuID: merchant, ReqDate: originalDate, ReqSeqID: originalNo,
+    HFSeqID: platformNo, CashAmount: "1.20",
+}
+r, err := client.V2SettlementQuery(ctx, original)
+if err != nil {
+    return err
+}
+switch {
+case r.IsReversed():
+    // 银行已退汇，回查原单和资金记录。
+case r.IsSuccess():
+    // 出金结果成功，交接入方做幂等处理。
+default:
+    // 按实际的交易、通道和账务状态继续核对。
+}
+~~~
+
+- `Kind` 由原交易决定，取现填写 `SettlementEncashment`，代发填写 `SettlementSurrogate`。查询不把本地产品标识或收款人信息发给平台。
+- `POST /v2/trade/settlement/query` 只发送 `huifu_id`、原交易请求日期 `org_req_date` 和原请求流水 `org_req_seq_id`。平台要求两个定位键二选一，已知汇付流水只在本地核对。
+- `resp_code=00000000` 表示查单成功。出金状态取 `trans_status`，S 成功、P 处理中、F 失败。金额 `cash_amt`、手续费 `fee_amt` 保留两位小数元字符串。
+- 正式查单响应表未列出必返的商户和产品。签名内未回显商户时，必须提供已独立核实的 `HFSeqID` 并匹配本次返回的全局流水。商户号、流水等字段缺少足够证据时返回错误。成功交易还必须有平台流水。缺失值不从原请求补造。
+- 平台不回显产品时，同一个返回体无法单独证明是取现还是代发。接入方应将原产品与全局流水一同保存，使用独立通知入口，禁止用不同产品反复试验同一报文。
+
+## 异步通知
+
+原始 JSON 使用 `VerifySettlementNotify(raw, original)`，表单使用 `VerifySettlementFormNotify(raw, original)`。商户配置与查询相同。可以使用 `NewVerifier` 将通知验证交给只装有平台公钥的独立服务。先校验原始 `resp_data` 签名，外层描述和返回码不作为出金证据。
+
+| 数据项 | 核对规则 |
+| --- | --- |
+| `sub_resp_code` | 通知内业务码，不能用未签名的 `resp_code` 替代 |
+| `req_date`、`req_seq_id`、`hf_seq_id` | 与本地原始记录逐项核对。与查询使用的 `org_` 字段不同 |
+| `cash_amt`、`fee_amt` | 订单金额和手续费，通知两项均要校验 |
+| `msg_type` | 01 通道通知、02 账务通知。不同通知可能先后到达 |
+| `trans_status`、`channel_status` | S 成功、F 失败、P 处理中 |
+| `acct_status` | 除上述三种状态外还有 B 回账成功。不能据此判断收款人到账 |
+| `re_exchange` | Y 为已退汇，优先于此前成功。原协议未退汇时默认为空 |
+| `trans_type` | 取现页面拼写为 `ENCHASHMENT`。`TSENCHASHMENT` 代表其他结算产品，当前入口拒绝接收 |
+
+~~~mermaid
+flowchart TD
+    A[保留商户和原交易资料] --> B[选定原产品的查单或通知]
+    B --> C{签名和原始凭据均相符}
+    C -->|否| X[结果未确认，继续核对]
+    C -->|是| D{退汇标记为 Y}
+    D -->|是| E[按退汇核对原流水]
+    D -->|否| F{出金交易状态}
+    F -->|S| G{通道和账务有无矛盾}
+    G -->|无| H[出金成功]
+    G -->|有| X
+    F -->|P| I[原单处理中]
+    F -->|F| J[核实出金失败]
+~~~
+
+[查询和通知独立签名测试](../huifu/settlement_test.go) · [账户和额度查询](huifu_protocols.md#余额查询)

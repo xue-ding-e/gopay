@@ -99,6 +99,10 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 
 支付、退款和关单的请求号含义不同。具体路径、查询参数、渠道条件和时序图见[汇付交易版本矩阵](huifu_protocols.md#聚合交易版本)。旧的 `JSPay`、`ScanpayQuery` 和退款结构体方法保留原版本，不自动升级。
 
+## 出金查证
+
+`V2SettlementQuery(ctx, original)` 核对银行卡代发或取现。`VerifySettlementNotify` 与 `VerifySettlementFormNotify` 分别处理 JSON 和表单，支持仅加载平台公钥的 `NewVerifier`。处理结果先看 `IsReversed()`，再看 `IsSuccess()`。原平台流水、商户绑定和退汇规则见[出金手册](huifu_settlement.md)。
+
 ## 子账户余额与 DM 额度
 
 ~~~go

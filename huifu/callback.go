@@ -20,16 +20,50 @@ type AsyncNotify struct {
 // VerifyCallback 校验 JSON 通知。resp_data 可以是原始对象或其中承载的 JSON 字符串。
 // 受理多个商户的系统应为各商户配置独立的 Config.HuifuID。
 func (c *Client) VerifyCallback(raw []byte) (*AsyncNotify, error) {
+	return c.verifyCallback(raw, false)
+}
+
+func (c *Client) verifyCallback(raw []byte, form bool) (*AsyncNotify, error) {
+	n, err := c.signedCallback(raw, form)
+	if err != nil {
+		return nil, err
+	}
+	if n.Data["huifu_id"] != c.callbackMerchant() {
+		return nil, &SignatureError{Message: "回调商户不匹配"}
+	}
+	return n, nil
+}
+
+func (c *Client) callbackMerchant() string {
+	if c.huifuID != "" {
+		return c.huifuID
+	}
+	return c.SysID
+}
+
+// signedCallback 只验证信封及原文签名。产品入口必须另行核对商户与原始交易。
+func (c *Client) signedCallback(raw []byte, form bool) (*AsyncNotify, error) {
+	if form {
+		m, err := callbackForm(raw)
+		if err != nil {
+			return nil, err
+		}
+		return c.signedNotification(m)
+	}
 	var m map[string]json.RawMessage
 	if err := paywire.DecodeObject(raw, MaxResponseBody, &m); err != nil {
 		return nil, err
 	}
-	return c.verifyCallback(m)
+	return c.signedNotification(m)
 }
 
 // VerifyFormCallback 只解析一份 application/x-www-form-urlencoded 正文。
 // 不合并 URL 参数，不对 resp_data 进行二次 URL 解码。
 func (c *Client) VerifyFormCallback(raw []byte) (*AsyncNotify, error) {
+	return c.verifyCallback(raw, true)
+}
+
+func callbackForm(raw []byte) (map[string]json.RawMessage, error) {
 	fields, err := paywire.Form(raw)
 	if err != nil {
 		return nil, err
@@ -42,10 +76,10 @@ func (c *Client) VerifyFormCallback(raw []byte) (*AsyncNotify, error) {
 		}
 		m[k] = b
 	}
-	return c.verifyCallback(m)
+	return m, nil
 }
 
-func (c *Client) verifyCallback(m map[string]json.RawMessage) (*AsyncNotify, error) {
+func (c *Client) signedNotification(m map[string]json.RawMessage) (*AsyncNotify, error) {
 	if c == nil || c.keys == nil {
 		return nil, errors.New("汇付客户端未初始化")
 	}
@@ -75,13 +109,6 @@ func (c *Client) verifyCallback(m map[string]json.RawMessage) (*AsyncNotify, err
 	data, err := c.signedData(raw, sign, ResponseSignRaw)
 	if err != nil {
 		return nil, err
-	}
-	merchant := c.huifuID
-	if merchant == "" {
-		merchant = c.SysID
-	}
-	if data["huifu_id"] != merchant {
-		return nil, &SignatureError{Message: "回调商户不匹配"}
 	}
 	return &AsyncNotify{RespCode: code, RespDesc: desc, Sign: sign, DataRaw: raw, Data: data}, nil
 }
