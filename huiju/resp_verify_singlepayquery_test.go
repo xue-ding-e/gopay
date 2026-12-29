@@ -8,16 +8,8 @@ import (
 	"testing"
 )
 
-// 105 单笔代付查询响应验签回归(离线,自造 fixture+测试密钥)。
-//
-// 核心回归①【金额字面量】:汇聚按 BigDecimal 原样字符串拼签名串(590.00/1.00 带尾零),
-// 响应 JSON 数字若经 float64 解析再转串会变 "590"/"1" → 拼串必错、验签恒失败
-// (线上 /storeWithdrawal/admin/queryHuiju 报"验签失败"的根因,已用提现2879真实响应逐字段核签实证)。
-// extractTop 必须 UseNumber 保留原始字面量。
-//
-// 核心回归②【tradeMerchantNo】:文档签名序7(userNo 之后、merchantOrderNo 之前),
-// 报备商户模式下响应携带并参与签名,缺席不拼。
-// 文档:markdown/支付/汇聚/代付/105-单笔代付查询.md
+// 汇聚 105 号接口按金额原文参与验签。保留小数尾零，不能经过 float64 重建。
+// 交易商户号 tradeMerchantNo 在 userNo 与 merchantOrderNo 之间，缺失时不补值。
 
 const testAPIKey = "test-api-key-0123456789abcdef"
 
@@ -27,7 +19,7 @@ func signMD5(fields []string, key string) string {
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
-func TestVerifySinglePayQuery_金额字面量带尾零(t *testing.T) {
+func TestVerifySinglePayQueryTrailingZeros(t *testing.T) {
 	// 按文档签名序手拼期望签名串(无 tradeMerchantNo;金额 590.00/1.00 保留尾零)
 	hmac := signMD5([]string{
 		"2001", "受理成功", "205", "", "", "FIXTURE_MERCHANT_A",
@@ -48,7 +40,7 @@ func TestVerifySinglePayQuery_金额字面量带尾零(t *testing.T) {
 	}
 }
 
-func TestVerifySinglePayQuery_含tradeMerchantNo(t *testing.T) {
+func TestVerifySinglePayQueryTradeMerchant(t *testing.T) {
 	// 报备商户模式:tradeMerchantNo 参与签名,位置=userNo 之后、merchantOrderNo 之前(签名序7)
 	hmac := signMD5([]string{
 		"2001", "受理成功", "203", "", "", "FIXTURE_MERCHANT_A",
@@ -70,7 +62,7 @@ func TestVerifySinglePayQuery_含tradeMerchantNo(t *testing.T) {
 	}
 }
 
-func TestVerifySinglePayQuery_订单不存在形态(t *testing.T) {
+func TestVerifySinglePayQueryNotFound(t *testing.T) {
 	// 文档第二示例形态:status 为字符串、errorCode/errorDesc 有值、无金额/流水字段
 	hmac := signMD5([]string{
 		"2001", "查询成功", "214", "300002014", "订单记录不存在", "FIXTURE_MERCHANT_A",
@@ -88,7 +80,7 @@ func TestVerifySinglePayQuery_订单不存在形态(t *testing.T) {
 	}
 }
 
-func TestVerifySinglePayQuery_篡改必须拒(t *testing.T) {
+func TestVerifySinglePayQueryTampering(t *testing.T) {
 	// 金额被篡改(590.00→591.00)而 hmac 未变:必须验签失败,防伪造响应
 	hmac := signMD5([]string{
 		"2001", "受理成功", "205", "", "", "FIXTURE_MERCHANT_A",

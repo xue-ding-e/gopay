@@ -10,9 +10,7 @@ import (
 	"github.com/go-pay/gopay/internal/paywire"
 )
 
-// parseResult 单测:按各接口文档的真实响应形态锚定成功/失败判定。
-// 背景(2026-09-06 生产实锤):成功码曾被写死"00000000"(8个0),收银台实际返回
-// code=00000(5个0) message=成功 → 成功响应被判业务失败,易宝充值永远发起不了。
+// 收银台使用五位成功码 00000，交易查询单独使用 OPR00000。
 
 func yopResp(t *testing.T, content string) []byte { t.Helper(); return []byte(content) }
 
@@ -28,7 +26,7 @@ func parseResult(raw []byte) (json.RawMessage, error) {
 	return result, resultCode("", f)
 }
 
-func TestParseResult_收银台成功_五位码(t *testing.T) {
+func TestParseCashierSuccessCode(t *testing.T) {
 	// 收银台统一下单成功响应(文档:code/message/uniqueOrderNo/cashierUrl 扁平结构)
 	got, err := parseResult(yopResp(t, `{"result":{"code":"00000","message":"成功","uniqueOrderNo":"FIXTURE_UNIQUE_ORDER","cashierUrl":"https://cashier.fixture.invalid/x"}}`))
 	if err != nil {
@@ -46,7 +44,7 @@ func TestParseResult_收银台成功_五位码(t *testing.T) {
 	}
 }
 
-func TestParseResult_查询成功_OPR码(t *testing.T) {
+func TestParseTradeQuerySuccessCode(t *testing.T) {
 	// 交易查询成功响应:code=OPR00000
 	got, err := parseResult(yopResp(t, `{"result":{"code":"OPR00000","message":"成功","orderId":"FIXTURE_ORDER","status":"SUCCESS"}}`))
 	if err != nil {
@@ -57,14 +55,14 @@ func TestParseResult_查询成功_OPR码(t *testing.T) {
 	}
 }
 
-func TestParseResult_通用入口不推断无业务码的终态(t *testing.T) {
+func TestParseResultWithoutBusinessCode(t *testing.T) {
 	// 个别接口 result 可能不带码:宽容放行,由调用方按字段语义解析
 	if _, err := parseResult(yopResp(t, `{"result":{"orderId":"O1","status":"SUCCESS"}}`)); err != nil {
 		t.Fatalf("code 缺省应视为成功: %v", err)
 	}
 }
 
-func TestParseResult_业务失败(t *testing.T) {
+func TestParseBusinessError(t *testing.T) {
 	cases := []struct {
 		name    string
 		content string
@@ -89,7 +87,7 @@ func TestParseResult_业务失败(t *testing.T) {
 	}
 }
 
-func TestParseResult_坏响应(t *testing.T) {
+func TestParseInvalidResponse(t *testing.T) {
 	if _, err := parseResult(nil); err == nil {
 		t.Fatalf("空响应应报错")
 	}

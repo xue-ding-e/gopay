@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// 编译期断言：QueryOrder 必须满足 Request 接口。
-// 此前 QueryOrder 缺 ReqID()/SetHmac() 不满足 Request，导致订单查询被桩掉(注释)，本次补全。
+// 编译期核对查单与退款请求的公开接口。
 var (
 	_ Request = (*QueryOrder)(nil)
 	_ Request = (*RefundOrder)(nil)

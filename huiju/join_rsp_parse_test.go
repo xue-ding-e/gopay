@@ -5,20 +5,16 @@ import (
 	"testing"
 )
 
-// 105 查询响应【解析】回归——fixture 按协议字段类型构造
-// (字段类型与空值形态保留，标识均为合成):statusCode 数字、status 字符串、paidAmount/fee
-// 数字带尾零、中文收款人。曾因 struct 把 paidAmount 定义成裸 string,真实数字形态直接炸
-// "cannot unmarshal number into ... type string"(2026-07-11 线上 queryHuiju 实锤)——
-// FlexString 必须两种形态都收,且数字保留原始字面量(590.00 不丢尾零,与验签口径一致)。
+// 105 号查单可能以数字或字符串返回状态和金额。两种形式都要保留支付金额与手续费的原始小数位。
 
-// realShapeResp 协议响应同形态 fixture(字段顺序/类型/空串形态逐一保真)。
+// realShapeResp 使用合成商户和订单标识，保持响应中的数字、字符串和空值类型。
 const realShapeResp = `{"data":{"status":"205","errorCode":"","errorDesc":"","userNo":"FIXTURE_MERCHANT_A",` +
 	`"merchantOrderNo":"FIXTURE_ORDER_A","platformSerialNo":"FIXTURE_SERIAL_B",` +
 	`"receiverAccountNoEnc":"FIXTURE_CARD_B","receiverNameEnc":"汇聚测试",` +
 	`"paidAmount":590.00,"fee":1.00,"hmac":"00000000000000000000000000000000"},` +
 	`"statusCode":2001,"message":"受理成功"}`
 
-func TestSinglePayQueryData_解析真实形态(t *testing.T) {
+func TestSinglePayQueryNumericAmount(t *testing.T) {
 	var top PaymentTop
 	if err := json.Unmarshal([]byte(realShapeResp), &top); err != nil {
 		t.Fatalf("外层解析失败: %v", err)
@@ -28,7 +24,7 @@ func TestSinglePayQueryData_解析真实形态(t *testing.T) {
 	}
 	var data SinglePayQueryData
 	if err := json.Unmarshal(top.Data, &data); err != nil {
-		t.Fatalf("data域解析失败(线上曾在此炸 paidAmount 数字形态): %v", err)
+		t.Fatalf("解析带数字金额的 data 失败: %v", err)
 	}
 	if data.Status.String() != "205" {
 		t.Errorf("status=%q, 期望 205", data.Status)
@@ -44,8 +40,8 @@ func TestSinglePayQueryData_解析真实形态(t *testing.T) {
 	}
 }
 
-func TestSinglePayQueryData_解析类型漂移形态(t *testing.T) {
-	// 官方文档成功示例形态:status 是【数字】203(与真实响应的字符串"205"相反)——两种都必须能解析
+func TestSinglePayQueryFlexibleFields(t *testing.T) {
+	// 字段表中的状态是数字，另一个合成样本使用字符串。
 	docShape := `{"statusCode":2001,"message":"查询成功","data":{"status":203,"userNo":"FIXTURE_MERCHANT_A",` +
 		`"merchantOrderNo":"FIXTURE_ORDER_B","platformSerialNo":"FIXTURE_SERIAL_A",` +
 		`"receiverAccountNoEnc":"FIXTURE_CARD_C","receiverNameEnc":"汇聚支付",` +
@@ -78,9 +74,8 @@ func TestSinglePayQueryData_解析类型漂移形态(t *testing.T) {
 	}
 }
 
-// TestSinglePayQuery_验签加解析全链路 同一 fixture 走完 queryHuiju 的完整后处理链路
-// (VerifySinglePayQuery→PaymentTop→SinglePayQueryData),防"验签过了解析炸"这类只测半截的回归。
-func TestSinglePayQuery_验签加解析全链路(t *testing.T) {
+// 先按 105 号协议校验签名，再从同一响应中读取状态和金额。
+func TestSinglePayQueryVerifiedResponse(t *testing.T) {
 	hmac := signMD5([]string{
 		"2001", "受理成功", "205", "", "", "FIXTURE_MERCHANT_A",
 		"FIXTURE_ORDER_A", "FIXTURE_SERIAL_B", "FIXTURE_CARD_B", "汇聚测试",
@@ -101,7 +96,7 @@ func TestSinglePayQuery_验签加解析全链路(t *testing.T) {
 	}
 	var data SinglePayQueryData
 	if err := json.Unmarshal(top.Data, &data); err != nil {
-		t.Fatalf("验签通过后解析炸了(正是线上第二层bug形态): %v", err)
+		t.Fatalf("验签后的响应解析失败: %v", err)
 	}
 	if data.PaidAmount.String() != "590.00" || data.Status.String() != "205" {
 		t.Errorf("全链路字段值错: paidAmount=%q status=%q", data.PaidAmount, data.Status)
