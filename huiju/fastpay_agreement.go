@@ -1,14 +1,6 @@
 package huiju
 
-// ============================================================================
-// 汇聚「快捷协议支付」(api.joinpay.com/fastpay)。对照官方 PDF 协议支付_API_V1.3 §4。
-// 模型:先【签约绑卡】拿到 sign_no(签约ID),后续用 sign_no【无短/有短】扣款;可解约。两条绑卡路径:
-//   A. 网关签约 gwSign:商户不输卡号,跳转银行完成绑卡(响应 redirect_url/post_params),不收卡【合规轻】。
-//   B. 协议签约 signSms→smsSign:App 内收卡发短信→短信确认绑卡(收卡)。
-// 支付:无短 pay(已绑卡直接扣) / 有短 paySms→smsPay(扣款需短信)。
-// 敏感字段(姓名/证件/卡号/手机/签约ID)一律 AES 加密 + sec_key(平台公钥加密 AES 密钥)。
-// ============================================================================
-
+// 汇聚快捷协议支付 API V1.6 §4，报文版本 1.0。
 const (
 	MethodAgreementSignSms = "fastPay.agreement.signSms" // 协议签约-签约短信(收卡)
 	MethodAgreementSmsSign = "fastPay.agreement.smsSign" // 协议签约-短信确认(拿 sign_no)
@@ -26,19 +18,22 @@ type AgreementSignSmsReq struct {
 	OrderNo    string // mch_order_no
 	Amount     string // order_amount 元(仅校验,最低 0.01)
 	ReqTime    string // mch_req_time yyyy-MM-dd HH:mm:ss
-	PayerName  string // 持卡人姓名(明文)
+	PayerName  string `json:"-"` // 持卡人姓名(明文)
 	IDType     string // 证件类型
-	IDNo       string // 证件号(明文)
-	BankCardNo string // 卡号(明文)
-	MobileNo   string // 银行预留手机(明文)
-	ExpireDate string // 信用卡有效期 YY/MM(明文,信用卡必填)
-	CVV        string // 信用卡 CVV(明文,信用卡必填)
+	IDNo       string `json:"-"` // 证件号(明文)
+	BankCardNo string `json:"-"` // 卡号(明文)
+	MobileNo   string `json:"-"` // 银行预留手机(明文)
+	ExpireDate string `json:"-"` // 信用卡有效期 YY/MM(明文,信用卡必填)
+	CVV        string `json:"-"` // 信用卡 CVV(明文,信用卡必填)
 	SignWay    string // 签约方式:分期签约传 3,其余留空
 	FaceTrxNo  string `json:"-"` // 服务端核实可用的本次签约核身流水。
 }
 
 // AgreementSignSms 协议签约-签约短信:上送卡信息,银行发短信。
 func (c *FastpayClient) AgreementSignSms(req AgreementSignSmsReq) (*FastpayResp, error) {
+	if err := ValidateAgreementSignSms(req); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"order_amount": req.Amount,
@@ -56,6 +51,9 @@ func (c *FastpayClient) AgreementSignSms(req AgreementSignSmsReq) (*FastpayResp,
 
 // AgreementSmsSign 协议签约-短信确认:上送短信码完成绑卡,成功返回 sign_no(签约ID)。
 func (c *FastpayClient) AgreementSmsSign(orderNo, smsCode string) (*FastpayResp, error) {
+	if !validFastpayText(smsCode, 0, true) {
+		return nil, ErrInput
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": orderNo,
 		"sms_code":     smsCode,
@@ -66,9 +64,9 @@ func (c *FastpayClient) AgreementSmsSign(orderNo, smsCode string) (*FastpayResp,
 // AgreementGwSignReq 网关签约(不输卡号,跳转银行绑卡)。仅姓名/证件 AES 加密。
 type AgreementGwSignReq struct {
 	OrderNo      string // mch_order_no 商户端签约唯一标识
-	PayerName    string // 持卡人姓名(明文,≤20)
+	PayerName    string `json:"-"` // 持卡人姓名(明文,≤20)
 	IDType       string // 证件类型
-	IDNo         string // 证件号(明文,≤50)
+	IDNo         string `json:"-"` // 证件号(明文,≤50)
 	BankCardType string // 银行卡类型 1借记/2贷记
 	BankCode     string // 银行简码(网关签约仅支持 GRCB/CMBC/PINGANBANK/CGB)
 	CallbackURL  string // 签约结果异步通知(可空)
@@ -78,6 +76,9 @@ type AgreementGwSignReq struct {
 
 // AgreementGwSign 网关签约:返回 data.redirect_url 或 data.post_params 供前端跳转/表单提交到银行完成绑卡。
 func (c *FastpayClient) AgreementGwSign(req AgreementGwSignReq) (*FastpayResp, error) {
+	if err := ValidateAgreementGwSign(req); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no":   req.OrderNo,
 		"id_type":        req.IDType,
@@ -105,15 +106,18 @@ type AgreementPayReq struct {
 	OrderDesc     string // order_desc ≤60
 	CallbackURL   string // callback_url 异步通知
 	CallbackParam string // 透传(可空)
-	SignNo        string // 签约ID(明文,优先;内部 AES 加密)
+	SignNo        string `json:"-"` // 签约ID(明文,优先;内部 AES 加密)
 	FaceTrxNo     string `json:"-"` // 支付短信应答要求核身后使用。
-	BankCardNo    string // 卡号(明文,与 SignNo 二选一;内部 AES 加密)
+	BankCardNo    string `json:"-"` // 卡号(明文,与 SignNo 二选一;内部 AES 加密)
 	IPNum         string // 分期数(可空)
 	IPMode        string // 分期贴息(可空)
 }
 
 // Both agreement variants bind exactly one encrypted payment identifier.
 func (c *FastpayClient) agreementPay(req AgreementPayReq, method string) (*FastpayResp, error) {
+	if err := ValidateAgreementPay(req); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"order_amount": req.Amount,
@@ -145,6 +149,9 @@ func (c *FastpayClient) AgreementPaySms(req AgreementPayReq) (*FastpayResp, erro
 
 // AgreementSmsPay 有短支付-短信确认:上送短信码确认扣款(订单号/下单时间须与 paySms 一致)。
 func (c *FastpayClient) AgreementSmsPay(mchNoTrade, orderNo, reqTime, smsCode string) (*FastpayResp, error) {
+	if err := ValidateSmsPay(DirectSmsPayReq{OrderNo: orderNo, ReqTime: reqTime, SmsCode: smsCode, MchNoTrade: mchNoTrade}); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": orderNo,
 		"mch_req_time": reqTime,
@@ -158,12 +165,15 @@ func (c *FastpayClient) AgreementSmsPay(mchNoTrade, orderNo, reqTime, smsCode st
 type AgreementUnSignReq struct {
 	OrderNo    string // mch_order_no
 	ReqTime    string // mch_req_time
-	SignNo     string // 签约ID(明文,优先)
-	BankCardNo string // 卡号(明文,与 SignNo 二选一)
+	SignNo     string `json:"-"` // 签约ID(明文,优先)
+	BankCardNo string `json:"-"` // 卡号(明文,与 SignNo 二选一)
 }
 
 // AgreementUnSign 解约:解除银行卡绑定,之后该 sign_no/卡号不能再发起协议支付扣款。
 func (c *FastpayClient) AgreementUnSign(req AgreementUnSignReq) (*FastpayResp, error) {
+	if err := ValidateAgreementUnSign(req); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"mch_req_time": req.ReqTime,

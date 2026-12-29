@@ -1,14 +1,8 @@
 package huiju
 
-// ============================================================================
-// 汇聚「快捷直接支付」(api.joinpay.com/fastpay,App 内收卡 + 短信两步)。
-// 对照官方 PDF 快捷直接支付_API_V1.2 §4。
-//   ① DirectPaySms(短信接口 fastPay.direct.paySms):上送银行卡敏感信息(姓名/证件/卡号/手机号,AES 加密),银行发短信。
-//   ② DirectSmsPay(短信支付 fastPay.direct.smsPay):上送短信验证码确认扣款,异步通知到 callback_url。
-//   ③ Query(订单查询 fastPay.query) / ④ Refund(退款 fastPay.refund)。
-// 敏感字段一律明文传入,内部用 16 位 AES 密钥加密,该密钥经平台公钥加密进 sec_key(见 fastpay_client/crypto)。
-// ============================================================================
+import "encoding/json"
 
+// 汇聚快捷直接支付 API V1.2 §4，申请短信和支付确认使用 1.0。
 const (
 	fastpayPathFastpay = "/fastpay"
 	fastpayPathQuery   = "/query"
@@ -28,16 +22,14 @@ func putIf(m map[string]interface{}, k, v string) {
 	}
 }
 
-// DirectPaySmsReq 快捷直接-短信接口请求。银行卡敏感字段【明文】传入,方法内部 AES 加密。
-// json tag = 前端/API 入参契约(SDK 方法用 map 构造请求、不 Marshal 本结构,tag 仅供 API ShouldBindJSON 绑定)。
-// ⚠ callback_url 由后端从配置注入(client.NotifyURL 兜底),前端不传也不应传(json:"-")。
+// DirectPaySmsReq 是直接支付短信申请。SDK 按协议构造加密报文，禁止记录含卡要素的原始对象。
 type DirectPaySmsReq struct {
 	MchNoTrade    string `json:"mchNoTrade"`    // 报备商户号(可空)
-	OrderNo       string `json:"orderNo"`       // mch_order_no 商户订单号(=充值单号 rechargeNo)
+	OrderNo       string `json:"orderNo"`       // mch_order_no 商户订单号
 	Amount        string `json:"amount"`        // order_amount 元,两位小数(如 0.10)
 	ReqTime       string `json:"reqTime"`       // mch_req_time 下单时间 yyyy-MM-dd HH:mm:ss(须与短信支付一致)
 	OrderDesc     string `json:"orderDesc"`     // order_desc 订单描述 ≤60
-	CallbackURL   string `json:"-"`             // callback_url 后端注入,不接受前端传值
+	CallbackURL   string `json:"-"`             // callback_url，留空使用客户端默认值
 	CallbackParam string `json:"callbackParam"` // 透传(可空)
 	FaceTrxNo     string `json:"-"`             // 服务端核实的本次交易核身流水。
 	PayerName     string `json:"cardName"`      // 持卡人姓名(明文)
@@ -51,21 +43,28 @@ type DirectPaySmsReq struct {
 	IPMode        string `json:"ipMode"`        // 分期贴息 0/1/2(上送分期数时必传)
 }
 
+// MarshalJSON 使用公开字段白名单。原请求字段仍可按既有 JSON 名称反序列化。
+func (r DirectPaySmsReq) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]string{"mchNoTrade": r.MchNoTrade, "orderNo": r.OrderNo, "amount": r.Amount, "reqTime": r.ReqTime})
+}
+
 // DirectPaySms 快捷直接-短信接口:上送卡信息,银行向预留手机号发短信验证码。
 func (c *FastpayClient) DirectPaySms(req DirectPaySmsReq) (*FastpayResp, error) {
-	if c == nil {
+	if c == nil || c.signatureType() != "2" {
 		return nil, ErrInput
 	}
-	callbackURL := req.CallbackURL
-	if callbackURL == "" {
-		callbackURL = c.NotifyURL
+	if req.CallbackURL == "" {
+		req.CallbackURL = c.NotifyURL
+	}
+	if err := ValidateDirectPaySms(req); err != nil {
+		return nil, err
 	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"order_amount": req.Amount,
 		"mch_req_time": req.ReqTime,
 		"order_desc":   req.OrderDesc,
-		"callback_url": callbackURL,
+		"callback_url": req.CallbackURL,
 		"id_type":      req.IDType,
 	}
 	putIf(biz, "mch_no_trade", req.MchNoTrade)
@@ -76,8 +75,8 @@ func (c *FastpayClient) DirectPaySms(req DirectPaySmsReq) (*FastpayResp, error) 
 	return c.protected(c.context(), fastpayPathFastpay, MethodDirectPaySms, "1.0", biz, map[string]string{"payer_name": req.PayerName, "id_no": req.IDNo, "bank_card_no": req.BankCardNo, "mobile_no": req.MobileNo, "expire_date": req.ExpireDate, "cvv": req.CVV})
 }
 
-// DirectSmsPayReq 快捷直接-短信支付确认请求(无敏感字段,无需 sec_key)。
-// ⚠️ 订单号/下单时间/报备商户号须与 DirectPaySms 完全一致。
+// DirectSmsPayReq 直接支付短信确认。验证码只用于本次确认，不能记入日志。
+// 订单号/下单时间/报备商户号须与 DirectPaySms 完全一致。
 type DirectSmsPayReq struct {
 	MchNoTrade string `json:"mchNoTrade"` // 报备商户号(与短信接口一致,可空)
 	OrderNo    string `json:"orderNo"`    // mch_order_no(与短信接口一致)
@@ -85,8 +84,19 @@ type DirectSmsPayReq struct {
 	SmsCode    string `json:"smsCode"`    // 短信验证码
 }
 
+// MarshalJSON 避免将一次性验证码带入序列化的对象。
+func (r DirectSmsPayReq) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]string{"mchNoTrade": r.MchNoTrade, "orderNo": r.OrderNo, "reqTime": r.ReqTime})
+}
+
 // DirectSmsPay 快捷直接-短信支付:上送短信验证码确认扣款。
 func (c *FastpayClient) DirectSmsPay(req DirectSmsPayReq) (*FastpayResp, error) {
+	if c == nil || c.signatureType() != "2" {
+		return nil, ErrInput
+	}
+	if err := ValidateSmsPay(req); err != nil {
+		return nil, err
+	}
 	biz := map[string]interface{}{
 		"mch_order_no": req.OrderNo,
 		"mch_req_time": req.ReqTime,

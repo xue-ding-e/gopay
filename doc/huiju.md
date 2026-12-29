@@ -180,6 +180,16 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 
 使用 `fastpay.WithContext(ctx)` 给签约、发短信、确认、支付、退款和查询分别设置期限。按路由调用 `VerifyPaymentNotify`、`VerifyRefundNotify`、`VerifyAgreementNotify`、`VerifyFaceCallback`。前两类结果分别看 order_status、refund_status，不能混用。先绑定商户、原单、产品、金额和状态，持久化后再返回对应的应答。`AcceptOK` 只判断同步受理码。详见 [合成报文测试](../huiju/fastpay_notify_test.go)。
 
+### 发起前校验
+
+`ValidateAgreementSignSms`、`ValidateAgreementGwSign`、`ValidateAgreementPay`、`ValidateAgreementUnSign`、`ValidateDirectPaySms` 和 `ValidateSmsPay` 可离线使用。直接支付 V1.2 固定签名类型 2。快捷协议 V1.6 可按合同选择 2 或 3。
+
+- 信用卡有效期 `YY/MM` 和安全码一起传入，安全码只在这次请求中使用。
+- 分期数支持 3、6、9、12、18、24、36，配套的 `ip_mode` 为 0、1 或 2。是否开通、卡种和贴息资格以实际合同为准。
+- 网关签约的银行简码按 V1.6 表格为 `GRCB`、`CMBC`、`PINGANBANK`、`CGB`，模式为 `REDIRECT` 或 `POST`。仅接收 HTTPS 地址。
+- 协议扣款和解约只提供 `SignNo` 或 `BankCardNo` 之一。普通 JSON 序列化省略协议签约资料、签约号和卡要素。`DirectPaySmsReq`、`DirectSmsPayReq` 仍按原字段名反序列化，但普通序列化仅输出公开请求标识、时间和适用的金额，不是发送报文或可重放存档。
+- struct 中可能保存本次调用需要的敏感值。不要用格式化打印、调试日志或崩溃报告记录完整对象。
+
 ## 人脸核身 V1.0.2
 
 签约前核身和支付短信触发核身的时序、申请字段、查询与通知状态差异见[人脸核身对接指引](huiju_face.md)。已保存核身流水时使用 `FaceQueryDetail`、`VerifyFaceCallbackDetail` 同时绑定原单和核身流水。
