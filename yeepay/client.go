@@ -160,6 +160,11 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 	if method == "POST" {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
 	}
+	return c.signRequest(req, route, query, payload)
+}
+
+func (c *Client) signRequest(req *http.Request, route, query, payload string) (*http.Request, error) {
+	ctx := req.Context()
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, securityError(ctx, gopay.SignatureErr)
@@ -169,10 +174,13 @@ func (c *Client) BuildRequest(ctx context.Context, method, route string, params 
 	requestID := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 	hash := sha256.Sum256([]byte(payload))
 	timestamp := time.Now().UTC().Format(time.RFC3339)
-	input := SignInput{AppKey: c.AppKey, MerchantNo: c.MerchantNo, Method: method, Path: route, Timestamp: timestamp, RequestID: requestID, Query: query, ContentSHA256: hex.EncodeToString(hash[:])}
+	input := SignInput{AppKey: c.AppKey, MerchantNo: c.MerchantNo, Method: req.Method, Path: route, Timestamp: timestamp, RequestID: requestID, Query: query, ContentSHA256: hex.EncodeToString(hash[:])}
 	signature, err := c.security.SignRequest(ctx, input)
 	if err != nil || len(signature) == 0 {
 		return nil, securityError(ctx, gopay.SignatureErr)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	req.Header.Set("x-yop-appkey", input.AppKey)
 	req.Header.Set("x-yop-request-id", input.RequestID)
@@ -208,6 +216,10 @@ func (c *Client) execute(ctx context.Context, method, route string, params map[s
 	if err != nil {
 		return nil, err
 	}
+	return c.sendRequest(req, route, params)
+}
+
+func (c *Client) sendRequest(req *http.Request, route string, params map[string]string) (json.RawMessage, error) {
 	status, h, raw, err := paywire.Do(c.httpClient, req, paywire.Limit)
 	if err != nil {
 		return nil, err
@@ -215,7 +227,7 @@ func (c *Client) execute(ctx context.Context, method, route string, params map[s
 	if status != 200 {
 		return nil, &HTTPError{status}
 	}
-	result, err := c.VerifyResponse(ctx, h, raw)
+	result, err := c.VerifyResponse(req.Context(), h, raw)
 	if err != nil {
 		return nil, err
 	}
