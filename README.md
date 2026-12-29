@@ -67,6 +67,7 @@ func main() {
 * #### [首信易支付](doc/shouxinyi.md)
 * #### [首信易支付协议矩阵](doc/shouxinyi_protocols.md)
 * #### [支付 Provider 规划与能力矩阵](doc/provider_plan.md)
+* #### [GoPay CLI](doc/cli.md)
 
 ---
 

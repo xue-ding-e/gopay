@@ -130,6 +130,17 @@ func (c *JoinClient) AggregatePrepay(ctx context.Context, body BodyMap) (OrderQu
 	return r, nil
 }
 
+// ValidateAggregatePrepay validates an aggregate prepayment without signing or
+// sending a request. It is intended for offline tools and CI checks.
+func ValidateAggregatePrepay(merchant string, body BodyMap) error {
+	if strings.TrimSpace(merchant) != merchant || merchant == "" {
+		return ErrInput
+	}
+	c := &JoinClient{MerchantNo: merchant}
+	_, err := c.prepayForm(body)
+	return err
+}
+
 type AggregateError struct{ Code string }
 
 func (e *AggregateError) Error() string { return "joinpay: aggregate prepayment not confirmed" }

@@ -1,4 +1,4 @@
-## 版本号：v1.5.132
+## 版本号：v1.5.133
 
 * 修改记录：
     * 新增易宝、汇聚、汇付和首信易协议矩阵，整理离线 PDF、官网入口、字段边界和 Mermaid 流程。
@@ -9,6 +9,10 @@
     * 根包加入普通测试和竞态门禁，公共 JSON/form、易宝 envelope、汇聚退款数组、汇付响应和首信易 AES 解密增加 fuzz seed。
     * `internal/paycheck ci` 作为本地、GitHub Actions 和办公室内网的共同入口。75 打包机已用 Go 1.25.11 与 Go 1.26.10 完成禁网构建、普通测试和竞态测试。
     * 支付三层架构、接入验收清单、fuzz 目标和长期文件规划同步写入 `doc/provider_plan.md`。
+    * 新增 cmd/gopay，提供标准库 CLI 和稳定 JSON 输出。
+    * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
+    * CLI 默认 dry-run，真实资金提交必须显式提供 --live --confirm LIVE，不自动重试、不生成第二个请求号。
+    * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。
 
 ## 版本号：v1.5.131
 
@@ -1592,4 +1596,6 @@
 * 修改记录：
     * 新增支付宝公共API方法：gopay.GetCertSN() => 获取证书SN号（app_cert_sn、alipay_root_cert_sn、alipay_cert_sn）
     * 新增支付宝Client方法：client.SetAliPayRootCertSN() => 设置支付宝根证书SN，通过 gopay.GetCertSN() 获取
-    * 新增支付宝Client方法：client.SetAppCertSN() => 设置应用公钥证书SN，通过 gopay.GetCertSN() 获取
+    * 新增支付宝Client方法：client.SetAppCertSN() => 设置应用公钥证书SN，通过 gopay.GetCertSN() 获取`n    * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
+    * CLI 默认 dry-run，真实资金提交必须显式提供 `--live --confirm LIVE`，不自动重试、不生成第二个请求号。
+    * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。

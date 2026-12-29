@@ -18,7 +18,7 @@ import (
 
 const prefix = "github.com/go-pay/gopay/"
 
-var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "internal/paycheck", "internal/paywire"}
+var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "internal/gopaycli", "internal/paycheck", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}
 
 func main() {
@@ -51,7 +51,7 @@ func main() {
 func run(stage string) error {
 	switch stage {
 	case "fmt-check":
-		cmd := exec.Command("gofmt", "-l", "body_map.go", "body_map_test.go", "constant.go", "error.go", "gopay_test.go", "yeepay", "huiju", "huifu", "shouxinyi", "internal/paycheck", "internal/paywire")
+		cmd := exec.Command("gofmt", "-l", "body_map.go", "body_map_test.go", "constant.go", "error.go", "gopay_test.go", "cmd/gopay", "yeepay", "huiju", "huifu", "shouxinyi", "internal/gopaycli", "internal/paycheck", "internal/paywire")
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()
 		if err != nil {

@@ -53,6 +53,13 @@ func (c *Client) QueryPayoutContext(ctx context.Context, requestNo string) (json
 	return parsePayoutResponse(data, err)
 }
 
+// ValidatePayoutParams validates a payout request without creating a client or
+// performing network I/O. It is intended for offline tools and CI checks.
+func ValidatePayoutParams(merchantNo, parentMerchantNo string, input map[string]string) error {
+	_, err := buildPayoutParams(merchantNo, parentMerchantNo, input)
+	return err
+}
+
 func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]string) (map[string]string, error) {
 	if strings.TrimSpace(merchantNo) == "" {
 		return nil, errors.New("易宝商户号不能为空")
