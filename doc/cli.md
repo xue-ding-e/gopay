@@ -163,7 +163,7 @@ gopay huiju remit-submit --merchant-no DEMO --order-no OUT_02 --amount 0.01 --re
 gopay huiju remit-query --merchant-no DEMO --order-no OUT_02 --amount 0.01 --request-file ./remit.json
 ```
 
-单笔 V2 固定商户复核。对公账户传 `receiver_account_type=204` 和 `receiver_bank_channel_no`。查询沿用提交时的收款资料，在本地与已解密的回包核对，查询只上送原单及可选报备号。`201` 是受理或已创建，`205` 才是平台报告付款成功。
+单笔 V2 固定商户复核。支持 `--product` 指定委托付款产品，组合付还需 `--first-product`。默认沿用 Z 产品。产品代码见[汇聚付款产品表](huiju.md#委托付款-v201)。对公账户传 `receiver_account_type=204` 和 `receiver_bank_channel_no`。查询沿用提交时的收款资料，在本地与已解密的回包核对，查询仅上送原订单号，报备号在本地核对。提交 `204` 和查询 `214` 均为已核实的未受理结果，不重新发送。`201` 是受理或已创建，`205` 才是平台报告付款成功。
 
 ### 首信易单笔代付
 

@@ -320,7 +320,8 @@ func (c *FastpayClient) doSigned(req *http.Request, method string, biz map[strin
 			if want, _ := biz[name].(string); want != "" && want != v {
 				return nil, ErrIdentity
 			}
-			if (name == "mch_no_trade" || name == "trade_merchant_no") && biz[name] == nil {
+			// 单笔委托付款查询只上送订单号，报备商户在 remitResult 中按原始指令核对。
+			if (name == "mch_no_trade" || name == "trade_merchant_no" && method != MethodRemitQuery) && biz[name] == nil {
 				return nil, ErrIdentity
 			}
 		}

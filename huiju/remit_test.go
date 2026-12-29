@@ -28,7 +28,7 @@ func TestRemitV2(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, _ := json.Marshal(map[string]string{"merchant_order_no": "O", "paid_amount": "1.00", "receiver_account_no": card, "receiver_name": name, "platform_serial_no": "JP", "status": status})
+		data, _ := json.Marshal(map[string]string{"merchant_order_no": "O", "paid_amount": "1.00", "receiver_account_no": card, "receiver_name": name, "platform_serial_no": "JP", "fee": "0.00", "complete_time": "2026-10-11 12:13:14", "status": status})
 		extra := map[string]string{"sec_key": enc}
 		if sync {
 			extra["resp_code"] = "SUCCESS"

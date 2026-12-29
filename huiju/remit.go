@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strings"
 )
 
 const (
@@ -81,13 +82,12 @@ func (c *FastpayClient) SubmitRemit(ctx context.Context, x RemitRequest) (*Remit
 }
 
 // QueryRemit compares terminal receipts against the frozen instruction. It
-// sends only the order ID and reporting merchant to the provider.
+// sends only the original merchant order number to the provider.
 func (c *FastpayClient) QueryRemit(ctx context.Context, x RemitRequest) (*RemitResult, error) {
 	if err := x.validate(); err != nil {
 		return nil, err
 	}
 	data := map[string]any{"merchant_order_no": x.OrderNo}
-	putIf(data, "trade_merchant_no", x.TradeMerchant)
 	r, err := c.DoRequestContext(ctx, remitPath, MethodRemitQuery, "2.0", data, "")
 	if err != nil {
 		return nil, err
@@ -109,42 +109,79 @@ func (c *FastpayClient) VerifyRemitNotify(ctx context.Context, raw []byte, x Rem
 }
 
 func (c *FastpayClient) remitResult(ctx context.Context, r *FastpayResp, op string, x RemitRequest) (*RemitResult, error) {
-	if r.Method != "" && r.Method != op || op == "" && r.RespCode != "" {
+	if r == nil {
+		return nil, ErrInput
+	}
+	if op == "" {
+		var envelope map[string]json.RawMessage
+		if json.Unmarshal([]byte(r.Raw), &envelope) != nil || envelope["resp_code"] != nil || r.Method != "" && r.Method != MethodRemit {
+			return nil, ErrIdentity
+		}
+	} else if r.Method != "" && r.Method != op {
 		return nil, ErrIdentity
 	}
 	if r.BizCode != "JS000000" || op != "" && !r.AcceptOK() {
 		return nil, &RemitError{r.RespCode, r.BizCode}
 	}
+	for k := range r.Data {
+		if k != strings.ToLower(k) {
+			return nil, ErrIdentity
+		}
+	}
 	var out RemitResult
-	if json.Unmarshal([]byte(r.DataRaw), &out) != nil || out.OrderNo != x.OrderNo || out.TradeMerchant != x.TradeMerchant {
+	if json.Unmarshal([]byte(r.DataRaw), &out) != nil || out.OrderNo != x.OrderNo || r.Data["merchant_order_no"] != x.OrderNo {
 		return nil, ErrIdentity
 	}
-	if out.Amount != "" && aggregateCents(string(out.Amount)) != aggregateCents(x.Amount) {
+	if out.TradeMerchant != "" && out.TradeMerchant != x.TradeMerchant {
 		return nil, ErrIdentity
 	}
-	if out.ErrorCode == "300002011" || out.ErrorCode == "300002015" || out.ErrorCode == "300003017" {
+	if unresolvedRemit(out.ErrorCode) {
 		return nil, errors.New("joinpay: unresolved remit result")
 	}
-	if op == MethodRemit {
-		if out.Status != "201" || out.ErrorCode != "" || out.PlatformNo != "" || out.Amount != "" {
-			return nil, errors.New("joinpay: ambiguous remit acknowledgement")
+	if op == MethodRemit || out.Status == "214" {
+		if op == MethodRemit {
+			if out.Status != "201" && out.Status != "204" || out.Status == "201" && out.ErrorCode != "" {
+				return nil, ErrIdentity
+			}
+		} else if op != MethodRemitQuery {
+			return nil, ErrIdentity
+		}
+		// 受理和未受理结果不应携带交易终态、金额或收款信息。
+		for _, field := range []string{"platform_serial_no", "paid_amount", "receiver_account_no", "receiver_name", "fee", "complete_time"} {
+			if _, ok := r.Data[field]; ok {
+				return nil, ErrIdentity
+			}
 		}
 		return &out, nil
 	}
+
+	terminal := false
 	switch out.Status {
 	case "204", "205", "208":
-		if out.PlatformNo == "" || out.Amount == "" {
-			return nil, ErrIdentity
-		}
-		sensitive, err := c.DecryptFields(ctx, []byte(r.Raw), "receiver_account_no", "receiver_name")
-		if err != nil || !hmac.Equal([]byte(x.AccountNo), []byte(sensitive["receiver_account_no"])) || !hmac.Equal([]byte(x.Name), []byte(sensitive["receiver_name"])) {
-			return nil, ErrIdentity
-		}
-	case "201", "202", "203", "210", "211", "212", "213", "214":
-		if op == "" {
+		terminal = true
+	case "201", "202", "203", "210", "211", "212", "213":
+		if op != MethodRemitQuery {
 			return nil, ErrIdentity
 		}
 	default:
+		return nil, ErrIdentity
+	}
+	if out.TradeMerchant != x.TradeMerchant || !remitText(out.PlatformNo, 30, true) || out.Status == "205" && out.ErrorCode != "" ||
+		!validCompleteTime(out.CompletedAt, terminal) {
+		return nil, ErrIdentity
+	}
+	actual, err := batchAmount(out.Amount, 10)
+	if err != nil || actual <= 0 || aggregateCents(out.Amount.String()) != aggregateCents(x.Amount) {
+		return nil, ErrIdentity
+	}
+	if _, err := batchAmount(out.Fee, 10); err != nil {
+		return nil, ErrIdentity
+	}
+	sensitive, err := c.DecryptFields(ctx, []byte(r.Raw), "receiver_account_no", "receiver_name")
+	if err != nil || !hmac.Equal([]byte(x.AccountNo), []byte(sensitive["receiver_account_no"])) || !hmac.Equal([]byte(x.Name), []byte(sensitive["receiver_name"])) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, ErrIdentity
 	}
 	return &out, nil

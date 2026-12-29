@@ -190,7 +190,7 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 
 普通产品不传 `FirstProductCode`。单笔提交固定 `is_checked=201`，批量请求逐笔指定是否复核。产品可用时间及余额仍以签约账户为准。
 
-此版走 `/remit`，报文版本为 `2.0`。用 `FastpayClient.SubmitRemit(ctx, instruction)` 提交一次，`201` 仅表示受理。`QueryRemit` 和 `VerifyRemitNotify` 均传入已冻结的同一份指令。查单请求只发送原订单标识和可选报备商户号。终态核对加密收款人、卡号、金额和平台流水，不把明文带回结果。通过 `WithTransport` 为此产品设置独立网络出口，不允许失败后换出口补发。调用示例见 [remit_test.go](../huiju/remit_test.go)。
+此版走 `/remit`，报文版本为 `2.0`。用 `FastpayClient.SubmitRemit(ctx, instruction)` 提交一次，`201` 仅表示受理。`QueryRemit` 和 `VerifyRemitNotify` 均传入已冻结的同一份指令。查单请求仅发送 `merchant_order_no`。报备商户号在本地与查询和通知回显比对。提交 `204` 为受理失败，查询 `214` 为未受理且订单不存在。终态核对加密收款人、账户、金额、平台流水、手续费格式和完成时间，不把收款明文带回结果。通过 `WithTransport` 为此产品设置独立网络出口，不允许失败后换出口补发。调用示例见 [remit_test.go](../huiju/remit_test.go)。
 
 批量委托付款使用 `SubmitBatchRemit`、`QueryBatchRemit` 和 `VerifyBatchRemitNotify`。`details` 最多 200 条，批量提交同步应答的 `201` 只表示批次已受理。SDK 会把原始请求的笔数和金额与受理应答绑定，并在查询或通知中核对受理汇总、成功/失败/处理中汇总和逐笔明细。批量收款账户和姓名必须逐笔加密。内置 RSA 客户端或 `NewFastpayRSA` 提供完整能力。自定义 `FastpaySecurity` 可分别实现 `BatchRemitSigner` 和 `BatchRemitVerifier`。只实现原有顶层字段签验接口时，不接受批量提交。通用 `DoRequestContext` 不处理批量提交，请使用专用入口。
 

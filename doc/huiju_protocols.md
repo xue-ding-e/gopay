@@ -231,7 +231,7 @@ flowchart TD
 
 批量明细包含 `merchant_order_no`、加密后的收款账户和收款人、账户类型、联行号、`paid_amount`、`is_checked`、`paid_desc` 和 `paid_use`。批量受理状态不代表每一笔已经到账，必须查询批次明细或核对异步通知。
 
-批量提交目前要求使用本地密钥客户端，因为每一条明细都需要用同一批次会话密钥加密收款账户和收款人。远程签验服务要支持嵌套明细的逐字段加密后，才能接入该方法。批量查询不包含敏感请求字段，可以使用普通签验客户端。
+批量提交支持内置 RSA 签验或具备 `BatchRemitSigner` 能力的隔离签验服务。普通 `QueryBatchRemit` 校验签名和汇总，`QueryBatchRemitDetail` 与 `VerifyBatchRemitNotifyDetail` 通过 `BatchRemitVerifier` 进一步核对原指令和收款人。
 
 ### 状态和不可重试规则
 

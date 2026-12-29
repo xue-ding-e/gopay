@@ -127,7 +127,7 @@ func TestRemitCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := asJSON(t, map[string]string{"merchant_order_no": "O", "platform_serial_no": "T", "status": "205", "paid_amount": "1.00", "receiver_account_no": account, "receiver_name": name})
+	data := asJSON(t, map[string]string{"merchant_order_no": "O", "platform_serial_no": "T", "status": "205", "paid_amount": "1.00", "fee": "0.00", "complete_time": "2026-10-11 12:13:14", "receiver_account_no": account, "receiver_name": name})
 	for _, cmd := range []string{"remit-submit", "remit-query", "remit-notify"} {
 		args := remitArgs()
 		args[1] = cmd
@@ -162,6 +162,35 @@ func TestRemitCommands(t *testing.T) {
 		}, 0)
 		if res.Accepted != (cmd == "remit-submit") || res.Amount != "1.00" {
 			t.Fatal("wrong remit outcome")
+		}
+	}
+}
+
+func TestRemitProductAndExplicitRejections(t *testing.T) {
+	_, platform := gatewayKeys(t, "HUIJU")
+	base := remitArgs()
+	invoke(t, runner{}, append(base, "--product", huiju.ProductCodeComposeOrder), remitBody, 2)
+	invoke(t, runner{}, append(base, "--first-product", huiju.ProductCodeDailyOrder), remitBody, 2)
+	args := append(base, "--product", huiju.ProductCodeComposeOrder, "--first-product", huiju.ProductCodeMatEndowmentOrder)
+	for _, status := range []string{"204", "214"} {
+		if status == "214" {
+			args[1] = "remit-query"
+		}
+		res := online(t, args, remitBody, func(r *http.Request) *http.Response {
+			var env, data map[string]string
+			if json.NewDecoder(r.Body).Decode(&env) != nil || json.Unmarshal([]byte(env["data"]), &data) != nil {
+				t.Fatal("invalid outgoing data")
+			}
+			if status == "204" && (data["product_code"] != huiju.ProductCodeComposeOrder || data["first_product_code"] != huiju.ProductCodeMatEndowmentOrder || data["is_checked"] != "201") {
+				t.Error("lost payment product or review requirement")
+			}
+			if status == "214" && len(data) != 1 {
+				t.Error("unnecessary fields sent on query")
+			}
+			return reply(r, joinEnvelope(t, platform, `{"merchant_order_no":"O","status":"`+status+`"}`, true, ""))
+		}, 3)
+		if res.Outcome != "rejected" || res.Accepted || res.Unknown {
+			t.Error("unexpected remit classification")
 		}
 	}
 }

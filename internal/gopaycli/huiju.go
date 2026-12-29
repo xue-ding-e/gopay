@@ -11,7 +11,7 @@ func huijuCommands() []command {
 	const auth = "merchant-no api-key-file sign-type" + keyFlags
 	const order = auth + " order-no amount"
 	const refund = auth + " refund-no amount version"
-	const remit = "merchant-no order-no amount request-file sign-type" + keyFlags
+	const remit = "merchant-no order-no amount request-file sign-type product first-product" + keyFlags
 	return []command{
 		{"huiju aggregate-prepay", submit, "聚合预支付，按产品保存调起参数", order + " product product-name product-desc trade-merchant-no notify-url request-file launch-file", prepareAggregate},
 		{"huiju aggregate-query", query, "查原支付订单并核对金额及可选产品", order + " product transaction", prepareAggregate},
@@ -277,10 +277,17 @@ func prepareRemit(c *call) error {
 		return err
 	}
 	var req = huiju.RemitRequest{OrderNo: c.Reference, Amount: c.Amount, AccountNo: fields["receiver_account_no"], Name: fields["receiver_name"], AccountType: fields["receiver_account_type"], Branch: fields["receiver_bank_channel_no"], TradeMerchant: fields["trade_merchant_no"], Description: fields["paid_desc"], Use: fields["paid_use"], CallbackURL: fields["callback_url"]}
+	req.ProductCode, req.FirstProductCode = a["product"], a["first-product"]
+	if v := a["transaction"]; v != "" && !validID(v, 30) {
+		return invalid("invalid transaction")
+	}
 	if err := huiju.ValidateRemit(req); err != nil {
 		return err
 	}
-	c.Product = huiju.ProductCodeDailyOrder
+	c.Product = req.ProductCode
+	if c.Product == "" {
+		c.Product = huiju.ProductCodeDailyOrder
+	}
 	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
 		client, err := c.fastpayClient(h)
 		if err != nil {
@@ -303,7 +310,11 @@ func prepareRemit(c *call) error {
 		}
 		ev := evidence{Status: v.Status.String(), ReturnCode: v.ErrorCode, Transaction: v.PlatformNo}
 		if c.kind == submit {
-			ev.Outcome = "accepted"
+			if ev.Status == "201" {
+				ev.Outcome = "accepted"
+			} else if ev.Status == "204" {
+				ev.Outcome = "rejected"
+			}
 			return ev, nil
 		}
 		switch ev.Status {
@@ -313,6 +324,8 @@ func prepareRemit(c *call) error {
 			ev.Outcome = "failed"
 		case "208":
 			ev.Outcome = "cancelled"
+		case "214":
+			ev.Outcome = "rejected"
 		case "201", "202", "203", "210", "211", "212", "213":
 			ev.Outcome = "pending"
 		}
