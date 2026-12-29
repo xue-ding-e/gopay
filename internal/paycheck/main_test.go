@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestReportRequiresExecutedPassingTests(t *testing.T) {
 		{"incomplete", ran + end, false}, {"bad JSON", ran + "{", false},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			if (report(strings.NewReader(tc.stream), []string{"sample"}) == nil) != tc.ok {
+			if (readReport(strings.NewReader(line("start", "")+tc.stream), reportOptions{paths: []string{"sample"}, output: io.Discard, diagnostics: io.Discard}) == nil) != tc.ok {
 				t.Error("wrong gate outcome")
 			}
 		})

@@ -4,8 +4,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -79,88 +77,35 @@ func run(stage string) error {
 		for _, p := range packages {
 			args = append(args, packageGoPath(p))
 		}
-		var buf bytes.Buffer
+		required, err := requiredTests(packages, stage == "race")
+		if err != nil {
+			return err
+		}
 		cmd := exec.Command("go", args...)
-		cmd.Stderr = os.Stderr
-		cmd.Stdout = &buf
-		err := cmd.Run()
-		return errors.Join(err, report(&buf, packages))
+		// go test -json 的原始日志不进入公开门禁输出，只显示受控摘要。
+		return runReport(cmd, reportOptions{paths: packages, required: required, shuffle: true, coverage: stage == "test", output: os.Stdout, diagnostics: os.Stderr})
 	}
 	return nil
+}
+
+func runReport(cmd *exec.Cmd, opts reportOptions) error {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	reportErr := readReport(stdout, opts)
+	// 若测试进程输出非 JSON，仍需排空管道，以免子进程阻塞或留下未完成任务。
+	_, drainErr := io.Copy(io.Discard, stdout)
+	return errors.Join(reportErr, drainErr, cmd.Wait())
 }
 
 func goRun(args ...string) error {
 	cmd := exec.Command("go", args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
-}
-
-type event struct{ Action, Package, Test, Output string }
-type counts struct {
-	ran, passed, skipped, failed int
-	done                         bool
-	coverage, seed               string
-}
-
-// A package exit code alone cannot distinguish a working suite from an
-// early TestMain return. Count actual top-level events and reject all skips.
-func report(r io.Reader, paths []string) error {
-	results := make(map[string]*counts)
-	for _, p := range paths {
-		results[packageImportPath(p)] = new(counts)
-	}
-	decoder := json.NewDecoder(r)
-	for {
-		var e event
-		if err := decoder.Decode(&e); err != nil {
-			if err == io.EOF {
-				break
-			}
-			return errors.New("invalid go test JSON stream")
-		}
-		c := results[e.Package]
-		if c == nil {
-			continue
-		}
-		if e.Action == "output" {
-			out := strings.TrimSpace(e.Output)
-			if strings.HasPrefix(out, "coverage: ") {
-				c.coverage = out
-			}
-			if strings.HasPrefix(out, "-test.shuffle ") {
-				c.seed = out
-			}
-			continue
-		}
-		switch e.Action {
-		case "fail", "skip":
-			if e.Action == "fail" {
-				c.failed++
-			} else {
-				c.skipped++
-			}
-			fmt.Fprintf(os.Stderr, "%s %s %s\n", e.Action, e.Package, e.Test)
-		case "run":
-			if !strings.Contains(e.Test, "/") {
-				c.ran++
-			}
-		case "pass":
-			if e.Test == "" {
-				c.done = true
-			} else if !strings.Contains(e.Test, "/") {
-				c.passed++
-			}
-		}
-	}
-	var err error
-	for _, p := range paths {
-		c := results[packageImportPath(p)]
-		fmt.Printf("package %s ran=%d passed=%d skipped=%d failed=%d %s %s\n", p, c.ran, c.passed, c.skipped, c.failed, c.coverage, c.seed)
-		if !c.done || c.ran == 0 || c.passed != c.ran || c.skipped+c.failed != 0 {
-			err = errors.Join(err, fmt.Errorf("%s: incomplete or unsuccessful tests", p))
-		}
-	}
-	return err
 }
 
 func packageGoPath(path string) string {
