@@ -26,7 +26,7 @@ RSA 支持单个 PEM、DER 或 Base64 DER，商户私钥可为 PKCS#1 或 PKCS#8
 
 自定义 `BaseURL` 只允许 HTTPS、无用户信息、无查询串和无片段的网关地址，测试可以使用回环 HTTP。请求路径必须是不含查询串和路径穿越的固定 API 路径。响应如果回传 `sys_id` 或 `product_id`，GoPay 会绑定当前客户端身份，跨商户或跨产品的签名回包会被拒绝。
 
-`SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。每个请求使用调用方 context，不会修改进程级 `http.DefaultClient`。
+`SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。请求遵循调用方的 context 和更短的超时，超时上限为 60 秒。每次只发一次，不跟随重定向，成功响应体最大 4 MiB。非 200 响应仅返回 `*huifu.HTTPError` 的状态码，网络和读取错误不会附带地址或报文。可用 `errors.Is` 判断 `context.Canceled` 和 `context.DeadlineExceeded`。
 
 ## 聚合支付、查单和退款
 

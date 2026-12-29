@@ -125,3 +125,15 @@ func FuzzContainers(f *testing.F) {
 		}
 	})
 }
+
+func TestClientWithTimeout(t *testing.T) {
+	for _, tc := range []struct{ in, limit, want time.Duration }{
+		{90, 60, 60}, {10, 60, 10}, {0, 60, 60}, {0, 0, 30}, {90, 61, 30},
+	} {
+		in := &http.Client{Timeout: tc.in * time.Second}
+		c := ClientWithTimeout(in, tc.limit*time.Second)
+		if c.Timeout != tc.want*time.Second || c.CheckRedirect(nil, nil) != http.ErrUseLastResponse || in.CheckRedirect != nil || in.Timeout != tc.in*time.Second {
+			t.Fatal("changed caller policy or lost timeout limit")
+		}
+	}
+}

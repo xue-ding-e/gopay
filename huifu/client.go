@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +25,7 @@ const (
 	TestBaseURL = BsPaySdk.BASE_API_TEST_URL_V2
 	// MaxResponseBody limits a single Huifu response before JSON parsing.
 	MaxResponseBody = 4 << 20
+	requestTimeout  = time.Minute
 )
 
 // Config contains merchant identity, signing keys, and transport policy.
@@ -116,8 +116,7 @@ func NewClient(cfg Config) (*Client, error) {
 	if !paywire.BaseURL(baseURL) {
 		return nil, errors.New("汇付网关地址无效")
 	}
-	httpClient := cfg.HTTPClient
-	httpClient = huifuHTTPClient(httpClient)
+	httpClient := huifuHTTPClient(cfg.HTTPClient)
 
 	return &Client{
 		ProductID:  strings.TrimSpace(cfg.ProductID),
@@ -147,15 +146,7 @@ func (c *Client) WithHttpClient(httpClient *http.Client) (*Client, error) {
 }
 
 func huifuHTTPClient(input *http.Client) *http.Client {
-	var client http.Client
-	if input != nil {
-		client = *input
-	}
-	if client.Timeout <= 0 || client.Timeout > 60*time.Second {
-		client.Timeout = 60 * time.Second
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &client
+	return paywire.ClientWithTimeout(input, requestTimeout)
 }
 
 // BaseURL returns the configured gateway origin.
@@ -222,26 +213,14 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 	if c.keys.sm2Private != nil {
 		req.Header.Set("signType", SignTypeSM2)
 	}
-	client := c.httpClient
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
+	status, _, raw, err := paywire.DoWithTimeout(c.httpClient, req, MaxResponseBody, requestTimeout)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, &HTTPError{StatusCode: resp.StatusCode}
+	if status != http.StatusOK {
+		return nil, &HTTPError{StatusCode: status}
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBody+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > MaxResponseBody {
-		return nil, errors.New("汇付响应超过4MiB限制")
-	}
-	return c.decodeResponse(resp.StatusCode, raw)
+	return c.decodeResponse(status, raw)
 }
 
 func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {

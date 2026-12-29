@@ -159,12 +159,20 @@ func Path(s string) bool {
 // Client copies the caller's policy, retaining its transport/connection pool
 // and shorter deadlines. A redirect must never forward a signed instruction.
 func Client(in *http.Client) *http.Client {
+	return ClientWithTimeout(in, 30*time.Second)
+}
+
+// ClientWithTimeout 沿用产品的超时上限和调用方更短的时限。
+func ClientWithTimeout(in *http.Client, timeout time.Duration) *http.Client {
+	if timeout <= 0 || timeout > time.Minute {
+		timeout = 30 * time.Second
+	}
 	var c http.Client
 	if in != nil {
 		c = *in
 	}
-	if c.Timeout <= 0 || c.Timeout > 30*time.Second {
-		c.Timeout = 30 * time.Second
+	if c.Timeout <= 0 || c.Timeout > timeout {
+		c.Timeout = timeout
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &c
@@ -173,13 +181,18 @@ func Client(in *http.Client) *http.Client {
 // Do sends a single operation. Never include net/url.Error or request data in
 // the returned error. Preserve cancellation for callers that use errors.Is.
 func Do(client *http.Client, req *http.Request, limit int) (int, http.Header, []byte, error) {
+	return DoWithTimeout(client, req, limit, 30*time.Second)
+}
+
+// DoWithTimeout 只改变产品的超时上限，沿用单次请求、不跟随重定向和错误脱敏策略。
+func DoWithTimeout(client *http.Client, req *http.Request, limit int, timeout time.Duration) (int, http.Header, []byte, error) {
 	if req == nil || req.URL == nil || !validTarget(req.URL) || limit < 1 {
 		return 0, nil, nil, ErrEndpoint
 	}
 	if err := req.Context().Err(); err != nil {
 		return 0, nil, nil, err
 	}
-	resp, err := Client(client).Do(req)
+	resp, err := ClientWithTimeout(client, timeout).Do(req)
 	if err != nil {
 		return 0, nil, nil, transportError(req.Context(), err)
 	}

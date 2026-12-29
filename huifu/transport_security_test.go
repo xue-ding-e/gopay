@@ -1,6 +1,7 @@
 package huifu
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
 )
 
@@ -149,5 +151,47 @@ func TestHuifuRejectsNonStringIdentityFields(t *testing.T) {
 func TestDecodeResponseRequiresInitializedClient(t *testing.T) {
 	if response, err := (&Client{}).decodeResponse(http.StatusOK, []byte(`{"sign":"x","data":{}}`)); response != nil || err == nil {
 		t.Fatal("uninitialized response decoder did not return an error")
+	}
+}
+
+type readFailure struct{}
+
+func (readFailure) Read([]byte) (int, error) { return 0, errors.New("private-read-body") }
+
+func TestExecuteProtectsTransportErrors(t *testing.T) {
+	_, _, private, _, _, public := huifuFixtureKeys(t)
+	client, err := NewClient(Config{SysID: "SYS", ProductID: "PRODUCT", RsaMerchantPrivateKey: private, RsaHuifuPublicKey: public})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		body io.Reader
+		want error
+	}{
+		{"network", errors.New("private-dial-error"), nil, paywire.ErrTransport},
+		{"read", nil, readFailure{}, paywire.ErrTransport},
+		{"timeout", context.DeadlineExceeded, nil, context.DeadlineExceeded},
+		{"canceled", context.Canceled, nil, context.Canceled},
+		{"oversize", nil, strings.NewReader(strings.Repeat("a", MaxResponseBody+1)), paywire.ErrTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			c, err := client.WithHttpClient(&http.Client{Transport: huifuRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if tc.err != nil {
+					return nil, tc.err
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(tc.body), Request: r}, nil
+			})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := c.Execute(t.Context(), JSPayPath, map[string]any{"req_seq_id": "DEMO"})
+			if result != nil || !errors.Is(err, tc.want) || calls != 1 || strings.Contains(err.Error(), "private-") || strings.Contains(err.Error(), JSPayPath) {
+				t.Fatal("missing limit, leaked source error or request retried")
+			}
+		})
 	}
 }
