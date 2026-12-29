@@ -3,6 +3,7 @@ package huiju
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -47,11 +48,36 @@ func validRefundState(status, code string) bool {
 	case RefundQueryStatusSuccess, RefundQueryStatusProcessing:
 		return code == "100"
 	case RefundQueryStatusFailed:
-		return code != "" && code != "100"
+		// 系统超时、订单处理中、未查到、重复申请或已经退款均不能据此确认原退款失败。
+		switch code {
+		case "", "0", "4", "100", "102", "110", "10080000", "20090004", "20090012", "20090022", "CR000007":
+			return false
+		}
+		return validFastpayText(code, 20, true)
 	default:
 		// 未查到退款等业务错误可没有退款状态，不能当作退款失败。
 		return status == "" && code != "" && code != "100"
 	}
+}
+
+// ValidateAmount 对照原订单金额和此前已退金额复算本次可退上限，三者均为元。
+// 仅限本地金额预检，不代表已取得平台的可退额度或并发退款授权。
+func (req RefundRequest) ValidateAmount(original, refunded string) error {
+	if !requestAmount.MatchString(req.Amount) || aggregateCents(req.Amount) == "" || aggregateCents(original) == "" {
+		return ErrInput
+	}
+	if refunded == "" {
+		refunded = "0.00"
+	}
+	if !validRefundBalance(original, refunded) {
+		return ErrInput
+	}
+	// 金额最多 16 位整数分，校验后再做减法，不使用浮点数。
+	cents := func(s string) uint64 { n, _ := strconv.ParseUint("0"+aggregateCents(s), 10, 64); return n }
+	if cents(req.Amount) > cents(original)-cents(refunded) {
+		return ErrInput
+	}
+	return nil
 }
 
 // Validate 按请求版本校验聚合退款资料，不触发签名或网络操作。
@@ -106,7 +132,9 @@ func (c *JoinClient) submitRefund(ctx context.Context, req RefundRequest, versio
 		req.FundsAccount != "" && r["re_FundsAccount"] != req.FundsAccount {
 		return nil, ErrIdentity
 	}
-	if !validRefundState(r["ra_Status"], r["rb_Code"]) || r["ra_Status"] == RefundQueryStatusSuccess && r["r5_RefundTrxNo"] == "" {
+	// 保留旧 2.4 回执中的 102/100（处理中）。只有查单或终态通知可以确认退款结果。
+	if !validRefundState(r["ra_Status"], r["rb_Code"]) ||
+		!validFastpayText(r["r5_RefundTrxNo"], 50, r["ra_Status"] == RefundQueryStatusSuccess) || !validRefundAccount(r["re_FundsAccount"]) {
 		return nil, ErrIdentity
 	}
 	return r, nil

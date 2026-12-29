@@ -50,6 +50,24 @@ err = client.AggregateClose(ctx, orderNo, huiju.TradeType_Unionpay_Cashier)
 
 ### 选择单笔退款版本
 
+V2.6.12 第 48 页的申请应答表列出 100 和 101。已有 2.4 兼容样本还覆盖 `ra_Status=102` 与 `rb_Code=100`，只按处理中保留，不能据此确认退款到账。若响应码为 `110`，按系统正忙处理，查原退款号。
+
+退款原始记录使用 `AggregateRefundOrder`。选择与原申请一致的 `Version`，金额为本次退款金额。已经取得汇聚退款流水时提供 `TrxNo`，使用指定资金账户时提供 `FundsAccount`。单笔查询不回显原支付号，`AggregateRefundQueryDetail` 结果中的 `OrderNo` 保持空值。`VerifyRefundNotifyDetail` 必须匹配原支付号。2.3 通知的签名表不包含资金账户，要求核对账户时应使用 2.3 单笔查询。
+
+~~~go
+record := huiju.AggregateRefundOrder{
+    Version: "2.4", OrderNo: orderNo, RefundNo: refundNo,
+    Amount: "0.10", TrxNo: refundTrxNo, FundsAccount: "SETTLED",
+}
+detail, err := client.AggregateRefundQueryDetail(ctx, record)
+if err != nil {
+    return err
+}
+// detail.Status 区分成功、失败和处理中。优惠金额和营销退款金额独立保留。
+~~~
+
+申请前可调用 `req.ValidateAmount(originalAmount, refundedAmount)` 复算已知的剩余可退金额，已退金额为空时只核对本次不大于原金额。并发订单仍需由接入方控制退款额度。系统连接超时、系统忙、订单已存在和退款记录不存在等返回码不能作为最终失败证据。参见[原记录查询和通知回归](../huiju/refund_detail_test.go)。
+
 | 操作 | 2.3 | 2.4（默认） |
 | --- | --- | --- |
 | 提交 `/tradeRt/refund` | `SubmitRefundV23`，需 HTTPS 通知地址 | `SubmitRefund` 或 `AggregateRefund`，通知地址选填 |
