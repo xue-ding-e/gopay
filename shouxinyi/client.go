@@ -320,7 +320,7 @@ func checkResponseKind(raw []byte, dst Response) error {
 			fields.OrderCurrency != nil && (string(fields.OrderCurrency) == "null" || string(fields.OrderCurrency) == `""`) {
 			return ErrIdentity
 		}
-	case *TransferQueryResponse, *TransferOrderResponse:
+	case *TransferQueryResponse, *TransferOrderResponse, *RefundResponse:
 		if payment {
 			return ErrIdentity
 		}

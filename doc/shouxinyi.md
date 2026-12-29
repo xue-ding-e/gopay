@@ -66,7 +66,29 @@ if err != nil {
 4. 发送 `encryptKey`、商户号、服务商号和加密 body
 5. 解密平台响应、验签响应数据并分类业务错误
 
-查单、退款和撤单使用同一个执行入口，分别传入 `QueryOrder`、`RefundOrder` 等请求结构和对应响应结构。业务不要把没有签名的成功响应当作支付或退款证据。
+### 原路退款
+
+```go
+refund := &shouxinyi.RefundOrder{
+    RequestId: refundID,
+    OrderId:   paymentSerialNumber,
+    Amount:    "1",
+    NotifyUrl: refundNotifyURL,
+}
+if err := shouxinyi.ValidateRefund(*refund); err != nil {
+    return err
+}
+receipt, err := client.Refund(ctx, refund)
+if err != nil {
+    return err
+}
+// 需要确认退款结果时，用已保存的退款请求号和退款金额查询。
+detail, err := client.QueryRefundDetail(ctx, refundID, refund.Amount)
+```
+
+退款的 `OrderId` 对应原支付的 `serialNumber`，最长 32 位。`RequestId` 是新的退款请求号。退款受理的 `SUCCESS` 不能作为到账凭据。查询用 `QueryRefund` 或 `QueryRefundDetail`，支持 `INIT`、`SUCCESS`、`FAILED`。详见[退款单号和状态](shouxinyi_protocols.md#退款单号和状态)。
+
+归集时使用 `IsCollect="1"` 和 `RefundCollectDetail`。`SPLIT_ACC` 必须提供唯一的 `SubSplitRequestId`，`PLAT_ACC` 和 `WAIT_ACC` 不传该字段。补贴退款使用 `RefundSubsidy="1"` 和可选的 `SubsidyMoney`、`RefundSubsidyDetail`。以上金额均为整数分。
 
 ## 单笔代付
 
@@ -96,7 +118,7 @@ result, err := client.SingleTransfer(&shouxinyi.TransferOrder{
 * HTTP 头 `encryptKey`，使用商户 RSA 私钥解出 AES 密钥
 * JSON body 的 `data`，使用 AES-ECB/PKCS7 解出明文 JSON，明文中的 `hmac` 再按首信易规则验签
 
-支付回调用 `VerifyCallback`，代付回调用 `VerifyTransferCallback`。
+支付回调用 `VerifyCallback`，代付回调用 `VerifyTransferCallback`。退款回调用 `VerifyRefundCallback(body, encryptKey, refundID, amountFen)`，从已保存的退款记录读取 `refundID` 和 `amountFen`。
 
 ```go
 payment, err := client.VerifyCallback(rawBody, request.Header.Get("encryptKey"))

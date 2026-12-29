@@ -84,14 +84,19 @@ func (s *QueryOrder) SetHmac(hmac string) {
 
 // 提交退款订单信息
 type RefundOrder struct {
-	MerchantId string `json:"merchantId"`
-	RequestId  string `json:"requestId"`
-	PartnerId  string `json:"partnerId"`
-	Amount     string `json:"amount"`
-	OrderId    string `json:"orderId"`
-	NotifyUrl  string `json:"notifyUrl"`
-	Remark     string `json:"remark"`
-	Hmac       string `json:"hmac"`
+	MerchantId          string                `json:"merchantId"`
+	RequestId           string                `json:"requestId"`
+	PartnerId           string                `json:"partnerId"`
+	Amount              string                `json:"amount"`
+	OrderId             string                `json:"orderId"`
+	NotifyUrl           string                `json:"notifyUrl"`
+	Remark              string                `json:"remark"`
+	IsCollect           string                `json:"isCollect,omitempty"`
+	RefundCollectDetail []RefundCollectDetail `json:"refundCollectDetail,omitempty"`
+	RefundSubsidy       string                `json:"refundSubsidy,omitempty"`
+	SubsidyMoney        string                `json:"subsidyMoney,omitempty"`
+	RefundSubsidyDetail []RefundSubsidyDetail `json:"refundSubsidyDetail,omitempty"`
+	Hmac                string                `json:"hmac"`
 }
 
 func (s *RefundOrder) ReqID() string {
