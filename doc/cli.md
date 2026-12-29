@@ -473,6 +473,34 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 
 这两条命令沿用 V3 的 `org_req_seq_id`、`org_hf_seq_id`，不会回退到其他版本的同名近似字段。使用原支付或原退款的请求日期和流水，保留 `trans_amt` 与 `ord_amt` 的区别。按 `trans_stat` 判定结果。
 
+### 汇付取现与银行卡代发
+
+取现使用已绑定的卡序列号，银行卡代发使用本次授权的收款资料。私有文件中不要重复填写命令行已传的商户、金额、流水、日期和到账方式。以下内容全部为合成数据。
+
+示例文件 `encashment.json`
+
+```json
+{"token_no":"DEMO_TOKEN","acct_id":"DEMO_ACCT"}
+```
+
+示例文件 `surrogate.json`
+
+```json
+{"purpose_desc":"货款","bank_account_name":"DEMO_NAME","card_acct_type":"P","bank_card_no":"DEMO_ACCOUNT","certificate_no":"DEMO_ID","certificate_type":"01"}
+```
+
+```sh
+gopay huifu encashment-submit --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no OUT01 --amount 1.20 --into-acct-date-type D0 --request-file ./encashment.json
+gopay huifu surrogate-submit --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no OUT02 --amount 1.20 --into-acct-date-type T0 --request-file ./surrogate.json
+gopay huifu settlement-query --sys-id DEMO --product-id PRODUCT --request-date 20261201 --request-no OUT02 --amount 1.20 --product surrogate --transaction HF02
+```
+
+两种提交都需要先查看离线计划，核对 `settlementKind`、`intoAcctDateType`、目标环境、原请求号和金额。取现与代发共用提交登记，同商户不能改用另一种命令重复使用原请求号。日期类型和对公必填条件见[汇付出金手册](huifu_settlement.md)。
+
+代发账号和证件号由 SDK 分别加密。已配置独立 RSA 加密公钥时传 `--encryption-key-file` 或 `GOPAY_HUIFU_RSA_ENCRYPT_PUBLIC_KEY`。RSA 签名默认复用平台公钥，SM2 签名必须另配 RSA 字段加密公钥。该公钥用于银行卡代发，不要与商户签名私钥混用。姓名和用途按协议以原文发送，不记录原始 HTTP 内容。
+
+出金查询与通知按原产品指定 `--product encashment` 或 `--product surrogate`。平台不回显商户时必须核对已有的 `--transaction`。`status`、`channelStatus` 和 `acctStatus` 分别为交易、通道和账务状态。已退汇时返回 `outcome=reversed`，原先的交易成功状态仍可保留。证据不足或账户状态冲突时先查证，不再次发起付款。
+
 ### 汇付余额和 DM 取现额度
 
 ```sh
@@ -591,6 +619,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `huifu settlement-notify` | JSON 或 `--format form`，只需汇付平台公钥 | 原产品、商户、日期、流水、金额、消息类型和退汇状态。平台未返回商户时必须有匹配的原平台出金号 |
 | `huifu quickpay-sms-notify`、`quickpay-notify` | 原始签名 JSON 或 `--format form`，另用 `--sms-file` 传原申请回执 | 平台公钥、商户、日期、流水、订单类型、金额。`--transaction` 按命令分别使用短信或支付流水 |
 | `shouxinyi withdraw-notify` | 原始提现通知 JSON 和单独的 `encryptKey` 头值 | 原请求号、提现金额、可选的 `--transaction`、`--received-fen` 和 `--account-file`，只接受 `SUCCESS` 或 `FAIL` 终态 |
 | `shouxinyi transfer-return-notify`、`withdraw-return-notify` | 各自退票地址接收的原始正文和独立的 `encryptKey` | 必填 `--request-id`、`--transaction` 和 `--amount-fen`。平台单号分别为原代付 `serialNumber` 和原提现 `orderId`。`status=SUCCESS` 在这里表示退票，输出 `outcome=reversed`、`isReversed=true` 并以 3 退出 |

@@ -47,7 +47,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name != "huifu request"
 	case "request-id":
 		return cmd.name != "shouxinyi balance-query"
-	case "pay-type", "snapshot-date":
+	case "pay-type", "snapshot-date", "into-acct-date-type":
 		return true
 	case "merchant-no":
 		return !strings.HasPrefix(cmd.name, "huifu ")
@@ -78,7 +78,8 @@ func (cmd command) required(k string) bool {
 	case "operation":
 		return cmd.name == "huiju agreement-query"
 	case "product":
-		return cmd.name == "huiju legacy-close" || cmd.name == "huiju aggregate-close" || cmd.name == "huiju netbank-query" || cmd.name == "huiju netbank-notify"
+		return cmd.name == "huiju legacy-close" || cmd.name == "huiju aggregate-close" || cmd.name == "huiju netbank-query" || cmd.name == "huiju netbank-notify" ||
+			cmd.name == "huifu settlement-query" || cmd.name == "huifu settlement-notify"
 	case "notify-url":
 		switch cmd.name {
 		case "yeepay cashier-order", "yeepay aggregate-prepay", "huifu quickpay-sms", "huiju fastpay-refund-submit", "huiju netbank-refund-submit", "huiju netbank-prepay",
@@ -137,6 +138,9 @@ func (cmd command) help() commandHelp {
 		}
 		if containsOption(cmd.flags, "encrypt-key-file") {
 			h.CredentialEnv = append(h.CredentialEnv, env+"ENCRYPT_KEY")
+		}
+		if containsOption(cmd.flags, "encryption-key-file") {
+			h.CredentialEnv = append(h.CredentialEnv, env+"RSA_ENCRYPT_PUBLIC_KEY")
 		}
 	}
 	h.describe(provider)
@@ -208,6 +212,12 @@ func (h *commandHelp) describe(provider string) {
 		add("V3 快捷确认必须使用原 --sms-file、--amount 和同一状态目录，查询快捷充值需 --order-type R。")
 	case "huifu balance-query":
 		add("请求日期与可选的账务日期 --account-date 均用 yyyyMMdd。结果分别保留当前与上一日的账户数据。")
+	case "huifu encashment-submit":
+		add("取现卡使用 token_no。到账日期选 D0、D1、T1 或 DM。")
+	case "huifu surrogate-submit":
+		add("对私 P、对公 E。到账日期选 T0、D1 或 T1。SM2 签名另需已核实的 RSA 字段加密公钥。")
+	case "huifu settlement-query", "huifu settlement-notify":
+		add("--product 选择 encashment 或 surrogate。已知平台流水用 --transaction 核对，未回显商户时必须有原流水。")
 	case "huifu dm-amount-query":
 		add("默认查基本户，可用 --account-file 指定只包含 acct_id 的私有 JSON 文件。")
 	case "huifu quickpay-confirm":

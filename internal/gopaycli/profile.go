@@ -25,7 +25,7 @@ func (c *call) loadProfile() error {
 	delete(c.args, "profile")
 	for k, v := range fields {
 		switch k {
-		case "merchant-no", "parent-merchant-no", "merchant-id", "partner-id", "product-id", "sys-id", "environment", "sign-type", "response-sign-mode", "app-key", "merchant-private-key-file", "platform-public-key-file", "api-key-file":
+		case "merchant-no", "parent-merchant-no", "merchant-id", "partner-id", "product-id", "sys-id", "environment", "sign-type", "response-sign-mode", "app-key", "merchant-private-key-file", "platform-public-key-file", "api-key-file", "encryption-key-file":
 		default:
 			return invalid("unsupported profile field")
 		}

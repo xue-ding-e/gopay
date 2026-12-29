@@ -19,6 +19,7 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 
 | 能力 | GoPay 方法 | 业务核对 |
 | --- | --- | --- |
+| [取现和银行卡代发](huifu_settlement.md) | `V2SettlementEncashment`、`V2SettlementSurrogate` | 固定产品路由、到账日期、收款资料和同步受理状态 |
 | [出金查询与通知](huifu_settlement.md) | `V2SettlementQuery`、`VerifySettlementNotify`、`VerifySettlementFormNotify` | 原商户、日期、取现或代发流水、金额、账务和退汇状态 |
 | 聚合下单 | `JSPay` | 商户、请求日期、请求流水、金额、支付产品 |
 | 扫码查单 | `ScanpayQuery` | 原请求日期、请求流水、汇付流水、状态 |

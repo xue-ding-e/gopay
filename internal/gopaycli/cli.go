@@ -73,6 +73,8 @@ type plan struct {
 	Product             string    `json:"product,omitempty"`
 	AccountType         string    `json:"accountType,omitempty"`
 	OrderType           string    `json:"orderType,omitempty"`
+	SettlementKind      string    `json:"settlementKind,omitempty"`
+	Arrival             string    `json:"intoAcctDateType,omitempty"`
 	Currency            string    `json:"currency,omitempty"`
 	SnapshotDate        string    `json:"snapshotDate,omitempty"`
 	FeeType             string    `json:"feeType,omitempty"`
@@ -98,6 +100,9 @@ type evidence struct {
 	Transaction      string        `json:"transaction,omitempty"`
 	Remaining        string        `json:"remaining,omitempty"`
 	CreditAmount     string        `json:"creditAmount,omitempty"`
+	ChannelStatus    string        `json:"channelStatus,omitempty"`
+	AcctStatus       string        `json:"acctStatus,omitempty"`
+	MessageType      string        `json:"messageType,omitempty"`
 	ReceivedFen      string        `json:"receivedFen,omitempty"`
 	Fee              string        `json:"fee,omitempty"`
 	RecordCount      *int          `json:"recordCount,omitempty"`

@@ -13,9 +13,15 @@ import (
 const huifuFlags = "sys-id product-id merchant-no environment sign-type response-sign-mode" + keyFlags
 
 func huifuCommands() []command {
+	const settlement = huifuFlags + " request-date request-no amount"
+	const outgoing = settlement + " into-acct-date-type request-file notify-url"
 	const quick = huifuFlags + " request-date request-no amount order-type"
 	const notice = quick + " request-file sms-file format transaction"
 	return []command{
+		{"huifu encashment-submit", submit, "从已配置的汇付账户取现到已绑定卡", outgoing, prepareSettlement},
+		{"huifu surrogate-submit", submit, "银行卡代发，账号与证件号交给 SDK 加密", outgoing + " encryption-key-file", prepareSettlement},
+		{"huifu settlement-query", query, "查原取现或代发交易，退汇状态优先", settlement + " product transaction", prepareSettlement},
+		{"huifu settlement-notify", verify, "验签出金通知，核对原取现或代发和账务状态", settlement + " product transaction request-file format", prepareSettlement},
 		{"huifu balance-query", query, "按日期查询汇付子账户余额，核对逐行商户和合计", huifuFlags + " request-no request-date account-date", prepareHuifuBalance},
 		{"huifu dm-amount-query", query, "查询基本户或现金户的剩余 DM 取现额度", huifuFlags + " account-file", prepareHuifuBalance},
 		{"huifu quickpay-sms", submit, "发送卡基快捷短信，保存已验签的原申请回执", quick + " request-file receipt-file notify-url", prepareHuifuQuickpay},

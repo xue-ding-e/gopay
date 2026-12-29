@@ -9,9 +9,10 @@ import (
 
 // 示例只使用合成标识和保留域名，不含执行开关、真实密钥或可消费的验证码。
 var demoArguments = map[string]string{
-	"snapshot-date": "2020-01-02",
-	"pay-type":      "BANK_TRANSFER",
-	"merchant-no":   "DEMO", "merchant-id": "DEMO", "sys-id": "DEMO", "product-id": "PRODUCT", "parent-merchant-no": "PARENT",
+	"into-acct-date-type": "T1",
+	"snapshot-date":       "2020-01-02",
+	"pay-type":            "BANK_TRANSFER",
+	"merchant-no":         "DEMO", "merchant-id": "DEMO", "sys-id": "DEMO", "product-id": "PRODUCT", "parent-merchant-no": "PARENT",
 	"order-no": "ORDER01", "request-id": "REQ01", "batch-no": "BATCH01", "request-no": "REQ01", "refund-no": "REF01", "order-id": "PAYMENT_SERIAL",
 	"amount": "0.01", "amount-fen": "1", "original-amount": "1.00", "goods-name": "图书", "product-name": "图书", "trade-merchant-no": "SHOP",
 	"notify-url": "https://shop.invalid/notify", "page-url": "https://shop.invalid/return", "return-url": "https://shop.invalid/return",
@@ -35,6 +36,9 @@ func (h *commandHelp) example(cmd command) {
 		case "product":
 			if strings.HasPrefix(cmd.name, "huiju netbank-") {
 				v = "NET_B2C"
+			}
+			if strings.HasPrefix(cmd.name, "huifu settlement-") {
+				v = "encashment"
 			}
 		case "request-file":
 			if cmd.kind == verify && !containsOption(cmd.flags, "notify-file") {
@@ -63,6 +67,10 @@ func (h *commandHelp) example(cmd command) {
 func exampleBody(command string) json.RawMessage {
 	var s string
 	switch command {
+	case "huifu encashment-submit":
+		s = `{"token_no":"DEMO_CARD"}`
+	case "huifu surrogate-submit":
+		s = `{"purpose_desc":"货款","bank_account_name":"DEMO_NAME","card_acct_type":"P","bank_card_no":"DEMO_ACCOUNT","certificate_no":"DEMO_ID","certificate_type":"01"}`
 	case "huifu quickpay-sms":
 		s = `{"user_huifu_id":"DEMO_USER","card_bind_id":"DEMO_CARD","nucc_data":{"goods_short_name":"图书"},"terminal_device_data":{"device_type":"4","device_ip":"192.0.2.1"},"risk_check_data":{"ip_addr":"192.0.2.1"}}`
 	case "huifu quickpay-confirm":
