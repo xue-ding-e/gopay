@@ -56,6 +56,23 @@ type shouxinyiOptions struct {
 	timeout             time.Duration
 }
 
+// Classify by the actual SDK route. An operator-supplied label never turns a
+// payment, refund or close into a read-only query.
+func huifuOperation(path string) string {
+	switch path {
+	case huifu.ScanpayQueryPath, huifu.ScanpayRefundQueryPath, huifu.OnlinePaymentQueryPath, huifu.QuickbuckleQueryPath:
+		return "query"
+	case huifu.JSPayPath, huifu.QuickpayFrontpayPath, huifu.QuickpayPayPath:
+		return "submit"
+	case huifu.ScanpayRefundPath:
+		return "refund"
+	case huifu.ScanpayClosePath:
+		return "close"
+	default:
+		return ""
+	}
+}
+
 func (c *cli) runHuifu(args []string) error {
 	if len(args) == 0 || args[0] != "request" {
 		return errors.New("huifu requires request")
@@ -80,8 +97,15 @@ func (c *cli) runHuifu(args []string) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
-	if opt.operation != "query" && opt.operation != "submit" && opt.operation != "refund" && opt.operation != "close" {
-		return errors.New("--operation must be query, submit, refund, or close")
+	op := huifuOperation(opt.path)
+	if op == "" || op != opt.operation {
+		return errors.New("unsupported Huifu operation or path mismatch")
+	}
+	if opt.baseURL != "" && opt.baseURL != huifu.TestBaseURL && opt.baseURL != huifu.ProductionBaseURL {
+		return errors.New("unsupported Huifu gateway")
+	}
+	if opt.timeout < time.Second || opt.timeout > 5*time.Minute {
+		return errors.New("--timeout must be between 1s and 5m")
 	}
 	if opt.path == "" || opt.requestFile == "" {
 		return errors.New("--path and --request-file are required")
@@ -93,7 +117,7 @@ func (c *cli) runHuifu(args []string) error {
 	if !opt.live {
 		return c.writeJSON(commandResult{Command: "huifu request", Provider: "huifu", Mode: "dry-run", Evidence: map[string]string{"operation": opt.operation, "path": opt.path, "requestKeys": strings.Join(sortedKeys(request), ",")}, Accepted: true})
 	}
-	if opt.operation != "query" && opt.confirm != "LIVE" {
+	if op != "query" && opt.confirm != "LIVE" {
 		return errors.New("financial Huifu operation requires --live --confirm LIVE")
 	}
 	privateKey, err := readSecretFile(opt.merchantPrivateFile, "GOPAY_HUIFU_MERCHANT_PRIVATE_KEY")

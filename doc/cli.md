@@ -143,7 +143,7 @@ Live remit submit requires `--live --confirm LIVE` plus the merchant private key
 
 ### 汇付
 
-`huifu request` accepts one JSON object and an explicit operation. Dry-run reads and validates the object without keys or network access. Query is the only read-only operation. `submit`, `refund`, and `close` require `--live --confirm LIVE`.
+`huifu request` 只接受 GoPay 列出的固定路径。操作类型由路径决定，`--operation` 必须与实际接口一致。查询限于扫码查单、扫码退款查询、线上交易查询和绑卡查询。下单、退款和关单需要额外确认。默认使用汇付联调地址，网关覆盖只允许 SDK 中的联调或生产地址。
 
 ```bash
 go run ./cmd/gopay huifu request \
