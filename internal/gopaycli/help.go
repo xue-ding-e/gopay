@@ -118,12 +118,16 @@ func (cmd command) help() commandHelp {
 		}
 		if containsOption(cmd.flags, "api-key-file") {
 			h.CredentialEnv = append(h.CredentialEnv, env+"API_KEY")
-			h.Conditions = append(h.Conditions, "默认 MD5 使用 API_KEY，--sign-type RSA 使用商户私钥和平台公钥，不能混用。")
+			if containsOption(cmd.flags, "platform-public-key-file") {
+				h.Conditions = append(h.Conditions, "默认 MD5 使用 API_KEY，--sign-type RSA 使用商户私钥和平台公钥，不能混用。")
+			}
 		}
-		if cmd.name != "huifu payment-notify" {
+		if cmd.name != "huifu payment-notify" && containsOption(cmd.flags, "merchant-private-key-file") {
 			h.CredentialEnv = append(h.CredentialEnv, env+"MERCHANT_PRIVATE_KEY")
 		}
-		h.CredentialEnv = append(h.CredentialEnv, env+"PLATFORM_PUBLIC_KEY")
+		if containsOption(cmd.flags, "platform-public-key-file") {
+			h.CredentialEnv = append(h.CredentialEnv, env+"PLATFORM_PUBLIC_KEY")
+		}
 		if containsOption(cmd.flags, "encrypt-key-file") {
 			h.CredentialEnv = append(h.CredentialEnv, env+"ENCRYPT_KEY")
 		}
@@ -170,6 +174,8 @@ func (h *commandHelp) describe(provider string) {
 		add("仅支持 --version 2.3 或 2.4，默认 2.4。")
 	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
 		add("只报告发货管理的资金冻结状态，不能据此确认普通支付或退款的终态。")
+	case "huiju account-balance-query", "huiju advance-balance-query":
+		add("只读余额查询使用汇聚 MD5 商户密钥，结果必须包含已验签的账户金额。不会发起充值、提现或付款。")
 	case "huiju refund-info":
 		add("--amount 是原支付金额。默认版本 2.3，无版本协议使用 --version none。")
 	case "huiju agreement-sign-sms":

@@ -75,10 +75,11 @@ type plan struct {
 	scope               string
 }
 type evidence struct {
-	Funds            *fundsEvidence `json:"funds,omitempty"`
-	FaceContinuation bool           `json:"faceContinuation,omitempty"`
-	Usable           *bool          `json:"usable,omitempty"`
-	ReceiptSaved     bool           `json:"receiptSaved,omitempty"`
+	Funds            *fundsEvidence   `json:"funds,omitempty"`
+	Balance          *balanceEvidence `json:"balance,omitempty"`
+	FaceContinuation bool             `json:"faceContinuation,omitempty"`
+	Usable           *bool            `json:"usable,omitempty"`
+	ReceiptSaved     bool             `json:"receiptSaved,omitempty"`
 	receipt          map[string]string
 	Batch            *batchSummary `json:"batch,omitempty"`
 	Outcome          string        `json:"outcome"`

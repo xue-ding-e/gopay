@@ -183,6 +183,15 @@ gopay yeepay payout-query --profile ./yeepay.json --request-no OUT_01 --amount 0
 
 `payout-validate` 仅校验，真正提交的确认摘要由 `payout-submit` 的离线计划提供。付款查询核对的是申请付款金额。若银行后续冲退，`isReversed=true` 优先于曾经的 `SUCCESS`，结果标记为 `reversed`。
 
+### 汇聚账户余额
+
+```sh
+gopay huiju account-balance-query --merchant-no DEMO
+gopay huiju advance-balance-query --merchant-no DEMO
+```
+
+两个命令只支持旧协议 108 的商户 API 密钥。加 `--live` 后每次只查询一种账户，成功返回 `outcome=observed` 和 `balance`。`product=settlement` 为可取余额，`product=advance` 为收款余额。`availableAmount` 和 `frozenAmount` 保留人民币原金额字符串，收款账户另有 `currentAmount` 当日未清算金额和 `usedAmount` 当日已使用金额。余额不代表某笔付款的结果。详见[账户字段表](huiju.md#账户余额查询)。
+
 ### 汇聚委托付款
 
 示例文件 `remit.json`

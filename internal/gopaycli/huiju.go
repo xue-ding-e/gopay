@@ -8,6 +8,7 @@ import (
 )
 
 func huijuCommands() []command {
+	const balance = "merchant-no api-key-file sign-type"
 	const batch = "merchant-no batch-no amount request-file sign-type product first-product" + keyFlags
 	const auth = "merchant-no api-key-file sign-type" + keyFlags
 	const order = auth + " order-no amount"
@@ -23,6 +24,8 @@ func huijuCommands() []command {
 		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction", prepareAggregate},
 		{"huiju refund-notify", verify, "按原退款版本验签并匹配原支付号", refund + " order-no transaction request-file", prepareAggregate},
 		{"huiju funds-query", query, "查询发货管理的资金冻结或解冻状态", order + " transaction", prepareAggregate},
+		{"huiju account-balance-query", query, "查询汇聚结算账户的可取余额", balance, prepareHuijuBalance},
+		{"huiju advance-balance-query", query, "查询汇聚收款账户余额及当日未清算金额", balance, prepareHuijuBalance},
 		{"huiju unfreeze-notify", verify, "核对资金解冻通知、原支付号和平台流水", order + " transaction request-file", prepareAggregate},
 		{"huiju platform-refund-notify", verify, "校验平台退款通知并独立报告发货资金状态", order + " original-amount refund-no request-file", prepareAggregate},
 		{"huiju refund-info", query, "按原支付号查询退款汇总和明细数量", order + " version", prepareAggregate},
