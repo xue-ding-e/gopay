@@ -97,6 +97,20 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 
 支付、退款和关单的请求号含义不同。具体路径、查询参数、渠道条件和时序图见[汇付交易版本矩阵](huifu_protocols.md#聚合交易版本)。旧的 `JSPay`、`ScanpayQuery` 和退款结构体方法保留原版本，不自动升级。
 
+## 子账户余额与 DM 额度
+
+~~~go
+balances, err := client.V2AccountBalanceQuery(ctx, huifu.BalanceRequest{
+    HuifuID: merchant, ReqDate: requestDate, ReqSeqID: requestNo,
+})
+if err != nil {
+    return err
+}
+// 逐行检查 balances.Accounts，Current 与 Last 可能只有一组。
+~~~
+
+使用 `client.V2DMAmountQuery(ctx, merchant, acctID)` 单独查询基本户或现金户的剩余 DM 取现额度。空账户号表示查默认基本户。两种结果不可相加，字段表与版本见[余额查询](huifu_protocols.md#余额查询)。
+
 ## 快捷支付和绑卡
 
 [卡基快捷流程](huifu_quickpay.md)说明用户号、绑卡号、短信申请和确认的关系。优先使用 `V3QuickpaySmsSend`、`VerifyQuickpaySMS` 和 `V3QuickpayPay`，以原交易日期、请求流水、商户、用户、绑卡标识和金额核对签名回执。查单使用 `V2QuickpayQueryDetail`。

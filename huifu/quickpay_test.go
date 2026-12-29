@@ -5,14 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"maps"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/go-pay/gopay"
-	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
 )
 
 func quickpayFixture() gopay.BodyMap {
@@ -27,46 +25,6 @@ func quickpayFixture() gopay.BodyMap {
 const quickSMSData = `{"resp_code":"00000100","resp_desc":"pending","req_date":"20261201","req_seq_id":"REQ","hf_seq_id":"APPLY","huifu_id":"SHOP","user_huifu_id":"USER","card_bind_id":"CARD","trans_amt":"1.20","trans_type":"QUICK_PAY_APPLY","sms_send_stat":"P"}`
 const quickConfirmationData = `{"resp_code":"00000100","resp_desc":"pending","req_date":"20261201","req_seq_id":"REQ","hf_seq_id":"PAY","user_huifu_id":"USER","trans_amt":"1.20","trans_type":"QUICK_PAY","trans_stat":"P"}`
 const quickQueryData = `{"resp_code":"00000000","huifu_id":"SHOP","org_req_date":"20261201","org_req_seq_id":"REQ","org_hf_seq_id":"PAY","trans_amt":"1.20","trans_stat":"S","pay_type":"QUICK_PAY","fee_amt":"0.10"}`
-
-// 使用独立的 BSPay 角色验签客户端请求，并返回平台签署的原始响应。
-func (f responseFixture) withGateway(t *testing.T, path, reply string, inspect func(map[string]any)) *Client {
-	t.Helper()
-	raw := f.reply(t, reply)
-	calls := 0
-	c, err := f.WithHttpClient(&http.Client{Transport: huifuRoundTripFunc(func(r *http.Request) (*http.Response, error) {
-		calls++
-		var outer struct {
-			SysID   string          `json:"sys_id"`
-			Product string          `json:"product_id"`
-			Sign    string          `json:"sign"`
-			Data    json.RawMessage `json:"data"`
-		}
-		if r.Method != "POST" || r.URL.String() != TestBaseURL+path || json.NewDecoder(r.Body).Decode(&outer) != nil ||
-			outer.Product != "PRODUCT" || outer.SysID != "SYSTEM" {
-			t.Fatal("unexpected route or envelope")
-		}
-		if ok, err := BsPaySdk.SignVerify(outer.Sign, string(outer.Data), f.signer); err != nil || !ok {
-			t.Fatal("BSPay rejected signature")
-		}
-		var fields map[string]any
-		if json.Unmarshal(outer.Data, &fields) != nil {
-			t.Fatal("invalid request JSON")
-		}
-		if inspect != nil {
-			inspect(fields)
-		}
-		return &http.Response{Request: r, StatusCode: 200, Body: io.NopCloser(bytes.NewReader(raw))}, nil
-	})})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if calls != 1 {
-			t.Errorf("gateway calls %d", calls)
-		}
-	})
-	return c
-}
 
 func TestV3QuickpaySMSAndConfirmation(t *testing.T) {
 	f := newResponseFixture(t)

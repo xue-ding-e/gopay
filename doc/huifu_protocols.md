@@ -45,6 +45,26 @@ sequenceDiagram
     H-->>B: 已认证响应证据
 ```
 
+## 余额查询
+
+下表依据斗拱接口说明的账户及取现结算入口。签名算法、`sys_id`、`product_id` 和回显的商户号由客户端绑定。
+
+| 资料 | 路径 | 请求与结果 |
+| --- | --- | --- |
+| [账户余额信息查询](https://paas.huifu.com/docs/api#/jyjs/api_jyjs_yuexxcx)，2025-08-12 | `/v2/trade/acctpayment/balance/query` | 必填 `huifu_id`、`req_date`。可按 `acct_date` 查账务日期，可指定 `req_seq_id` 核对回显 |
+| [DM 取现额度](https://paas.huifu.com/docs/api#/jyjs/qx/api_DMqxedcx)，2024-12-24 | `/v2/trade/settlement/enchashment/dmamt/query` | 必填 `huifu_id`，可选 `acct_id`。仅基本户和现金户支持，`dm_amt` 是剩余额度，单位元 |
+
+`V2AccountBalanceQuery` 首先验证平台对 `data` 的签名，再按大小写精确读取 `acctInfo_list` 字符串，解码内部数组。每项必须匹配 `huifu_id`、账户号 `acct_id` 和账户类型，不能混入重复账户。账户类型为 01 基本户、02 现金户、03 延时户、04 钱包户、05 充值户、09 营销户。状态 N 正常、C 关闭、F 冻结、D 销户。无状态时不推断为正常。
+
+| 时点 | 总额 | 可用 | 冻结 |
+| --- | --- | --- | --- |
+| 当天 | `balance_amt` | `avl_bal` | `frz_bal` |
+| 昨日日终 | `last_balance_amt` | `last_avl_bal` | `last_frz_bal` |
+
+平台表将昨日三项列为必填，当前成功示例只展示当天一组。SDK 接受至少一组完整的金额，按整数分核对每组总额等于可用加冻结。金额原文为两位小数元字符串。`control_bal` 已包含在冻结金额中，不能重复叠加。未回显 `acct_date` 时结果不补造该日期。时间归属必须结合保存的请求和对账记录确认。
+
+[签名回包、内层列表与金额一致性测试](../huifu/balance_test.go)
+
 ## 聚合交易版本
 
 下表依据汇付的 `dg-payment-skills` 离线资料中聚合下单、支付查询、退款、退款查询、关单及关单查询各自的字段表整理。旧方法采用 Go SDK v1.0.36 的生成结构。选用签约产品的固定版本，遇到未知结果时沿用该版本查单，不自动改路径重试。
