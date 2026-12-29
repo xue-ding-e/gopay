@@ -199,6 +199,50 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 
 这两条命令沿用 V3 的 `org_req_seq_id`、`org_hf_seq_id`，不会回退到其他版本的同名近似字段。使用原支付或原退款的请求日期和流水，保留 `trans_amt` 与 `ord_amt` 的区别。按 `trans_stat` 判定结果。
 
+### V4 聚合支付与 V2 关单
+
+新版命令使用固定路径，不接收 `--path` 或 `--operation`。下单、退款和关单即使使用测试环境也要先离线生成计划，再单独确认。CLI 要求显式传入 `req_date`，以便未知结果时按同一日期和流水查证。渠道商将 `--sys-id` 设为系统号，另传 `--merchant-no`，并保证 JSON 的 `huifu_id` 与该商户一致。
+
+| 命令 | 输入 | 结果说明 |
+| --- | --- | --- |
+| `v4-create` | 订单 JSON，支持 `--launch-file` | 已受理后，调起参数只写入指定的新文件 |
+| `v4-query` | 支付日期、请求号、金额，可选 `--transaction` | 签名内的支付流水和 `trans_amt` |
+| `v4-refund` | 退款 JSON | 提交申请，保存退款请求号和日期 |
+| `v4-refund-query` | 退款日期、退款请求号、申请金额，可选 `--transaction` | 校验 `ord_amt`，不将实际退款金额作为申请金额 |
+| `v2-close` | 关单 JSON | 只表示关单申请受理 |
+| `v2-close-query` | 新查询号及原支付定位键的 JSON | 关单状态成功时返回 `closed`，原交易状态单独核对 |
+
+以下是四份不同的输入文件，示例数据仅用于离线校验。
+
+```json
+{"req_date":"20261011","req_seq_id":"PAY_04","huifu_id":"DEMO","trade_type":"A_NATIVE","goods_desc":"测试商品","trans_amt":"0.10"}
+```
+
+```json
+{"req_date":"20261012","req_seq_id":"REF_04","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_04","ord_amt":"0.01"}
+```
+
+```json
+{"req_date":"20261012","req_seq_id":"CLOSE_05","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_05"}
+```
+
+```json
+{"req_date":"20261012","req_seq_id":"QUERY_05","huifu_id":"DEMO","org_req_date":"20261011","org_req_seq_id":"PAY_05"}
+```
+
+```sh
+gopay huifu v4-create --sys-id DEMO --product-id PRODUCT --request-file ./pay.json
+gopay huifu v4-query --sys-id DEMO --product-id PRODUCT --request-date 20261011 --request-no PAY_04 --amount 0.10
+gopay huifu v4-refund --sys-id DEMO --product-id PRODUCT --request-file ./refund.json
+gopay huifu v4-refund-query --sys-id DEMO --product-id PRODUCT --request-date 20261012 --request-no REF_04 --amount 0.01
+gopay huifu v2-close --sys-id DEMO --product-id PRODUCT --request-file ./close.json
+gopay huifu v2-close-query --sys-id DEMO --product-id PRODUCT --request-file ./close-query.json
+```
+
+`--request-file -` 从标准输入读取一份 JSON。使用需要用户授权的支付方式时，按[汇付协议矩阵](huifu_protocols.md#下单渠道字段)填写 `method_expand`，避免在命令参数中传付款码或用户标识。
+
+### 通用入口
+
 通用入口仅允许 GoPay 明确列出的路径。传入扁平业务 JSON，不带 `data`、`extend_infos`、签名、凭据或网关地址。示例查询文件与离线命令如下。
 
 ```json

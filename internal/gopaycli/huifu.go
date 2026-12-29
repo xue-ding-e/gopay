@@ -14,6 +14,12 @@ const huifuFlags = "sys-id product-id merchant-no environment sign-type" + keyFl
 
 func huifuCommands() []command {
 	return []command{
+		{"huifu v4-create", submit, "汇付 V4 聚合下单，输入当前渠道的订单对象", huifuFlags + " request-file amount launch-file", prepareHuifuTrade},
+		{"huifu v4-query", query, "汇付 V4 支付查询，按原支付日期、请求号和金额查证", huifuFlags + " request-date request-no amount transaction", prepareHuifuTrade},
+		{"huifu v4-refund", submit, "汇付 V4 退款申请，使用独立退款请求号和原支付定位键", huifuFlags + " request-file amount", prepareHuifuTrade},
+		{"huifu v4-refund-query", query, "汇付 V4 退款查询，按退款日期、请求号和退款金额查证", huifuFlags + " request-date request-no amount transaction", prepareHuifuTrade},
+		{"huifu v2-close", submit, "汇付 V2 关闭未完成支付", huifuFlags + " request-file", prepareHuifuTrade},
+		{"huifu v2-close-query", query, "汇付 V2 关单查询，核对原支付定位键", huifuFlags + " request-file", prepareHuifuTrade},
 		{"huifu request", routed, "按 SDK 固定路径调用汇付接口，写操作按路径识别并单独确认", huifuFlags + " operation path request-file amount confirm launch-file", prepareHuifu},
 		{"huifu scanpay-query", query, "按原支付日期和流水号查询扫码订单", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
 		{"huifu scanpay-refund-query", query, "按退款请求日期和流水号查询退款", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
@@ -313,11 +319,14 @@ func (c *call) huifuEvidence(path string, data map[string]any) (evidence, error)
 		return evidence{}, invalid("unconfirmed response")
 	}
 	seq, tx, amount := field("req_seq_id"), field("hf_seq_id"), field("trans_amt")
-	if c.kind == query && path != huifu.QuickbuckleQueryPath {
+	if c.kind == query && (path == huifu.ScanpayQueryPath || path == huifu.ScanpayRefundQueryPath || path == huifu.OnlinePaymentQueryPath || path == huifu.V4ScanpayRefundQueryPath) {
 		seq, tx = field("org_req_seq_id"), field("org_hf_seq_id")
 	}
-	if path == huifu.ScanpayRefundQueryPath || path == huifu.ScanpayRefundPath {
+	if path == huifu.ScanpayRefundQueryPath || path == huifu.ScanpayRefundPath || path == huifu.V4ScanpayRefundPath || path == huifu.V4ScanpayRefundQueryPath {
 		amount = field("ord_amt")
+	}
+	if path == huifu.V2ScanpayCloseQueryPath || path == huifu.ScanpayClosePath {
+		tx = field("org_hf_seq_id")
 	}
 	if seq != c.Reference || !matches(c.args["transaction"], tx) || c.Amount != "" && (amount != "" || c.kind != submit) && !sameYuan(amount, c.Amount) {
 		return evidence{}, invalid("mismatched transaction")
@@ -346,7 +355,9 @@ func (c *call) huifuEvidence(path string, data map[string]any) (evidence, error)
 	}
 	switch ev.Status {
 	case "S":
-		if code != "00000100" && tx != "" {
+		if path == huifu.V2ScanpayCloseQueryPath && code != "00000100" {
+			ev.Outcome = "closed"
+		} else if code != "00000100" && tx != "" {
 			ev.Outcome = "succeeded"
 		}
 	case "F":
