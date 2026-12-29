@@ -143,6 +143,22 @@ gopay huiju legacy-close --merchant-no DEMO --order-no OLD_01 --product ALIPAY_N
 - `legacy-close` 只操作原始 V1.2 `.action` 的微信或支付宝订单。可选 `--transaction` 传原平台流水。旧接口应答不回显原单，通过后仍要按原协议查证。`aggregate-close` 用于 `tradeRt`，两种关单命令不做失败切换。
 - 把上面命令的 `--launch-file` 放在已经建好的私有目录。命令只负责保存调起信息，不会打开浏览器或消费链接。
 
+### 汇聚聚合表单与支付宝 H5
+
+`aggregate-prepay` 的 `--request-file` 可包含产品扩展字段。`qj_DJPlan` 与 `qn_SpecialInfo` 可直接传对象或内嵌 JSON 字符串。SDK 会保留字段顺序、原始空格和数值精度。云微小程序可在 `p8_ReturnUrl` 指定页面路径。开票字段见[开票预检](huiju_invoice.md)。
+
+示例文件 `aggregate-extra.json`
+
+```json
+{"p7_Mp":"ORDER_H5","qn_SpecialInfo":{"user_ip":"192.0.2.10"}}
+```
+
+```sh
+gopay huiju alipay-h5-form --merchant-no DEMO --trade-merchant-no SHOP --order-no H5_01 --amount 0.01 --product-name 图书 --request-file ./aggregate-extra.json --launch-file ./h5-form.json
+```
+
+本命令固定 `ALIPAY_H5` 和 `MODEL2`，不要在输入文件中重复提供模式。仅在核准本次计划后追加 `--issue --confirm <计划摘要>` 本地签发。输出 `issued`、`sent=false`，表单和签名只保存到新文件。不会访问汇聚、打开浏览器或确认交易成功。同一订单号与普通聚合下单共用本地登记。`MODEL1` 与 `MODEL3` 使用普通 `aggregate-prepay`。具体时序见[支付宝 H5 直接跳转](huiju.md#支付宝-h5-直接跳转)。
+
 ### 易宝关单
 
 ```sh

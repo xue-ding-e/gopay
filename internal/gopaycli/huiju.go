@@ -19,6 +19,7 @@ func huijuCommands() []command {
 		{"huiju legacy-payout-query", query, "按原收款资料核对汇聚旧单笔代付，105 号接口", legacyPayout, prepareLegacyPayout},
 		{"huiju legacy-payout-notify", verify, "验证旧单笔代付 104 号通知与原账户和金额", legacyPayout + " notify-file", prepareLegacyPayout},
 		{"huiju aggregate-prepay", submit, "聚合预支付，按产品保存调起参数", order + " product product-name product-desc trade-merchant-no notify-url request-file launch-file", prepareAggregate},
+		{"huiju alipay-h5-form", issue, "本地签发支付宝 H5 MODEL2 直接跳转表单，不发送请求", order + " product-name product-desc trade-merchant-no notify-url request-file launch-file", prepareAggregate},
 		{"huiju aggregate-query", query, "查原支付订单并核对金额及可选产品", order + " product transaction", prepareAggregate},
 		{"huiju aggregate-notify", verify, "按 2.6 验签聚合支付原始通知", order + " product transaction request-file", prepareAggregate},
 		{"huiju legacy-close", submit, "按旧 V1.2 协议关闭微信或支付宝订单，原单仍需查证", auth + " order-no product transaction", prepareAggregate},
@@ -84,8 +85,10 @@ func prepareAggregate(c *call) error {
 		}
 	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
 		return c.prepareFunds(alg)
-	case "huiju aggregate-prepay":
-		if c.Product == "" {
+	case "huiju aggregate-prepay", "huiju alipay-h5-form":
+		if c.kind == issue {
+			c.Product = huiju.TradeType_Ali_H5
+		} else if c.Product == "" {
 			c.Product = huiju.TradeType_Wx_Native
 		}
 		if !validID(a["trade-merchant-no"], 50) {
@@ -96,16 +99,30 @@ func prepareAggregate(c *call) error {
 			"p6_ProductDesc": a["product-desc"], "p9_NotifyUrl": a["notify-url"], "q1_FrpCode": c.Product, "qa_TradeMerchantNo": a["trade-merchant-no"],
 		}
 		if len(c.body) > 0 {
-			extra, err := c.textFields("p7_Mp p8_ReturnUrl q2_MerchantBankCode q4_IsShowPic q5_OpenId q6_AuthCode q7_AppId q8_TerminalNo q9_TransactionModel qb_buyerId qh_HbFqNum qi_FqSellerPercen qj_DJPlan qk_DisablePayModel ql_TerminalIp qm_ContractId qn_SpecialInfo")
+			extra, err := c.textFields("p7_Mp p8_ReturnUrl q2_MerchantBankCode q4_IsShowPic q5_OpenId q6_AuthCode q7_AppId q8_TerminalNo q9_TransactionModel qb_buyerId qh_HbFqNum qi_FqSellerPercen qj_DJPlan qk_DisablePayModel ql_TerminalIp qm_ContractId qn_SpecialInfo", "qj_DJPlan", "qn_SpecialInfo")
 			if err != nil {
 				return err
-			}
-			if v := extra["p8_ReturnUrl"]; v != "" && !httpsURL(v) {
-				return invalid("invalid return URL")
 			}
 			for key, v := range extra {
 				order[key] = v
 			}
+		}
+		if c.kind == issue {
+			if a["launch-file"] == "" || order["q9_TransactionModel"] != nil {
+				return invalid("use a fresh launch file and omit the fixed transaction model")
+			}
+			order.Set("q9_TransactionModel", "MODEL2")
+			if err := huiju.ValidateAlipayH5Form(c.merchant, order); err != nil {
+				return err
+			}
+			c.issueFile = func(ctx context.Context, h *http.Client) (any, error) {
+				client, err := c.aggregateClient(alg, h)
+				if err != nil {
+					return nil, err
+				}
+				return client.AlipayH5Form(ctx, order)
+			}
+			return nil
 		}
 		if err := huiju.ValidateAggregatePrepay(c.merchant, order); err != nil {
 			return err

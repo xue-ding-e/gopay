@@ -338,7 +338,7 @@ func (r runner) help(args []string) error {
 		Name     string   `json:"name"`
 		Commands []string `json:"commands"`
 		Safety   string   `json:"safety"`
-	}{"gopay", list, "默认离线校验。查询加 --live，提交另需 --confirm 和本次计划摘要。网银表单用 --issue --confirm 本地签发。help --all 显示参数与示例。"})
+	}{"gopay", list, "默认离线校验。查询加 --live，提交另需 --confirm 和本次计划摘要。网银和支付宝 H5 直接跳转表单用 --issue --confirm 本地签发。help --all 显示参数与示例。"})
 }
 
 func (r runner) write(value any) error {

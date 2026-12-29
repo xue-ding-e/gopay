@@ -122,13 +122,18 @@ func (c *call) keys(prefix string) (string, string, error) {
 }
 
 // textFields 限定允许的字段、大小写和字符串类型。不会把任意 JSON 透传给网关。
-func (c *call) textFields(allowed string) (map[string]string, error) {
+func (c *call) textFields(allowed string, objects ...string) (map[string]string, error) {
 	var data map[string]json.RawMessage
 	if paywire.DecodeObject(c.body, paywire.Limit, &data) != nil || len(data) == 0 {
 		return nil, invalid("expected one JSON object")
 	}
 	out := make(map[string]string, len(data))
 	for k, raw := range data {
+		// 仅显式授权的 JSON 对象字段接受原始对象。保留签名需要的顺序、空格和小数位。
+		if slices.Contains(objects, k) && containsOption(allowed, k) && len(raw) > 0 && raw[0] == '{' {
+			out[k] = string(raw)
+			continue
+		}
 		var value string
 		if k == "" || strings.ContainsAny(k, " \r\t\n") || !strings.Contains(" "+allowed+" ", " "+k+" ") || json.Unmarshal(raw, &value) != nil || value == "" ||
 			strings.TrimSpace(value) != value || strings.ContainsAny(value, "\r\n\x00") {

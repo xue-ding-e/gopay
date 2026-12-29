@@ -66,7 +66,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
 	case "request-file":
 		switch cmd.name {
-		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
+		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju alipay-h5-form", "huiju face-query", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
 			return false
 		}
 		return true
@@ -74,7 +74,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name == "huiju agreement-notify" || cmd.name == "huiju unfreeze-notify" ||
 			cmd.name == "shouxinyi transfer-return-notify" || cmd.name == "shouxinyi withdraw-return-notify"
 	case "trade-merchant-no":
-		return cmd.name == "huiju aggregate-prepay"
+		return cmd.name == "huiju aggregate-prepay" || cmd.name == "huiju alipay-h5-form"
 	case "operation":
 		return cmd.name == "huiju agreement-query"
 	case "product":
@@ -87,7 +87,7 @@ func (cmd command) required(k string) bool {
 			return true
 		}
 	case "launch-file":
-		return cmd.name == "huiju face-apply" || cmd.name == "huiju agreement-gw-sign" || cmd.name == "huiju netbank-prepay"
+		return cmd.name == "huiju face-apply" || cmd.name == "huiju agreement-gw-sign" || cmd.name == "huiju netbank-prepay" || cmd.name == "huiju alipay-h5-form"
 	case "receipt-file":
 		return cmd.name == "huiju agreement-sign-sms" || cmd.name == "huiju direct-pay-sms" || cmd.name == "huiju agreement-pay-sms" || cmd.name == "huifu quickpay-sms"
 	}
@@ -189,6 +189,8 @@ func (h *commandHelp) describe(provider string) {
 		add("--transaction 是平台支付单号，--refund-transaction 是平台退款单号。")
 	case "huiju legacy-close":
 		add("使用 V1.2 附录列出的原支付产品码。签名应答不回显原单，请按原支付协议查证。")
+	case "huiju alipay-h5-form":
+		add("固定 ALIPAY_H5 与 MODEL2。签发后安全提交到 gatewayUrl，不能据页面跳转确认付款。")
 	case "huiju legacy-payout-query", "huiju legacy-payout-notify":
 		add("仅限 104/105 旧代付。商户订单号为 12 至 25 位字母数字。214 为未查到，保留原号继续查证。")
 	case "huiju refund-submit":
