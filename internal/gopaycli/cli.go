@@ -86,6 +86,9 @@ type plan struct {
 	scope               string
 }
 type evidence struct {
+	FundsAccount     string            `json:"fundsAccount,omitempty"`
+	RefundWay        string            `json:"refundWay,omitempty"`
+	RefundDiscount   string            `json:"refundDiscountAmount,omitempty"`
 	Accounts         []balanceEvidence `json:"accounts,omitempty"`
 	Funds            *fundsEvidence    `json:"funds,omitempty"`
 	Balance          *balanceEvidence  `json:"balance,omitempty"`

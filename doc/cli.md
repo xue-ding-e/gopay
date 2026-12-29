@@ -364,12 +364,14 @@ gopay shouxinyi refund-query --merchant-id DEMO --request-id REF_06 --amount-fen
 ```sh
 gopay yeepay refund-submit --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
 gopay yeepay refund-query --merchant-no DEMO --order-no PAY_01 --refund-no REF_01 --amount 0.01
-gopay huiju refund-submit --merchant-no DEMO --order-no PAY_02 --refund-no REF_02 --amount 0.01 --version 2.4
+gopay huiju refund-submit --merchant-no DEMO --order-no PAY_02 --refund-no REF_02 --amount 0.01 --version 2.4 --original-amount 1.00 --refunded-amount 0.99
 gopay huiju refund-query --merchant-no DEMO --refund-no REF_02 --amount 0.01 --version 2.4
 gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --version 2.3
 ```
 
 退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
+
+汇聚申请可额外核对 `--original-amount` 和 `--refunded-amount`，两项仅用于本地复算，不提交给平台。使用 `--funds-account SETTLED` 或 `ADVANCE` 核对已知资金来源，2.3 通知没有该签名字段，需要使用单笔查询。查询和通知分别保留签名中的 `refundWay`、`fundsAccount` 和 `refundDiscountAmount`，不输出退款入账账户。系统忙、退款单号已存在或状态无法核实时使用原号继续查证。
 
 ### 汇聚发货资金查证
 

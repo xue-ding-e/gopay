@@ -20,9 +20,9 @@ func huijuCommands() []command {
 		{"huiju aggregate-notify", verify, "按 2.6 验签聚合支付原始通知", order + " product transaction request-file", prepareAggregate},
 		{"huiju legacy-close", submit, "按旧 V1.2 协议关闭微信或支付宝订单，原单仍需查证", auth + " order-no product transaction", prepareAggregate},
 		{"huiju aggregate-close", submit, "提交未付款订单关单请求，随后查原单", auth + " order-no product", prepareAggregate},
-		{"huiju refund-submit", submit, "按独立退款号申请聚合退款", refund + " order-no reason notify-url funds-account", prepareAggregate},
-		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction", prepareAggregate},
-		{"huiju refund-notify", verify, "按原退款版本验签并匹配原支付号", refund + " order-no transaction request-file", prepareAggregate},
+		{"huiju refund-submit", submit, "按独立退款号申请聚合退款", refund + " order-no reason notify-url funds-account original-amount refunded-amount", prepareAggregate},
+		{"huiju refund-query", query, "按退款号核对单笔退款结果", refund + " transaction funds-account", prepareAggregate},
+		{"huiju refund-notify", verify, "按原退款版本验签并匹配原支付号", refund + " order-no transaction request-file funds-account", prepareAggregate},
 		{"huiju funds-query", query, "查询发货管理的资金冻结或解冻状态", order + " transaction", prepareAggregate},
 		{"huiju account-balance-query", query, "查询汇聚结算账户的可取余额", balance, prepareHuijuBalance},
 		{"huiju advance-balance-query", query, "查询汇聚收款账户余额及当日未清算金额", balance, prepareHuijuBalance},
@@ -72,6 +72,7 @@ func prepareAggregate(c *call) error {
 	var order huiju.BodyMap
 	var original huiju.AggregateOrder
 	var refund huiju.RefundRequest
+	var record huiju.AggregateRefundOrder
 	switch c.name {
 	case "huiju aggregate-query", "huiju aggregate-notify":
 		original = huiju.AggregateOrder{OrderNo: c.Reference, Amount: c.Amount, FrpCode: c.Product, TrxNo: a["transaction"]}
@@ -124,10 +125,23 @@ func prepareAggregate(c *call) error {
 		if !validOrder(c.Reference, 30) || version != "2.3" && version != "2.4" {
 			return invalid("invalid --refund-no or --version")
 		}
+		c.OriginalReference = a["order-no"]
 		if c.kind == submit {
 			refund = huiju.RefundRequest{OrderNo: a["order-no"], RefundNo: c.Reference, Amount: c.Amount, Reason: a["reason"], NotifyURL: a["notify-url"], FundsAccount: a["funds-account"]}
 			if err := refund.Validate(version); err != nil {
 				return err
+			}
+			c.OriginalAmount, c.RefundedAmount = a["original-amount"], a["refunded-amount"]
+			if c.OriginalAmount != "" || c.RefundedAmount != "" {
+				if !validYuan(c.OriginalAmount) || c.RefundedAmount != "" && !amountPattern.MatchString(c.RefundedAmount) ||
+					refund.ValidateAmount(c.OriginalAmount, c.RefundedAmount) != nil {
+					return invalid("invalid prior, original or current refund amount")
+				}
+			}
+		} else {
+			record = huiju.AggregateRefundOrder{Version: version, OrderNo: c.OriginalReference, RefundNo: c.Reference, Amount: c.Amount, TrxNo: a["transaction"], FundsAccount: a["funds-account"]}
+			if record.Validate() != nil || c.kind == verify && version == "2.3" && record.FundsAccount != "" {
+				return invalid("invalid original refund record or unsupported account check")
 			}
 		}
 	case "huiju refund-info":
@@ -181,38 +195,29 @@ func prepareAggregate(c *call) error {
 			} else {
 				v, err = client.SubmitRefund(ctx, refund)
 			}
-			if err != nil || v["rb_Code"] != "100" {
+			if err != nil {
+				return evidence{}, err
+			}
+			if v["ra_Status"] == huiju.RefundQueryStatusFailed {
+				return evidence{Outcome: "failed", Status: v["ra_Status"], Transaction: v["r5_RefundTrxNo"], ReturnCode: v["rb_Code"]}, nil
+			}
+			if v["rb_Code"] != "100" {
 				return evidence{}, huiju.ErrIdentity
 			}
-			return evidence{Outcome: "accepted", Status: v["ra_Status"], Transaction: v["r5_RefundTrxNo"], ReturnCode: v["rb_Code"]}, nil
+			return evidence{Outcome: "accepted", Status: v["ra_Status"], Transaction: v["r5_RefundTrxNo"], ReturnCode: v["rb_Code"], FundsAccount: v["re_FundsAccount"]}, nil
 		case "huiju refund-query", "huiju refund-notify":
-			var v huiju.OrderQueryEvidence
-			var tx, amount string
+			var v *huiju.AggregateRefundResult
 			if c.kind == query {
-				if version == "2.3" {
-					v, err = client.AggregateRefundQueryV23(ctx, c.Reference)
-				} else {
-					v, err = client.AggregateRefundQuery(ctx, c.Reference)
-				}
-				tx, amount = v["r4_RefundTrxNo"], v["r3_RefundAmount"]
+				v, err = client.AggregateRefundQueryDetail(ctx, record)
 			} else {
-				if version == "2.3" {
-					v, err = client.VerifyRefundNotifyV23(ctx, c.body)
-				} else {
-					v, err = client.VerifyRefundNotify(ctx, c.body)
-				}
-				if err == nil && (v["r2_OrderNo"] != a["order-no"] || v["r3_RefundOrderNo"] != c.Reference) {
-					return evidence{}, huiju.ErrIdentity
-				}
-				tx, amount = v["r5_RefundTrxNo"], v["r4_RefundAmount"]
+				v, err = client.VerifyRefundNotifyDetail(ctx, c.body, record)
 			}
 			if err != nil {
 				return evidence{}, err
 			}
-			if !sameYuan(amount, c.Amount) || !matches(a["transaction"], tx) || v["ra_Status"] == "100" && tx == "" {
-				return evidence{}, huiju.ErrIdentity
-			}
-			return aggregateStatus(v["ra_Status"], tx, v["rb_Code"]), nil
+			ev := aggregateStatus(v.Status, v.TrxNo, v.Code)
+			ev.RefundWay, ev.FundsAccount, ev.RefundDiscount = v.RefundWay, v.FundsAccount, v.DiscountAmount
+			return ev, nil
 		case "huiju refund-info":
 			var v *huiju.RefundInfoResponse
 			if version == "none" {

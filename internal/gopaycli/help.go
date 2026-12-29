@@ -190,9 +190,9 @@ func (h *commandHelp) describe(provider string) {
 	case "huiju legacy-close":
 		add("使用 V1.2 附录列出的原支付产品码。签名应答不回显原单，请按原支付协议查证。")
 	case "huiju refund-submit":
-		add("默认 2.4，--version 2.3 必须提供 --notify-url。")
+		add("默认 2.4，--version 2.3 必须提供 --notify-url。指定 --refunded-amount 时还需 --original-amount。")
 	case "huiju refund-query", "huiju refund-notify":
-		add("仅支持 --version 2.3 或 2.4，默认 2.4。")
+		add("仅支持 --version 2.3 或 2.4，默认 2.4。2.3 通知未签入资金账户，核对 --funds-account 时用单笔查询。")
 	case "huiju funds-query", "huiju unfreeze-notify", "huiju platform-refund-notify":
 		add("只报告发货管理的资金冻结状态，不能据此确认普通支付或退款的终态。")
 	case "huiju account-balance-query", "huiju advance-balance-query":
