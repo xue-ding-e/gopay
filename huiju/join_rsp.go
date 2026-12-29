@@ -12,8 +12,8 @@ type Common struct {
 	Hmac      string `json:"hmac" form:"hmac"`
 }
 
-func (self *Common) GetHmac() string {
-	return self.Hmac
+func (r *Common) GetHmac() string {
+	return r.Hmac
 }
 
 type UniPayApiResponse struct {
@@ -60,8 +60,8 @@ type RefundResponse struct {
 	Hmac            string      `json:"hmac" form:"hmac"`
 }
 
-func (self *RefundResponse) Success() bool {
-	return self != nil && self.RaStatus == "100" && self.RbCode == "100"
+func (r *RefundResponse) Success() bool {
+	return r != nil && r.RaStatus == "100" && r.RbCode == "100"
 }
 
 type RefundNotifyResponse struct {
@@ -82,23 +82,23 @@ type RefundNotifyResponse struct {
 	Common
 }
 
-func (self *RefundNotifyResponse) BuildVerifyString() string {
+func (r *RefundNotifyResponse) BuildVerifyString() string {
 	var sb bytes.Buffer
-	sb.WriteString(self.R0Version)
-	sb.WriteString(self.R1MerchantNo)
-	sb.WriteString(self.R2OrderNo)
-	sb.WriteString(self.R3RefundOrderNo)
-	sb.WriteString(self.R4RefundAmount.String())
-	sb.WriteString(self.R5RefundTrxNo)
-	sb.WriteString(self.R6RefundCompleteTime)
-	sb.WriteString(self.R7RefundWay)
-	sb.WriteString(self.R8ReceiveAccountNo)
-	sb.WriteString(self.RaStatus)
-	sb.WriteString(self.RbCode)
-	sb.WriteString(self.RcCodeMsg)
-	sb.WriteString(self.RDMarketRefAmount)
-	sb.WriteString(self.REFundsAccount)
-	sb.WriteString(self.RefundDiscountAmount)
+	sb.WriteString(r.R0Version)
+	sb.WriteString(r.R1MerchantNo)
+	sb.WriteString(r.R2OrderNo)
+	sb.WriteString(r.R3RefundOrderNo)
+	sb.WriteString(r.R4RefundAmount.String())
+	sb.WriteString(r.R5RefundTrxNo)
+	sb.WriteString(r.R6RefundCompleteTime)
+	sb.WriteString(r.R7RefundWay)
+	sb.WriteString(r.R8ReceiveAccountNo)
+	sb.WriteString(r.RaStatus)
+	sb.WriteString(r.RbCode)
+	sb.WriteString(r.RcCodeMsg)
+	sb.WriteString(r.RDMarketRefAmount)
+	sb.WriteString(r.REFundsAccount)
+	sb.WriteString(r.RefundDiscountAmount)
 	return sb.String()
 }
 
@@ -132,10 +132,7 @@ type SinglePayData struct {
 	Hmac            string `json:"hmac" form:"hmac"`
 }
 
-// SinglePayQuery 查询返回。
-// ⚠ status/paidAmount/fee 用 FlexString:汇聚同一字段类型漂移(数字/字符串两种形态都实测存在),
-// 裸 string 会在数字形态上 unmarshal 炸——2026-07-11 线上 queryHuiju 实锤
-// "cannot unmarshal number into ... paidAmount of type string"(真实响应 paidAmount:590.00 为数字)。
+// SinglePayQueryData 保留 105 号接口 status、paidAmount 和 fee 的数字或字符串原文。
 type SinglePayQueryData struct {
 	StatusCode           int        `json:"statusCode" form:"statusCode"`
 	Message              string     `json:"message" form:"message"`
@@ -244,40 +241,41 @@ type Notify struct {
 }
 
 // UpstreamTradeNo 返回银行/钱包返回的交易流水，不使用支付平台生成的 r8_BankOrderNo。
-func (self *Notify) UpstreamTradeNo() string {
-	if self == nil {
+func (r *Notify) UpstreamTradeNo() string {
+	if r == nil {
 		return ""
 	}
-	return strings.TrimSpace(self.R9BankTrxNo)
+	return strings.TrimSpace(r.R9BankTrxNo)
 }
 
-func (self *Notify) BuildVerifyString() string {
+func (r *Notify) BuildVerifyString() string {
 	var sb bytes.Buffer
-	sb.WriteString(self.R0Version)
-	sb.WriteString(self.R1MerchantNo)
-	sb.WriteString(self.R2OrderNo)
-	sb.WriteString(string(self.R3Amount))
-	sb.WriteString(self.R4Cur)
-	sb.WriteString(self.R5Mp)
-	sb.WriteString(string(self.R6_Status))
-	sb.WriteString(self.R7TrxNo)
-	sb.WriteString(self.R8BankOrderNo)
-	sb.WriteString(self.R9BankTrxNo)
-	sb.WriteString(self.RaPayTime)
-	sb.WriteString(self.RbDealTime)
-	sb.WriteString(self.RcBankCode)
-	sb.WriteString(self.RdOpenId)
-	sb.WriteString(self.ReDiscountAmount)
-	sb.WriteString(self.RhCardType)
-	sb.WriteString(self.RjFee)
-	sb.WriteString(self.RkFrpCode)
-	sb.WriteString(self.RlContractId)
-	sb.WriteString(self.RmSpecialInfo)
-	sb.WriteString(self.RoSettleAmount)
+	sb.WriteString(r.R0Version)
+	sb.WriteString(r.R1MerchantNo)
+	sb.WriteString(r.R2OrderNo)
+	sb.WriteString(string(r.R3Amount))
+	sb.WriteString(r.R4Cur)
+	sb.WriteString(r.R5Mp)
+	sb.WriteString(string(r.R6_Status))
+	sb.WriteString(r.R7TrxNo)
+	sb.WriteString(r.R8BankOrderNo)
+	sb.WriteString(r.R9BankTrxNo)
+	sb.WriteString(r.RaPayTime)
+	sb.WriteString(r.RbDealTime)
+	sb.WriteString(r.RcBankCode)
+	sb.WriteString(r.RdOpenId)
+	sb.WriteString(r.ReDiscountAmount)
+	sb.WriteString(r.RhCardType)
+	sb.WriteString(r.RjFee)
+	sb.WriteString(r.RkFrpCode)
+	sb.WriteString(r.RlContractId)
+	sb.WriteString(r.RmSpecialInfo)
+	sb.WriteString(r.RoSettleAmount)
 	return sb.String()
 }
 
-type O代付Notify struct {
+// LegacyPayoutNotify 是旧单笔代付的签名通知。到账前还须核对商户和原始付款资料。
+type LegacyPayoutNotify struct {
 	Status            JSONString `json:"status" form:"status"`
 	ErrorCode         string     `json:"errorCode" form:"errorCode"`
 	ErrorCodeDesc     string     `json:"errorCodeDesc" form:"errorCodeDesc"`
@@ -292,19 +290,19 @@ type O代付Notify struct {
 	Common
 }
 
-func (self *O代付Notify) BuildVerifyString() string {
+func (r *LegacyPayoutNotify) BuildVerifyString() string {
 	var sb bytes.Buffer
-	sb.WriteString(string(self.Status))
-	sb.WriteString(self.ErrorCode)
-	sb.WriteString(self.ErrorCodeDesc)
-	sb.WriteString(self.UserNo)
-	sb.WriteString(self.TradeMerchantNo)
-	sb.WriteString(self.MerchantOrderNo)
-	sb.WriteString(self.PlatformSerialNo)
-	sb.WriteString(self.ReceiverAccountNo)
-	sb.WriteString(self.ReceiverName)
-	sb.WriteString(string(self.PaidAmount))
-	sb.WriteString(string(self.Fee))
+	sb.WriteString(string(r.Status))
+	sb.WriteString(r.ErrorCode)
+	sb.WriteString(r.ErrorCodeDesc)
+	sb.WriteString(r.UserNo)
+	sb.WriteString(r.TradeMerchantNo)
+	sb.WriteString(r.MerchantOrderNo)
+	sb.WriteString(r.PlatformSerialNo)
+	sb.WriteString(r.ReceiverAccountNo)
+	sb.WriteString(r.ReceiverName)
+	sb.WriteString(string(r.PaidAmount))
+	sb.WriteString(string(r.Fee))
 	return sb.String()
 }
 

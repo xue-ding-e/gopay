@@ -229,11 +229,11 @@ func (c *JoinClient) AdvanceQuery(b BodyMap) ([]byte, error) {
 
 // VerifyLegacyPayoutNotify accepts only the signed single-payout JSON
 // notification. Its acknowledgment protocol differs from tradeRt.
-func (c *JoinClient) VerifyLegacyPayoutNotify(raw []byte) (*O代付Notify, error) {
+func (c *JoinClient) VerifyLegacyPayoutNotify(raw []byte) (*LegacyPayoutNotify, error) {
 	if c == nil || c.apiKey == "" {
 		return nil, ErrInput
 	}
-	var n O代付Notify
+	var n LegacyPayoutNotify
 	if err := paywire.DecodeObject(raw, maxGatewayBody, &n); err != nil {
 		return nil, err
 	}

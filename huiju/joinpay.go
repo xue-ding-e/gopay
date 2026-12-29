@@ -84,27 +84,16 @@ func (c *JoinClient) logf(format string, args ...any) {
 	}
 }
 
-// 为了兼容性，保留小写类型
-type joinClient = JoinClient
-
-/*
-*
-初始化汇聚客户端
-MerchantNo	汇聚商户编号
-*/
-func New(MerchantNo string, Apikey string, isProd bool) (client *joinClient) {
-	client = new(joinClient)
-	client.MerchantNo = MerchantNo
-	client.apiKey = Apikey
-	client.isProd = isProd
-	if Apikey != "" {
-		client.aggregate = md5Security{key: Apikey}
+// New 保留旧版无错误返回值的构造函数。新接入推荐使用 NewClient。
+func New(merchantNo, apiKey string, isProd bool) *JoinClient {
+	client := &JoinClient{MerchantNo: merchantNo, apiKey: apiKey, isProd: isProd}
+	if apiKey != "" {
+		client.aggregate = md5Security{key: apiKey}
 	}
 	return client
 }
 
-// NewClient is the idiomatic constructor. New is kept for compatibility with
-// the original private SDK and deliberately retains its no-error signature.
+// NewClient 配置汇聚聚合支付客户端。非生产环境应另行设置受控网关地址。
 func NewClient(merchantNo, apiKey string, isProd bool) (*JoinClient, error) {
 	if strings.TrimSpace(merchantNo) == "" {
 		return nil, errors.New("汇聚商户号不能为空")
@@ -252,24 +241,22 @@ func AckNotification(w http.ResponseWriter) {
 	w.Write(kSuccess)
 }
 
-// ===== 新增：通用发送助手 =====
-func (this *joinClient) postJSON(reqURL string, body BodyMap) (bytes []byte, err error) {
+func (c *JoinClient) postJSON(reqURL string, body BodyMap) (bytes []byte, err error) {
 	bm, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	return this.send(reqURL, "application/json", bm)
+	return c.send(reqURL, "application/json", bm)
 }
 
-func (this *joinClient) postForm(reqURL string, body BodyMap) (bytes []byte, err error) {
+func (c *JoinClient) postForm(reqURL string, body BodyMap) (bytes []byte, err error) {
 	values := url.Values{}
 	for k := range body {
 		values.Set(k, body.Get(k))
 	}
-	return this.send(reqURL, "application/x-www-form-urlencoded", []byte(values.Encode()))
+	return c.send(reqURL, "application/x-www-form-urlencoded", []byte(values.Encode()))
 }
 
-// ===== 新增：MD5签名辅助（大写） =====
 func md5Upper(s string) string {
 	sum := md5.Sum([]byte(s))
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
@@ -358,23 +345,20 @@ func (c *JoinClient) VerifyPaymentResponse(raw []byte, kind string) (bool, strin
 	return true, sig, nil
 }
 
-// 设置自定义基地址（例如沙箱/UAT）
-func (this *joinClient) SetBaseURL(base string) { this.BaseURL = base }
+// SetBaseURL 为当前商户指定受控网关地址。
+func (c *JoinClient) SetBaseURL(base string) { c.BaseURL = base }
 
-// 计算最终URL：若设置了 BaseURL，则替换默认前缀
-func (this *joinClient) url(u string) string {
-	if this.BaseURL != "" {
-		return strings.Replace(u, wx_base_url, strings.TrimRight(this.BaseURL, "/")+"/", 1)
+func (c *JoinClient) url(u string) string {
+	if c.BaseURL != "" {
+		return strings.Replace(u, wx_base_url, strings.TrimRight(c.BaseURL, "/")+"/", 1)
 	}
 	return u
 }
 
-// HTTP Handler 封装：通知解析 + 验签 + 业务处理
-// 使用示例：
-// http.HandleFunc("/joinpay/notify", client.NotifyHandler(SignType_MD5, func(n *JoinNotifyRequest) error { /* 处理业务 */ return nil }))
-func (this *joinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequest) error) http.HandlerFunc {
+// NotifyHandler 解析并验证旧聚合支付回调。只有 onOK 成功接收回调后才应答 success。
+func (c *JoinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequest) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if this == nil || this.apiKey == "" || onOK == nil {
+		if c == nil || c.apiKey == "" || onOK == nil {
 			http.Error(w, "fail", http.StatusServiceUnavailable)
 			return
 		}
@@ -383,8 +367,8 @@ func (this *joinClient) NotifyHandler(signType string, onOK func(*JoinNotifyRequ
 			http.Error(w, "fail", http.StatusBadRequest)
 			return
 		}
-		ok, _ := VerifyPayResultSign(this.apiKey, signType, notify)
-		if !ok || notify.R1MerchantNo != this.MerchantNo || notify.R2OrderNo == "" {
+		ok, _ := VerifyPayResultSign(c.apiKey, signType, notify)
+		if !ok || notify.R1MerchantNo != c.MerchantNo || notify.R2OrderNo == "" {
 			http.Error(w, "invalid signature", http.StatusBadRequest)
 			return
 		}
