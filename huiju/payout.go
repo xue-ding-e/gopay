@@ -227,8 +227,7 @@ func (c *JoinClient) AdvanceQuery(b BodyMap) ([]byte, error) {
 	return c.payLegacy("advance", joinURL_AdvanceQuery, v, c.MerchantNo)
 }
 
-// VerifyLegacyPayoutNotify accepts only the signed single-payout JSON
-// notification. Its acknowledgment protocol differs from tradeRt.
+// VerifyLegacyPayoutNotify 验证旧代付通知签名和基本身份。按完整原指令核对使用 VerifyLegacyPayoutNotifyDetail。
 func (c *JoinClient) VerifyLegacyPayoutNotify(raw []byte) (*LegacyPayoutNotify, error) {
 	if c == nil || c.apiKey == "" {
 		return nil, ErrInput
@@ -240,7 +239,19 @@ func (c *JoinClient) VerifyLegacyPayoutNotify(raw []byte) (*LegacyPayoutNotify, 
 	if ok, _ := Verify(&n, c.apiKey); !ok {
 		return nil, gopay.VerifySignatureErr
 	}
-	if n.UserNo != c.MerchantNo || !legacyNumber.MatchString(n.MerchantOrderNo) || n.Status == "" || aggregateCents(string(n.PaidAmount)) == "" {
+	if n.UserNo != c.MerchantNo || !legacyNumber.MatchString(n.MerchantOrderNo) || aggregateCents(string(n.PaidAmount)) == "" {
+		return nil, ErrIdentity
+	}
+	switch n.Status {
+	case "205":
+		if n.ErrorCode != "" {
+			return nil, ErrIdentity
+		}
+	case "204", "208":
+		if unresolvedRemit(n.ErrorCode) {
+			return nil, ErrIdentity
+		}
+	default:
 		return nil, ErrIdentity
 	}
 	return &n, nil

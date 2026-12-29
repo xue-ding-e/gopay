@@ -309,19 +309,5 @@ func (r *LegacyPayoutNotify) BuildVerifyString() string {
 type JSONString string
 
 func (s *JSONString) UnmarshalJSON(b []byte) error {
-	bb := bytes.TrimSpace(b)
-	if bytes.Equal(bb, []byte("null")) {
-		*s = ""
-		return nil
-	}
-	if len(bb) >= 2 && bb[0] == '"' && bb[len(bb)-1] == '"' {
-		var str string
-		if err := json.Unmarshal(bb, &str); err != nil {
-			return err
-		}
-		*s = JSONString(str)
-		return nil
-	}
-	*s = JSONString(bb)
-	return nil
+	return (*FlexString)(s).UnmarshalJSON(b)
 }

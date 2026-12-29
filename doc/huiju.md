@@ -216,6 +216,10 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 - 协议扣款和解约只提供 `SignNo` 或 `BankCardNo` 之一。普通 JSON 序列化省略协议签约资料、签约号和卡要素。`DirectPaySmsReq`、`DirectSmsPayReq` 仍按原字段名反序列化，但普通序列化仅输出公开请求标识、时间和适用的金额，不是发送报文或可重放存档。
 - struct 中可能保存本次调用需要的敏感值。不要用格式化打印、调试日志或崩溃报告记录完整对象。
 
+## 旧单笔代付查证
+
+旧 104/105 接口使用 `www.joinpay.com/payment/pay/`，见[旧代付协议](huiju_legacy_payout.md)。已保存的收款资料由 `LegacyPayoutOrder` 在本地核对。查单使用 `QueryLegacyPayoutDetail`，单笔后台通知使用 `VerifyLegacyPayoutNotifyDetail`。务必与新版 `/remit` 分开使用。
+
 ## 账户余额查询
 
 旧代付协议 108 使用 `www.joinpay.com/payment/pay/` 和商户 API 密钥。通过 `NewClient(merchantNo, apiKey, true)` 初始化，下面两个方法各发一次 POST，自动带上当前商户的 `userNo` 和签名。
