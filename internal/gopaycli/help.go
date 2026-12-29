@@ -62,7 +62,7 @@ func (cmd command) required(k string) bool {
 		return cmd.name == "huiju platform-refund-notify" || cmd.name == "huiju fastpay-refund-submit" || cmd.name == "huiju netbank-refund-submit"
 	case "request-file":
 		switch cmd.name {
-		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit":
+		case "yeepay cashier-order", "yeepay recharge-submit", "huiju aggregate-prepay", "huiju face-query", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
 			return false
 		}
 		return true
@@ -78,7 +78,7 @@ func (cmd command) required(k string) bool {
 	case "notify-url":
 		switch cmd.name {
 		case "yeepay cashier-order", "yeepay aggregate-prepay", "huiju fastpay-refund-submit", "huiju netbank-refund-submit", "huiju netbank-prepay",
-			"huiju direct-pay-sms", "huiju agreement-pay", "huiju agreement-pay-sms", "shouxinyi transfer-submit", "shouxinyi refund-submit":
+			"huiju direct-pay-sms", "huiju agreement-pay", "huiju agreement-pay-sms", "shouxinyi transfer-submit", "shouxinyi refund-submit", "shouxinyi withdraw-submit":
 			return true
 		}
 	case "launch-file":
@@ -203,6 +203,10 @@ func (h *commandHelp) describe(provider string) {
 		add("默认复算商品合计，优惠等场景另用 --product-total-fen 指明商品总额。")
 	case "shouxinyi refund-submit":
 		add("--order-id 为原支付平台流水，--request-id 为新的退款请求号。")
+	case "shouxinyi withdraw-submit":
+		add("提现到已绑定结算卡。指定到账金额需 --depute-mark DO_DEPUTE、--received-fen 和 --fee-fen。近场场景另传 location。")
+	case "shouxinyi withdraw-query", "shouxinyi withdraw-notify":
+		add("可通过 --transaction 核对平台提现号，--account-file 在本地比对已保存的结算卡资料。")
 	case "shouxinyi transfer-return-notify", "shouxinyi withdraw-return-notify":
 		add("只用于单独配置的银行退票地址。--transaction 填已保存的代付 serialNumber 或提现 orderId。退票成功返回 reversed 和退出码 3。")
 	}

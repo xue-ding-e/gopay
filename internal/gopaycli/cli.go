@@ -72,6 +72,8 @@ type plan struct {
 	AccountType         string    `json:"accountType,omitempty"`
 	FeeType             string    `json:"feeType,omitempty"`
 	ProductTotalFen     string    `json:"productTotalFen,omitempty"`
+	ExpectedReceivedFen string    `json:"expectedReceivedFen,omitempty"`
+	FeeFen              string    `json:"feeFen,omitempty"`
 	BatchSize           int       `json:"batchSize,omitempty"`
 	merchant            string
 	scope               string
@@ -91,6 +93,7 @@ type evidence struct {
 	Transaction      string        `json:"transaction,omitempty"`
 	Remaining        string        `json:"remaining,omitempty"`
 	CreditAmount     string        `json:"creditAmount,omitempty"`
+	ReceivedFen      string        `json:"receivedFen,omitempty"`
 	Fee              string        `json:"fee,omitempty"`
 	RecordCount      *int          `json:"recordCount,omitempty"`
 	IsReversed       bool          `json:"isReversed,omitempty"`
@@ -188,7 +191,7 @@ func (r runner) run(ctx context.Context, args []string) error {
 		}
 		c.body = b
 	}
-	for _, k := range []string{"face-file", "sms-file"} {
+	for _, k := range []string{"face-file", "sms-file", "account-file"} {
 		if path := c.args[k]; path != "" {
 			if path == "-" {
 				return r.fail(result{}, invalid("use a private file for saved evidence"))

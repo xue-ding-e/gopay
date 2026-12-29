@@ -23,6 +23,9 @@ func shouxinyiCommands() []command {
 		{"shouxinyi transfer-submit", submit, "单笔代付，金额为整数分", auth + " request-file notify-url", prepareShouxinyi},
 		{"shouxinyi transfer-query", query, "按原请求号和金额核对单笔代付", auth + " transaction", prepareShouxinyi},
 		{"shouxinyi transfer-notify", verify, "解密并核对单笔代付通知", notify, prepareShouxinyi},
+		{"shouxinyi withdraw-submit", submit, "从商户账户提现至已绑定结算卡，金额为分", auth + " notify-url depute-mark received-fen fee-fen request-file", prepareShouxinyi},
+		{"shouxinyi withdraw-query", query, "按原始商户提现请求号查询，分别核对提现与到账金额", auth + " transaction received-fen depute-mark account-file", prepareShouxinyi},
+		{"shouxinyi withdraw-notify", verify, "解密并核对商户提现的终态通知", notify + " received-fen account-file", prepareShouxinyi},
 		{"shouxinyi transfer-return-notify", verify, "校验银行退票并绑定原代付流水，退票成功返回 reversed", notify, prepareShouxinyi},
 		{"shouxinyi withdraw-return-notify", verify, "校验银行退票并绑定原提现流水，退票成功返回 reversed", notify, prepareShouxinyi},
 	}
@@ -54,6 +57,8 @@ func prepareShouxinyi(c *call) error {
 	var payment shouxinyi.PayOrder
 	var refund shouxinyi.RefundOrder
 	switch c.name {
+	case "shouxinyi withdraw-submit", "shouxinyi withdraw-query", "shouxinyi withdraw-notify":
+		return c.prepareWithdraw()
 	case "shouxinyi transfer-submit":
 		c.scope = "transfer"
 		fields, err := c.textFields("name bankCardNum bankName branchBankName remark")

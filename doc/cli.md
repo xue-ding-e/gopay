@@ -282,6 +282,20 @@ gopay huiju batch-remit-query --merchant-no DEMO --batch-no BATCH_01 --amount 0.
 
 CLI 不打印明细、收款资料或银行错误原文。需要逐笔处理时使用 `QueryBatchRemitDetail` 或 `VerifyBatchRemitNotifyDetail`，与已保存的原始指令核对。
 
+### 首信易商户提现
+
+提现到商户已绑定的结算卡。`--amount-fen` 表示商户提现金额，单位分。普通提现只需商户身份、原请求号、分金额和通知地址。近场场景用私有 JSON 传 `location` 的 `lng`、`lat` 字符串，可另传 `remark`。提交文件不接受卡号或户名。
+
+```sh
+gopay shouxinyi withdraw-submit --merchant-id DEMO --request-id WD01 --amount-fen 100 --notify-url https://merchant.invalid/withdraw
+gopay shouxinyi withdraw-submit --merchant-id DEMO --request-id WD02 --amount-fen 100 --notify-url https://merchant.invalid/withdraw --depute-mark DO_DEPUTE --received-fen 98 --fee-fen 2
+gopay shouxinyi withdraw-query --merchant-id DEMO --request-id WD02 --amount-fen 100 --transaction TX02 --received-fen 98 --depute-mark DO_DEPUTE
+```
+
+托管模式下如指定预期到账金额，须同时提供已核实的手续费。`--fee-fen` 只用于本地复算下限，不会发给平台。受理结果保留平台提现流水，终态需另行查证。查询和通知可通过 `--account-file` 指定私有 JSON，只写需要核对的 `accountType`、`accountName`、`bankCode` 和 `bankCardNumberDec`，这些资料不会发给网关或写入标准输出。
+
+查单的 `status` 取自已验证的 `withdrawStatus`，`pending` 表示待处理或提现中。`expectedReceivedFen` 和 `receivedFen` 分别为预期及平台回传的到账金额。超时未取得平台单号时，可省略 `--transaction` 查询原请求。提现退票通过独立命令验证。详见[提现流程](shouxinyi_protocols.md#商户提现)。
+
 ### 首信易单笔代付
 
 示例文件 `payee.json`
@@ -527,6 +541,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `shouxinyi withdraw-notify` | 原始提现通知 JSON 和单独的 `encryptKey` 头值 | 原请求号、提现金额、可选的 `--transaction`、`--received-fen` 和 `--account-file`，只接受 `SUCCESS` 或 `FAIL` 终态 |
 | `shouxinyi transfer-return-notify`、`withdraw-return-notify` | 各自退票地址接收的原始正文和独立的 `encryptKey` | 必填 `--request-id`、`--transaction` 和 `--amount-fen`。平台单号分别为原代付 `serialNumber` 和原提现 `orderId`。`status=SUCCESS` 在这里表示退票，输出 `outcome=reversed`、`isReversed=true` 并以 3 退出 |
 | `yeepay recharge-notify` | 原始 YOP 充值表单 | 原充值号、充值金额、`--pay-type`、`--account-type` 及可选平台单号 |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
