@@ -1,6 +1,13 @@
 ## 版本号：v1.5.133
 
 * 修改记录：
+    * 新增 `cmd/gopay` 命令行工具，支持易宝企业付款、汇聚聚合支付和委托付款、汇付指定接口、首信易单笔代付。
+    * 支持离线校验、JSON 输出、按原单查询和显式确认后提交。汇付请求按 GoPay 接口路径核对操作类型。
+    * 增加 `yeepay.ValidatePayoutParams`、`huiju.ValidateAggregatePrepay`、`huiju.ValidateRemit`，离线复用 SDK 参数校验。
+
+## 版本号：v1.5.132
+
+* 修改记录：
     * 新增易宝、汇聚、汇付和首信易协议矩阵，整理离线 PDF、官网入口、字段边界和 Mermaid 流程。
     * 汇聚增加 V2 批量委托付款汇总/逐笔终态校验，退款信息查询绑定商户号，并保留快捷、人脸、关单和委托付款版本边界。
     * 易宝绑定收银台、聚合预支付、企业付款和退款申请的商户、原单/请求号与金额回显，增加企业付款 context 查单，并处理 requestId 随机数失败。
@@ -9,12 +16,6 @@
     * 根包加入普通测试和竞态门禁，公共 JSON/form、易宝 envelope、汇聚退款数组、汇付响应和首信易 AES 解密增加 fuzz seed。
     * `internal/paycheck ci` 作为本地、GitHub Actions 和办公室内网的共同入口。75 打包机已用 Go 1.25.11 与 Go 1.26.10 完成禁网构建、普通测试和竞态测试。
     * 支付三层架构、接入验收清单、fuzz 目标和长期文件规划同步写入 `doc/provider_plan.md`。
-    * 新增 cmd/gopay，提供标准库 CLI 和稳定 JSON 输出。
-    * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
-    * CLI 默认 dry-run，真实资金提交必须显式提供 --live --confirm LIVE，不自动重试、不生成第二个请求号。
-    * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。
-    * 增加汇付 JSON request 查询/受保护操作入口，以及首信易单笔代付提交和原请求号查询入口。
-    * 增加汇聚单笔委托付款提交和原订单查询 CLI 入口，继续使用 dry-run/live 双层安全门禁。
 
 ## 版本号：v1.5.131
 
@@ -1598,8 +1599,4 @@
 * 修改记录：
     * 新增支付宝公共API方法：gopay.GetCertSN() => 获取证书SN号（app_cert_sn、alipay_root_cert_sn、alipay_cert_sn）
     * 新增支付宝Client方法：client.SetAliPayRootCertSN() => 设置支付宝根证书SN，通过 gopay.GetCertSN() 获取
-    * 新增支付宝Client方法：client.SetAppCertSN() => 设置应用公钥证书SN，通过 gopay.GetCertSN() 获取`n    * 增加易宝企业付款校验、单次提交、原请求号查询，以及汇聚聚合预支付和查单命令。
-    * CLI 默认 dry-run，真实资金提交必须显式提供 `--live --confirm LIVE`，不自动重试、不生成第二个请求号。
-    * CLI 使用 GoPay provider 导出方法，不复制业务数据库、业务状态机或 provider 签名实现。
-    * 增加汇付 JSON request 查询/受保护操作入口，以及首信易单笔代付提交和原请求号查询入口。
-    * 增加汇聚单笔委托付款提交和原订单查询 CLI 入口，继续使用 dry-run/live 双层安全门禁。
+    * 新增支付宝Client方法：client.SetAppCertSN() => 设置应用公钥证书SN，通过 gopay.GetCertSN() 获取
