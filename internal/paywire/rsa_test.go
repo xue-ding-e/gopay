@@ -43,6 +43,14 @@ func TestRSAFormats(t *testing.T) {
 	} {
 		block := pem.EncodeToMemory(&pem.Block{Type: tc.kind, Bytes: tc.der})
 		for _, data := range [][]byte{tc.der, block, []byte(base64.StdEncoding.EncodeToString(tc.der))} {
+			certKey, err := RSACertificate(data)
+			if tc.kind == "CERTIFICATE" {
+				if err != nil || !k.PublicKey.Equal(certKey) {
+					t.Error("certificate input not supported", err)
+				}
+			} else if certKey != nil || !errors.Is(err, ErrKey) {
+				t.Error("non-certificate accepted")
+			}
 			if tc.private {
 				key, err := RSAPrivateKey(data)
 				if err != nil || !k.Equal(key) {
@@ -54,6 +62,9 @@ func TestRSAFormats(t *testing.T) {
 					t.Error(tc.kind, err)
 				}
 			}
+		}
+		if _, err := keyDER(append([]byte("-----BEGIN BROKEN-----\n"), block...)); !errors.Is(err, ErrKey) {
+			t.Error("ambiguous leading PEM block")
 		}
 		if _, err := keyDER(bytes.Repeat(block, 2)); !errors.Is(err, ErrKey) {
 			t.Error("multiple keys accepted")

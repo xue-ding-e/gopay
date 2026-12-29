@@ -76,17 +76,3 @@ func PKCS7UnPadding(encrypt []byte) []byte {
 	result, _ := unpadPKCS7(encrypt, aes.BlockSize)
 	return result
 }
-
-func split(key string, temp *string) {
-	if len(key) <= 64 {
-		*temp = *temp + key + "\n"
-	}
-	for i := 0; i < len(key); i++ {
-		if (i+1)%64 == 0 {
-			*temp = *temp + key[:i+1] + "\n"
-			key = key[i+1:]
-			split(key, temp)
-			break
-		}
-	}
-}

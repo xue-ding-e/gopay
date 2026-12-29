@@ -22,6 +22,9 @@ func keyDER(raw []byte) ([]byte, error) {
 	}
 	raw = bytes.TrimSpace(raw)
 	if bytes.HasPrefix(raw, []byte("-----BEGIN ")) {
+		if bytes.Count(raw, []byte("-----BEGIN ")) != 1 {
+			return nil, ErrKey
+		}
 		b, rest := pem.Decode(raw)
 		if b == nil || len(bytes.TrimSpace(rest)) != 0 || len(b.Headers) != 0 {
 			return nil, ErrKey
@@ -66,6 +69,27 @@ func RSAPublicKey(raw []byte) (*rsa.PublicKey, error) {
 	if k, err := x509.ParsePKCS1PublicKey(der); err == nil {
 		return k, nil
 	}
+	return certificatePublicKey(der)
+}
+
+// RSACertificate 只接受一个 X.509 证书，保留只接受证书的协议边界。
+// 提取已配置的公钥不表示证书经过链验证或仍在有效期内。
+func RSACertificate(raw []byte) (*rsa.PublicKey, error) {
+	if len(raw) > 64<<10 {
+		return nil, ErrKey
+	}
+	text := bytes.TrimSpace(raw)
+	if bytes.HasPrefix(text, []byte("-----BEGIN ")) && !bytes.HasPrefix(text, []byte("-----BEGIN CERTIFICATE-----")) {
+		return nil, ErrKey
+	}
+	der, err := keyDER(raw)
+	if err != nil {
+		return nil, err
+	}
+	return certificatePublicKey(der)
+}
+
+func certificatePublicKey(der []byte) (*rsa.PublicKey, error) {
 	if cert, err := x509.ParseCertificate(der); err == nil {
 		if key, ok := cert.PublicKey.(*rsa.PublicKey); ok {
 			return key, nil

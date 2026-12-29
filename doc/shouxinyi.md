@@ -4,6 +4,8 @@
 
 ## 初始化
 
+`utils.ParsePublicKeyFromCert` 支持单个 RSA X.509 证书的 DER、PEM 和 Base64 DER 格式。该方法提取证书公钥，调用方须核对平台证书来源、有效期和轮换计划。裸 RSA 公钥与多证书链不属于这个入口的输入。
+
 ```go
 client, err := shouxinyi.NewClient(
     merchantID,

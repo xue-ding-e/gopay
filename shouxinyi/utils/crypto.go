@@ -1,6 +1,5 @@
 package utils
 
-///对数据进行加密、解密、验签等方法
 import (
 	"crypto"
 	"crypto/aes"
@@ -8,11 +7,10 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
-	"crypto/x509"
 	"encoding/base64"
-	"encoding/pem"
 	"errors"
-	"fmt"
+
+	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // 对数字进行Sha1加密
@@ -128,31 +126,7 @@ func AesECBDecrypt(data string, key string) (string, error) {
 	return string(retData), nil
 }
 
-// 从证书文件中解析公钥
+// ParsePublicKeyFromCert 从已确认来源的单个 DER、PEM 或 Base64 X.509 证书中提取 RSA 公钥。
 func ParsePublicKeyFromCert(certData []byte) (*rsa.PublicKey, error) {
-	pub := base64.StdEncoding.EncodeToString(certData)
-	var temp string
-	split(pub, &temp)
-	public_key := "\n-----BEGIN CERTIFICATE-----\n" + temp + "-----END CERTIFICATE-----\n"
-	var publicKeyByte = []byte(public_key)
-
-	// 解析PEM格式的证书
-	block, _ := pem.Decode(publicKeyByte)
-	if block == nil {
-		return nil, errors.New("无法解析PEM格式的证书")
-	}
-
-	// 解析X.509证书
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("解析X.509证书失败: %v", err)
-	}
-
-	// 提取公钥
-	publicKey, ok := cert.PublicKey.(*rsa.PublicKey)
-	if !ok {
-		return nil, errors.New("证书中的公钥不是RSA类型")
-	}
-
-	return publicKey, nil
+	return paywire.RSACertificate(certData)
 }
