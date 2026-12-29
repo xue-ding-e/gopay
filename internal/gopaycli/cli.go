@@ -71,16 +71,19 @@ type plan struct {
 	scope               string
 }
 type evidence struct {
-	Batch       *batchSummary `json:"batch,omitempty"`
-	Outcome     string        `json:"outcome"`
-	Status      string        `json:"status,omitempty"`
-	ReturnCode  string        `json:"returnCode,omitempty"`
-	Transaction string        `json:"transaction,omitempty"`
-	Remaining   string        `json:"remaining,omitempty"`
-	RecordCount *int          `json:"recordCount,omitempty"`
-	IsReversed  bool          `json:"isReversed,omitempty"`
-	LaunchSaved bool          `json:"launchSaved,omitempty"`
-	launch      map[string]string
+	Usable       *bool `json:"usable,omitempty"`
+	ReceiptSaved bool  `json:"receiptSaved,omitempty"`
+	receipt      map[string]string
+	Batch        *batchSummary `json:"batch,omitempty"`
+	Outcome      string        `json:"outcome"`
+	Status       string        `json:"status,omitempty"`
+	ReturnCode   string        `json:"returnCode,omitempty"`
+	Transaction  string        `json:"transaction,omitempty"`
+	Remaining    string        `json:"remaining,omitempty"`
+	RecordCount  *int          `json:"recordCount,omitempty"`
+	IsReversed   bool          `json:"isReversed,omitempty"`
+	LaunchSaved  bool          `json:"launchSaved,omitempty"`
+	launch       map[string]string
 }
 type result struct {
 	plan
@@ -117,7 +120,7 @@ func ExitCode(err error) int {
 func invalid(message string) error { return &commandError{2, message} }
 
 func commands() []command {
-	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), huifuCommands(), shouxinyiCommands())
+	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), faceCommands(), huifuCommands(), shouxinyiCommands())
 }
 
 // Run 向标准输出写一份 JSON。错误不包含输入原文、密钥、上游报文或文件路径。
@@ -191,6 +194,9 @@ func (r runner) run(ctx context.Context, args []string) error {
 	c.MerchantFingerprint = hash([]byte(c.Provider + "\x00" + c.merchant))[:12]
 	if c.kind != submit && (c.args["confirm"] != "" || c.args["launch-file"] != "") {
 		return r.fail(result{}, invalid("unexpected submission flags"))
+	}
+	if path := c.args["receipt-file"]; path != "" && !safeLaunchPath(path) {
+		return r.fail(result{}, invalid("use a new receipt file in an existing private directory"))
 	}
 	if path := c.args["launch-file"]; path != "" {
 		if !safeLaunchPath(path) {
@@ -377,6 +383,12 @@ func (r runner) perform(ctx context.Context, c *call) error {
 		res.Outcome = "unknown"
 		res.Unknown = true
 		return r.fail(res, &commandError{4, "unexpected provider result"})
+	}
+	if file := c.args["receipt-file"]; file != "" && len(ev.receipt) > 0 {
+		if saveLaunch(file, ev.receipt) != nil {
+			return r.fail(res, &commandError{1, "cannot save private receipt, do not repeat the submission"})
+		}
+		res.ReceiptSaved = true
 	}
 	if file := c.args["launch-file"]; file != "" {
 		if len(ev.launch) == 0 || saveLaunch(file, ev.launch) != nil {

@@ -265,6 +265,19 @@ gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --ver
 
 退款申请和单笔退款查询的 `--amount` 为申请退款金额。汇聚 `refund-info` 要求原支付金额，成功时只输出 `recordCount`、`remaining` 等汇总信息。明细格式未确认前不推断单笔状态。单笔申请和查询默认 2.4，按原商户协议可选 2.3，2.3 申请必填 `--notify-url`。订单维度明细默认 2.3，商户采用官方无版本示例时明确设置 `--version none`。失败不会自动切换。
 
+### 汇聚人脸核身
+
+申请需要持卡人本人知情和通过平台页面完成认证。实名资料只通过私有文件或标准输入提供，JSON 字段为 `name` 和 `id_no`。不要把真实资料放在命令行、仓库或聊天记录中。以下命令默认离线校验。
+
+```sh
+gopay huiju face-apply --merchant-no DEMO --order-no FACE_01 --source browser --return-url https://merchant.invalid/face --request-file ./identity.json --launch-file ./face-start.json
+gopay huiju face-query --merchant-no DEMO --order-no FACE_01 --request-file ./face-start.json --receipt-file ./face-verified.json
+```
+
+`face-apply` 的启动文件包含商户、申请单号、`face_url` 以及平台回传时的 `face_trx_no`。启动链接有效期 5 分钟。若启动文件缺少流水，可省略查询命令的 `--request-file`，仅按原申请号主动查证。已有流水时建议提供文件同时核对。结果中的 `usable` 表示是否可用，不能据此认定付款成功。只有结果可用且显式指定 `--receipt-file`，才会把已核对的身份与流水写入另一个私有文件，输出 `receiptSaved=true`。
+
+`face-notify` 通过 `--request-file` 指定含核身流水的原申请文件，通过 `--notify-file` 指定收到的原始签名 JSON。浏览器回跳链接不能用于验签。申请文件和验证结果文件要分开保存，掌握文件不等于取得业务授权。详细时序见[核身手册](huiju_face.md)。
+
 ### 汇聚快捷支付和网银
 
 下单时间必须与原指令一致，使用完整的 `yyyy-MM-dd HH:mm:ss`，不带时区后缀。快捷和网银查单分别核对自己的产品字段。网银查单使用 1.1 报文，签名类型固定为 2。
@@ -363,6 +376,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | --- | --- | --- |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
+| `huiju face-notify` | 原申请文件与 `--notify-file` 后台通知 | 原商户、申请单号、核身流水、认证状态与使用状态 |
 | `huiju fastpay-notify`、`netbank-notify` | 原始签名 JSON | 原单和金额。快捷支付另核对可选 `--trade-merchant-no`，网银要求 `--product NET_B2C` 或 `NET_B2B` |
 | `huiju fastpay-refund-notify`、`netbank-refund-notify` | 原始签名 JSON | 退款号、金额、终态和可选的退款流水、资金账户 |
 | `huiju batch-remit-notify` | 原批次 JSON 数组，另用 `--notify-file` 传通知 | 原批次号、明细、收款人、金额、手续费与终态。两个输入不能同时占用 stdin |
