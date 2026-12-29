@@ -177,6 +177,10 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 
 使用 `fastpay.WithContext(ctx)` 给签约、发短信、确认、支付、退款和查询分别设置期限。按路由调用 `VerifyPaymentNotify`、`VerifyRefundNotify`、`VerifyAgreementNotify`、`VerifyFaceCallback`。前两类结果分别看 order_status、refund_status，不能混用。先绑定商户、原单、产品、金额和状态，持久化后再返回对应的应答。`AcceptOK` 只判断同步受理码。详见 [合成报文测试](../huiju/fastpay_notify_test.go)。
 
+## 人脸核身 V1.0.2
+
+签约前核身和支付短信触发核身的时序、申请字段、查询与通知状态差异见[人脸核身对接指引](huiju_face.md)。已保存核身流水时使用 `FaceQueryDetail`、`VerifyFaceCallbackDetail` 同时绑定原单和核身流水。
+
 ## 委托付款 V2.0.1
 
 根据 PDF 第 12–13、18–19、37–38 页，`RemitRequest` 和 `BatchRemitRequest` 可通过 `ProductCode` 选择付款产品。`ValidateRemit` 与 `ValidateBatchRemit` 不发起网络请求。交易金额为元字符串，正数、整数部分最多十位、固定两位小数。单笔请求号和批次号允许下划线，批内订单号限字母和数字，最长均为 30 位。批量请求的普通 JSON 序列化会省略明文收款账户和姓名，保存原始指令时应由接入方在受控系统单独保管。

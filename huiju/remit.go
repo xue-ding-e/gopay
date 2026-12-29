@@ -47,11 +47,11 @@ func ValidateRemit(request RemitRequest) error { return request.validate() }
 
 func (r RemitRequest) validate() error {
 	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !validRemitAmount(r.Amount) ||
-		!validRemitProduct(r.ProductCode, r.FirstProductCode) || !remitText(r.TradeMerchant, 15, false) {
+		!validRemitProduct(r.ProductCode, r.FirstProductCode) || !validFastpayText(r.TradeMerchant, 15, false) {
 		return ErrInput
 	}
-	if r.AccountType != "201" && r.AccountType != "204" || !remitText(r.Branch, 15, r.AccountType == "204") ||
-		!remitText(r.AccountNo, 0, true) || !remitText(r.Name, 0, true) || !remitText(r.Description, 30, true) || !validRemitUse(r.Use) {
+	if r.AccountType != "201" && r.AccountType != "204" || !validFastpayText(r.Branch, 15, r.AccountType == "204") ||
+		!validFastpayText(r.AccountNo, 0, true) || !validFastpayText(r.Name, 0, true) || !validFastpayText(r.Description, 30, true) || !validRemitUse(r.Use) {
 		return ErrInput
 	}
 	if r.CallbackURL != "" {
@@ -166,7 +166,7 @@ func (c *FastpayClient) remitResult(ctx context.Context, r *FastpayResp, op stri
 	default:
 		return nil, ErrIdentity
 	}
-	if out.TradeMerchant != x.TradeMerchant || !remitText(out.PlatformNo, 30, true) || out.Status == "205" && out.ErrorCode != "" ||
+	if out.TradeMerchant != x.TradeMerchant || !validFastpayText(out.PlatformNo, 30, true) || out.Status == "205" && out.ErrorCode != "" ||
 		!validCompleteTime(out.CompletedAt, terminal) {
 		return nil, ErrIdentity
 	}

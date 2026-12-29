@@ -118,7 +118,10 @@ func TestFaceApplyQueryAndCallback(t *testing.T) {
 			}{
 				{"merchant", MethodFaceCallback, "100", "0", true, true},
 				{"merchant", MethodFaceCallback, "100", "1", true, false},
-				{"merchant", MethodFaceCallback, "107", "0", true, false},
+				{"merchant", MethodFaceCallback, "101", "0", true, false},
+				{"merchant", MethodFaceCallback, "102", "0", true, false},
+				{"merchant", MethodFaceCallback, "107", "0", false, false},
+				{"merchant", MethodFaceCallback, "108", "0", false, false},
 				{"other", MethodFaceCallback, "100", "0", false, false},
 				{"merchant", "fastPay.notify", "100", "0", false, false},
 			} {

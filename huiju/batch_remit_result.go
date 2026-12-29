@@ -198,7 +198,7 @@ func batchRemitRequestAmount(req BatchRemitRequest) (int64, error) {
 }
 
 func validateBatchRemitResult(r *BatchRemitResult, notify bool) error {
-	if r == nil || len(r.Details) == 0 || len(r.Details) > 200 || !remitText(r.PlatformBatchNo, 30, true) ||
+	if r == nil || len(r.Details) == 0 || len(r.Details) > 200 || !validFastpayText(r.PlatformBatchNo, 30, true) ||
 		r.Status != "201" && r.Status != "202" && r.Status != "203" || notify && r.Status != "203" {
 		return ErrIdentity
 	}
@@ -255,7 +255,7 @@ func sumBatchDetails(rows []BatchRemitDetailResult, notify bool) (batchDetailTot
 	var totals batchDetailTotals
 	for _, row := range rows {
 		if !remitDetailOrder.MatchString(row.MerchantOrderNo) || seen[row.MerchantOrderNo] ||
-			!remitText(row.PlatformSerialNo, 30, true) || serials[row.PlatformSerialNo] || !remitText(row.TradeMerchantNo, 15, false) ||
+			!validFastpayText(row.PlatformSerialNo, 30, true) || serials[row.PlatformSerialNo] || !validFastpayText(row.TradeMerchantNo, 15, false) ||
 			!sealedValue(row.ReceiverAccountNo) || !sealedValue(row.ReceiverName) || !validCompleteTime(row.CompleteTime, notify) {
 			return batchDetailTotals{}, ErrIdentity
 		}

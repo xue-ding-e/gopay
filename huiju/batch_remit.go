@@ -104,13 +104,13 @@ func (r BatchRemitRequest) validate() error {
 }
 
 func (d BatchRemitDetail) validate() error {
-	if !remitDetailOrder.MatchString(d.MerchantOrderNo) || !remitText(d.ReceiverAccountNo, 0, true) || !remitText(d.ReceiverName, 0, true) || !validRemitAmount(d.PaidAmount) {
+	if !remitDetailOrder.MatchString(d.MerchantOrderNo) || !validFastpayText(d.ReceiverAccountNo, 0, true) || !validFastpayText(d.ReceiverName, 0, true) || !validRemitAmount(d.PaidAmount) {
 		return ErrInput
 	}
-	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || !remitText(d.ReceiverBankChannelNo, 15, d.ReceiverAccountType == "204") {
+	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || !validFastpayText(d.ReceiverBankChannelNo, 15, d.ReceiverAccountType == "204") {
 		return ErrInput
 	}
-	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || !remitText(d.PaidDesc, 30, true) || !remitText(d.TradeMerchantNo, 15, false) {
+	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || !validFastpayText(d.PaidDesc, 30, true) || !validFastpayText(d.TradeMerchantNo, 15, false) {
 		return ErrInput
 	}
 	return nil

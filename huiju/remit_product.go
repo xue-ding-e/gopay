@@ -2,9 +2,6 @@ package huiju
 
 import (
 	"regexp"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // 委托付款 V2.0.1 §7.4。未选择产品时保持原有 Z 产品。
@@ -30,11 +27,6 @@ func validRemitProduct(product, first string) bool {
 		return first == ProductCodeDailyOrder || first == ProductCodeMatEndowmentOrder
 	}
 	return false
-}
-
-func remitText(text string, limit int, required bool) bool {
-	return (!required || text != "") && utf8.ValidString(text) && strings.TrimSpace(text) == text &&
-		strings.IndexFunc(text, unicode.IsControl) < 0 && (limit == 0 || utf8.RuneCountInString(text) <= limit)
 }
 
 func validRemitAmount(amount string) bool {
