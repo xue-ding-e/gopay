@@ -45,6 +45,9 @@ type Config struct {
 
 	RsaMerchantPrivateKey string
 	RsaHuifuPublicKey     string
+	// RsaEncryptPublicKey 指定平台的敏感字段加密公钥。RSA 签名时可复用同一平台公钥。
+	// SM2 签名的银行卡代发必须明确提供该 RSA 公钥。
+	RsaEncryptPublicKey   string
 	Sm2MerchantPrivateKey string
 	Sm2HuifuPublicKey     string
 	SignType              string
@@ -125,6 +128,13 @@ func NewClient(cfg Config) (*Client, error) {
 	keys, err := newSignKeys(cfg)
 	if err != nil {
 		return nil, err
+	}
+	keys.encryption = keys.public
+	if cfg.RsaEncryptPublicKey != "" {
+		keys.encryption, err = paywire.RSAPublicKey([]byte(cfg.RsaEncryptPublicKey))
+		if err != nil {
+			return nil, errors.New("汇付RSA字段加密公钥无效")
+		}
 	}
 
 	baseURL := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")

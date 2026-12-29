@@ -28,6 +28,40 @@ original.HFSeqID = ack.HFSeqID
 
 受理应答的 `trans_stat` 和后续查询的 `trans_status` 必须分别处理。平台示例可能省略商户和金额，SDK 要求原日期和请求号同时匹配，并保留实际回传的平台流水。申请成功不能直接触发到账动作。参见[取现和回执测试](../huifu/encashment_test.go)。
 
+## 银行卡代发
+
+`V2SettlementSurrogate(ctx, req)` 发送 `POST /v2/trade/settlement/surrogate`。`SurrogateRequest.Validate` 不联网。`BuildSurrogateRequest` 只组装密文及签名，不提交。收到独立发送的 HTTP 200 应答后调用 `VerifySettlementAcknowledgement(raw, req.Original())`。代发同步应答需要 `hf_seq_id`，后续查单时保存并核对该流水。
+
+| 字段 | 要求 |
+| --- | --- |
+| `req_date`、`req_seq_id`、`huifu_id`、`cash_amt` | 请求日、原交易请求号、交易商户、正数元金额，两位小数 |
+| `purpose_desc`、`bank_account_name` | 用途最长 255 字符，收款账户名最长 60 字符。按协议以原文参与请求，禁止记录 HTTP 正文 |
+| `bank_card_no_crypt`、`certificate_no_crypt` | 账户及证件号分别用已确认的斗拱 RSA 公钥加密后编码，两个字段均必填 |
+| `card_acct_type=P` | 对私，`certificate_type` 必填，可选 01、03、09、15、16、17 |
+| `card_acct_type=E` | 对公，`bank_code` 必填。省份和地区成对提供，或单独提供 `correspondent_code` 联行号 |
+| `into_acct_date_type` | T0 当日、T1 次工作日、D1 次自然日。取现使用的 D0 和 DM 不适用于代发 |
+
+敏感字段加密按[汇付官方 SDK 的 RSA 公钥加密方法](https://github.com/huifurepo/bspay-php-sdk/blob/master/BsPaySdk/core/BsPayTools.php)采用 PKCS#1 v1.5 和标准 Base64。配置 `RsaEncryptPublicKey` 时优先使用独立字段加密公钥。RSA 签名默认复用已配置的汇付平台公钥。采用 SM2 签名时必须明确配置 RSA 字段加密公钥。密钥格式和密文长度都必须符合协议。签名并不会隐藏户名和用途，网关或代理不能记录请求正文。
+
+~~~mermaid
+sequenceDiagram
+    participant C as 接入方
+    participant G as GoPay
+    participant H as 汇付
+    C->>G: 已确认的商户、金额和收款资料
+    G->>G: 校验账户类型和银行路由
+    G->>G: 分别加密账号和证件号，按 data 签名
+    G->>H: 单笔银行卡代发
+    H-->>G: 已签名的受理应答
+    G-->>C: 保留全局流水与受理状态
+    C->>G: 按原请求单查证
+    G->>H: 仅上送商户、日期和原请求号
+    H-->>G: 交易、手续费与退汇状态
+    G-->>C: 验签并核实原记录
+~~~
+
+[独立密钥、签名和收款方字段测试](../huifu/surrogate_test.go)
+
 ## 出金查单
 
 ~~~go

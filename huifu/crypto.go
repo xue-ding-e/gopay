@@ -23,6 +23,7 @@ import (
 type signKeys struct {
 	private    *rsa.PrivateKey
 	public     *rsa.PublicKey
+	encryption *rsa.PublicKey
 	sm2Private *sm2.PrivateKey
 	sm2Public  *sm2.PublicKey
 }

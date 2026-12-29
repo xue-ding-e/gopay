@@ -101,6 +101,8 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 
 ## 出金查证
 
+`V2SettlementEncashment` 从指定账户取现到已绑定卡，`V2SettlementSurrogate` 代发至指定银行卡。两者都有独立的请求校验和签名构造方法，按[取现与银行卡代发手册](huifu_settlement.md)选择产品。
+
 `V2SettlementQuery(ctx, original)` 核对银行卡代发或取现。`VerifySettlementNotify` 与 `VerifySettlementFormNotify` 分别处理 JSON 和表单，支持仅加载平台公钥的 `NewVerifier`。处理结果先看 `IsReversed()`，再看 `IsSuccess()`。原平台流水、商户绑定和退汇规则见[出金手册](huifu_settlement.md)。
 
 ## 子账户余额与 DM 额度
