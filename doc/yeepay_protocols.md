@@ -138,6 +138,10 @@ flowchart TD
 
 付款结果需要特别保留 `isReversed`。银行可能先报告到账，后续又发生冲退。冲退状态优先级高于先前的成功状态，不能继续把该笔付款视为到账。
 
+`QueryPayoutDetail(ctx, requestNo, amount)` 只发送商户编号和原请求号。SDK 在本地比对原始 `orderAmount`，分别保留 `receiveAmount`（银行到账）、`debitAmount`（商户扣账）、`fee`、`bankOrderNo`、`reverseTime`。金额单位均为元。终态需要平台付款单号，中间态保留原请求号继续查询。详见[付款测试](../yeepay/payout_test.go)。
+
+`ValidatePayoutParams` 可在签名前校验付款参数。到账类型支持 `REAL_TIME`、`TWO_HOUR`、`NEXT_DAY`。账户类型支持 `DEBIT_CARD`、`CREDIT_CARD`、`QUASI_CREDIT_CARD`、`PASSBOOK`、`UNIT_SETTLE_CARD` 和 `PUBLIC_CARD`。总行编码和支行编码至少提供一个。敏感收款信息仅用于该次核对，禁止把整个结果写入日志。
+
 ```mermaid
 stateDiagram-v2
     [*] --> REQUEST_RECEIVE
@@ -145,6 +149,8 @@ stateDiagram-v2
     REQUEST_ACCEPT --> REMITING
     REMITING --> SUCCESS
     REMITING --> FAIL
+    REQUEST_ACCEPT --> CANCELED
+    CANCELED --> [*]
     SUCCESS --> REVERSED: isReversed=true
     REVERSED --> [*]
     FAIL --> [*]

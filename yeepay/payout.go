@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -41,17 +42,13 @@ func (c *Client) QueryPayoutContext(ctx context.Context, requestNo string) (json
 	if c == nil {
 		return nil, errors.New("易宝客户端未初始化")
 	}
-	if requestNo != strings.TrimSpace(requestNo) {
+	if !validPayoutID(requestNo) {
 		return nil, ErrInput
 	}
-	if requestNo == "" || len(requestNo) > 32 {
-		return nil, errors.New("易宝付款请求号必须为 1 至 32 个字符")
-	}
-	var data, err = c.GetQueryContext(ctx, accountPayoutQueryPath, map[string]string{
-		"merchantNo": c.MerchantNo, "requestNo": requestNo,
-	})
-	return parsePayoutResponse(data, err)
+	return c.QueryPayoutVerifiedContext(ctx, requestNo)
 }
+
+func validPayoutID(value string) bool { return len(value) <= 32 && tokenID.MatchString(value) }
 
 // ValidatePayoutParams validates a payout request without creating a client or
 // performing network I/O. It is intended for offline tools and CI checks.
@@ -61,8 +58,8 @@ func ValidatePayoutParams(merchantNo, parentMerchantNo string, input map[string]
 }
 
 func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]string) (map[string]string, error) {
-	if strings.TrimSpace(merchantNo) == "" {
-		return nil, errors.New("易宝商户号不能为空")
+	if !validPayoutID(merchantNo) || parentMerchantNo != "" && !validPayoutID(parentMerchantNo) {
+		return nil, ErrInput
 	}
 	var params = make(map[string]string, len(input)+2)
 	const allowed = " requestNo orderAmount receiveType receiverAccountNo receiverAccountName bankAccountType branchBankCode receiverBankCode feeChargeSide comments terminalType notifyUrl remark receiptComments "
@@ -70,7 +67,7 @@ func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]str
 		if key == "" || strings.ContainsAny(key, " \t\r\n") || !strings.Contains(allowed, " "+key+" ") {
 			return nil, ErrInput
 		}
-		if value != strings.TrimSpace(value) {
+		if value != strings.TrimSpace(value) || !utf8.ValidString(value) || strings.ContainsAny(value, "\x00\r\n") {
 			return nil, ErrInput
 		}
 		if value != "" {
@@ -82,11 +79,36 @@ func buildPayoutParams(merchantNo, parentMerchantNo string, input map[string]str
 			return nil, fmt.Errorf("企业付款缺少参数 %s", key)
 		}
 	}
-	if !validAmount(params["orderAmount"]) || !tokenID.MatchString(params["requestNo"]) || params["notifyUrl"] != "" && !callbackURL(params["notifyUrl"]) {
+	if !validAmount(params["orderAmount"]) || !validPayoutID(params["requestNo"]) || params["notifyUrl"] != "" && !callbackURL(params["notifyUrl"]) {
 		return nil, ErrInput
 	}
-	if len(params["requestNo"]) > 32 {
-		return nil, errors.New("易宝付款请求号最多 32 个字符")
+	for field, limit := range map[string]int{
+		"receiverAccountNo": 32, "receiverAccountName": 64, "receiverBankCode": 32, "branchBankCode": 32,
+		"notifyUrl": 128, "remark": 256, "receiptComments": 64, "comments": 64,
+	} {
+		if utf8.RuneCountInString(params[field]) > limit {
+			return nil, ErrInput
+		}
+	}
+	switch params["receiveType"] {
+	case "REAL_TIME", "TWO_HOUR", "NEXT_DAY":
+	default:
+		return nil, ErrInput
+	}
+	switch params["bankAccountType"] {
+	case "DEBIT_CARD", "CREDIT_CARD", "QUASI_CREDIT_CARD", "PASSBOOK", "UNIT_SETTLE_CARD", "PUBLIC_CARD":
+	default:
+		return nil, ErrInput
+	}
+	switch params["feeChargeSide"] {
+	case "", "PAYER", "PAYEE":
+	default:
+		return nil, ErrInput
+	}
+	switch params["terminalType"] {
+	case "", "PC", "PHONE", "PAD", "NFC", "DTV", "MPOS", "OTHER":
+	default:
+		return nil, ErrInput
 	}
 	if params["branchBankCode"] == "" && params["receiverBankCode"] == "" {
 		return nil, errors.New("易宝付款必须填写总行编码或支行编码")

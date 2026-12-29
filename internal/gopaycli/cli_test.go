@@ -33,7 +33,7 @@ func TestVersionCommand(t *testing.T) {
 }
 
 func TestPayoutSubmitDefaultsToDryRun(t *testing.T) {
-	result := runJSON(t, "yeepay", "payout-submit", "--merchant-no", "M", "--request-no", "R", "--amount", "1.00", "--receiver-account-no", "A", "--receiver-account-name", "N", "--bank-account-type", "D", "--receiver-bank-code", "B")
+	result := runJSON(t, "yeepay", "payout-submit", "--merchant-no", "M", "--request-no", "R", "--amount", "1.00", "--receiver-account-no", "A", "--receiver-account-name", "N", "--bank-account-type", "DEBIT_CARD", "--receiver-bank-code", "B")
 	if result["command"] != "yeepay payout-submit" || result["mode"] != "dry-run" || result["live"] != false || result["accepted"] != true {
 		t.Fatalf("unexpected dry-run result %#v", result)
 	}
@@ -44,7 +44,7 @@ func TestPayoutSubmitDefaultsToDryRun(t *testing.T) {
 
 func TestFinancialSubmitRequiresExplicitConfirmation(t *testing.T) {
 	var out bytes.Buffer
-	err := Run(context.Background(), []string{"yeepay", "payout-submit", "--live", "--merchant-no", "M", "--request-no", "R", "--amount", "1.00", "--receiver-account-no", "A", "--receiver-account-name", "N", "--bank-account-type", "D", "--receiver-bank-code", "B"}, &out, &out)
+	err := Run(context.Background(), []string{"yeepay", "payout-submit", "--live", "--merchant-no", "M", "--request-no", "R", "--amount", "1.00", "--receiver-account-no", "A", "--receiver-account-name", "N", "--bank-account-type", "DEBIT_CARD", "--receiver-bank-code", "B"}, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "--confirm LIVE") {
 		t.Fatalf("missing live confirmation was accepted: %v", err)
 	}

@@ -122,7 +122,7 @@ func (c *Client) VerifyPayoutNotify(ctx context.Context, form []byte) (*PayoutRe
 	if err := c.notification(ctx, form, &p); err != nil {
 		return nil, err
 	}
-	if !tokenID.MatchString(p.RequestNo) || len(p.RequestNo) > 32 || p.Status == "" || p.OrderNo == "" || !validAmount(p.OrderAmount.String()) {
+	if !validPayoutID(p.RequestNo) || !p.validStatus(true) || !validAmount(p.OrderAmount.String()) || !validOptionalAmounts(p.Fee, p.ReceiveAmount, p.DebitAmount) {
 		return nil, errors.New("yeepay: incomplete payout notification")
 	}
 	return &p, nil

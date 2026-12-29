@@ -14,8 +14,23 @@ type PayoutResult struct {
 	FailCode            string      `json:"failCode"`
 	FailReason          string      `json:"failReason"`
 	OrderAmount         json.Number `json:"orderAmount"`
+	ReceiveAmount       json.Number `json:"receiveAmount"`
+	DebitAmount         json.Number `json:"debitAmount"`
+	BankOrderNo         string      `json:"bankOrderNo"`
+	ReverseTime         string      `json:"reverseTime"`
 	Fee                 json.Number `json:"fee"`
 	ReceiverAccountNo   string      `json:"receiverAccountNo"`
 	ReceiverAccountName string      `json:"receiverAccountName"`
 	IsReversed          bool        `json:"isReversed"`
+}
+
+// validStatus 区分查询中的中间态与结果通知。银行冲退优先于既有成功状态。
+func (r *PayoutResult) validStatus(notify bool) bool {
+	switch r.Status {
+	case "SUCCESS", "FAIL", "CANCELED":
+		return validPayoutID(r.OrderNo)
+	case "REQUEST_ACCEPT", "REQUEST_RECEIVE", "REMITING":
+		return !notify && !r.IsReversed
+	}
+	return false
 }

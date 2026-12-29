@@ -29,7 +29,7 @@ func (c *Client) QueryOrderVerifiedContext(ctx context.Context, id string) (json
 }
 
 func (c *Client) QueryPayoutVerifiedContext(ctx context.Context, id string) (json.RawMessage, error) {
-	if c == nil || !tokenID.MatchString(id) || len(id) > 32 {
+	if c == nil || !validPayoutID(id) {
 		return nil, ErrIdentity
 	}
 	return c.GetQueryContext(ctx, accountPayoutQueryPath, map[string]string{"merchantNo": c.MerchantNo, "requestNo": id})
@@ -98,4 +98,26 @@ func validOptionalAmounts(values ...json.Number) bool {
 		}
 	}
 	return true
+}
+
+// QueryPayoutDetail 按原企业付款请求号查询并核对付款金额（元）。保留冲退、到账、扣账和费用字段。
+func (c *Client) QueryPayoutDetail(ctx context.Context, requestNo, amount string) (*PayoutResult, error) {
+	if !validPayoutID(requestNo) || !validAmount(amount) {
+		return nil, ErrInput
+	}
+	raw, err := c.QueryPayoutVerifiedContext(ctx, requestNo)
+	if err != nil {
+		return nil, err
+	}
+	var out PayoutResult
+	if json.Unmarshal(raw, &out) != nil {
+		return nil, paywire.ErrMessage
+	}
+	if !sameAmount(out.OrderAmount.String(), amount) || !out.validStatus(false) {
+		return nil, ErrIdentity
+	}
+	if !validOptionalAmounts(out.Fee, out.ReceiveAmount, out.DebitAmount) {
+		return nil, paywire.ErrMessage
+	}
+	return &out, nil
 }
