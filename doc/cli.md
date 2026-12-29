@@ -471,6 +471,17 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 
 这两条命令沿用 V3 的 `org_req_seq_id`、`org_hf_seq_id`，不会回退到其他版本的同名近似字段。使用原支付或原退款的请求日期和流水，保留 `trans_amt` 与 `ord_amt` 的区别。按 `trans_stat` 判定结果。
 
+### 汇付余额和 DM 取现额度
+
+```sh
+gopay huifu balance-query --sys-id DEMO --product-id PRODUCT --request-no B01 --request-date 20261201
+gopay huifu dm-amount-query --sys-id DEMO --product-id PRODUCT
+```
+
+`balance-query` 需要新的查询流水，可加 `--account-date yyyyMMdd` 指定不晚于请求日的账务日期。每项 `accounts` 返回账户类型、状态与账户指纹，`amount`、`availableAmount`、`frozenAmount` 分别是账户余额、可用和冻结金额，`previous` 开头的字段为上一日对应数值。`controlledAmount` 属于冻结金额。缺少的一组金额保持缺失。
+
+`dm-amount-query` 默认查询基本户，指定账户时可用 `--account-file` 传只含 `acct_id` 的 JSON 文件。`balance.amount` 在此处是剩余 DM 取现额度，不能与余额相加。账户指纹只便于同一环境、商户内识别展示，不作为交易定位凭据。参见[余额及额度协议](huifu_protocols.md#余额查询)。
+
 ### 汇付快捷短信、确认与查证
 
 先确认商户已开通对应产品、用户已经绑卡且授权当前操作。选择 `--order-type P` 支付或 `--order-type R` 充值，默认 P。以下示例只供离线校验，设备信息和令牌为合成数据。

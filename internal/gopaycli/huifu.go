@@ -16,6 +16,8 @@ func huifuCommands() []command {
 	const quick = huifuFlags + " request-date request-no amount order-type"
 	const notice = quick + " request-file sms-file format transaction"
 	return []command{
+		{"huifu balance-query", query, "按日期查询汇付子账户余额，核对逐行商户和合计", huifuFlags + " request-no request-date account-date", prepareHuifuBalance},
+		{"huifu dm-amount-query", query, "查询基本户或现金户的剩余 DM 取现额度", huifuFlags + " account-file", prepareHuifuBalance},
 		{"huifu quickpay-sms", submit, "发送卡基快捷短信，保存已验签的原申请回执", quick + " request-file receipt-file notify-url", prepareHuifuQuickpay},
 		{"huifu quickpay-confirm", submit, "复验快捷短信回执并使用原日期和流水确认支付", quick + " request-file sms-file notify-url", prepareHuifuQuickpay},
 		{"huifu quickpay-query", query, "按原日期、金额及支付或充值类型查证快捷交易", quick + " transaction", prepareHuifuQuickpay},

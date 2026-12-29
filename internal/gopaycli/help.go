@@ -205,6 +205,10 @@ func (h *commandHelp) describe(provider string) {
 	case "huifu request":
 		add("默认 query。支付和退款查询需显式给出期望金额，写请求使用对应的 submit、refund 或 close。")
 		add("V3 快捷确认必须使用原 --sms-file、--amount 和同一状态目录，查询快捷充值需 --order-type R。")
+	case "huifu balance-query":
+		add("请求日期与可选的账务日期 --account-date 均用 yyyyMMdd。结果分别保留当前与上一日的账户数据。")
+	case "huifu dm-amount-query":
+		add("默认查基本户，可用 --account-file 指定只包含 acct_id 的私有 JSON 文件。")
 	case "huifu quickpay-confirm":
 		add("使用原申请的私有状态目录和短信回执。标准输入只给持卡人本人提供的 6 位短信码，不能重复扣款。")
 	case "huifu quickpay-notify", "huifu quickpay-sms-notify":
