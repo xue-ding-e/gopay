@@ -96,46 +96,6 @@ func (c *Client) TradeOrder(ctx context.Context, r Order) (json.RawMessage, erro
 	return c.order(ctx, orderPath, r)
 }
 
-// RefundRequest 保留原支付标识与独立退款请求号。Amount 为保留两位小数的元金额。
-type RefundRequest struct {
-	OrderID, UniqueOrderNo, RefundRequestID, Amount, Reason, NotifyURL string
-}
-
-// Validate 校验退款标识、金额、说明和回调地址，不发起请求。
-func (r RefundRequest) Validate() error {
-	if r.OrderID == "" && r.UniqueOrderNo == "" || r.OrderID != "" && !orderIDPattern.MatchString(r.OrderID) ||
-		r.UniqueOrderNo != "" && (len(r.UniqueOrderNo) > 32 || !tokenID.MatchString(r.UniqueOrderNo)) ||
-		!orderIDPattern.MatchString(r.RefundRequestID) || !validAmount(r.Amount) || len(r.Amount) > 12 ||
-		len(r.Amount) < 4 || r.Amount[len(r.Amount)-3] != '.' || !utf8.ValidString(r.Reason) || len(r.Reason) > 256 ||
-		r.NotifyURL != "" && (len(r.NotifyURL) > 200 || !callbackURL(r.NotifyURL)) {
-		return ErrInput
-	}
-
-	return nil
-}
-
-// Refund sends one request. Never issue a new refund ID on an unknown outcome.
-func (c *Client) Refund(ctx context.Context, r RefundRequest) (json.RawMessage, error) {
-	if c == nil {
-		return nil, ErrConfig
-	}
-	if err := r.Validate(); err != nil {
-		return nil, err
-	}
-	return c.PostFormContext(ctx, refundPath, map[string]string{"merchantNo": c.MerchantNo, "parentMerchantNo": c.ParentMerchantNo, "orderId": r.OrderID, "uniqueOrderNo": r.UniqueOrderNo, "refundRequestId": r.RefundRequestID, "refundAmount": r.Amount, "description": r.Reason, "notifyUrl": r.NotifyURL})
-}
-
-// QueryRefund 只查询原支付订单号与退款请求号，返回已验签的 result。
-func (c *Client) QueryRefund(ctx context.Context, orderID, refundID string) (json.RawMessage, error) {
-	if c == nil {
-		return nil, ErrConfig
-	}
-	if !orderIDPattern.MatchString(orderID) || !orderIDPattern.MatchString(refundID) {
-		return nil, ErrInput
-	}
-	return c.GetQueryContext(ctx, refundQueryPath, map[string]string{"merchantNo": c.MerchantNo, "orderId": orderID, "refundRequestId": refundID})
-}
-
 func (c *Client) yjzf(ctx context.Context, action string, p map[string]string, required ...string) (json.RawMessage, error) {
 	if strings.TrimSpace(p["token"]) == "" || strings.TrimSpace(p["version"]) == "" {
 		return nil, gopay.MissParamErr
@@ -242,9 +202,5 @@ func sameAmount(a, b string) bool {
 	if !validAmount(a) || !validAmount(b) {
 		return false
 	}
-	cents := func(s string) string {
-		whole, frac, _ := strings.Cut(s, ".")
-		return strings.TrimLeft(whole+(frac + "00")[:2], "0")
-	}
-	return cents(a) == cents(b)
+	return yuanCents(a) == yuanCents(b)
 }

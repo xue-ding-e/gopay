@@ -80,9 +80,7 @@ func (c *Client) QueryRefundDetail(ctx context.Context, original RefundRequest) 
 		out.Status == "SUCCESS" && (out.UniqueRefundNo == "" || out.UniqueOrderNo == "") {
 		return nil, ErrIdentity
 	}
-	switch out.Status {
-	case "SUCCESS", "PROCESSING", "FAILED", "CANCEL", "SUSPEND":
-	default:
+	if !validRefundStatus(out.Status) {
 		return nil, paywire.ErrMessage
 	}
 	if !validOptionalAmounts(out.RealRefundAmount) {

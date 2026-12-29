@@ -98,3 +98,10 @@ flowchart TD
 | [QueryRefundDetail](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__trade__refund__query) | `RefundRequest` 中的原单、退款号、申请金额和已知的平台支付流水 | GET 仅上送 `merchantNo`、`orderId`、`refundRequestId`。成功需平台支付与退款流水。核对 `refundAmount`，另读含退费的 `realRefundAmount` |
 
 收款状态分别为待支付 `PROCESSING`、成功 `SUCCESS`、过期 `TIME_OUT`、失败 `FAIL`、关闭 `CLOSE`。累计已退可能包括正在处理的退款，不能据此确认某次退款完成。退款状态另有 `FAILED`、`CANCEL` 和 `SUSPEND`，中断需要核实后续操作。两种结构化查询都会拒绝未知状态，原始签名查询接口可供受控诊断。未携带平台签名的商户响应在这里不作为已验签结果。见[金额与原单回归](../yeepay/query_test.go)。
+
+
+### 原单定位与可退金额
+
+[易宝申请退款](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__trade__refund)要求在三种原单定位键中选择一个。`Refund` 优先发送 `OrderID`，其次是 `UniqueOrderNo`，最后是 `BankOrderID`。银行订单号存在重复风险，优先使用前两项。其他已知定位键只在平台回显时核对。不会因请求失败切换定位键重发。
+
+使用 `request.ValidateAmount(originalAmount, refundedAmount)` 预检本次退款与已知累计退款是否超过原订单金额。金额单位元，内部按整数分比较。已退金额传空时仅比较本次申请与原金额。并发退款额度控制及幂等仍由接入方负责。保留原商户订单号以便后续查单。查询的 `SUSPEND` 表示中断，不能自动视为退款成功或重新申请。

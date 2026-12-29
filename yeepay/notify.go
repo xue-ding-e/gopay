@@ -85,7 +85,7 @@ func (c *Client) notification(ctx context.Context, form []byte, dst any) error {
 	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, dst) != nil {
 		return paywire.ErrMessage
 	}
-	if !canonicalNoticeFields(fields) {
+	if !canonicalResultFields(fields) {
 		return paywire.ErrMessage
 	}
 	if _, payout := dst.(*PayoutResult); payout {
@@ -101,14 +101,14 @@ func (c *Client) notification(ctx context.Context, form []byte, dst any) error {
 	return nil
 }
 
-// JSON 解码结构体允许大小写别名。通知中的身份、状态和金额须使用产品原字段名。
-func canonicalNoticeFields(fields map[string]json.RawMessage) bool {
+// JSON 解码结构体允许大小写别名。响应和通知中的身份、状态和金额须使用产品原字段名。
+func canonicalResultFields(fields map[string]json.RawMessage) bool {
 	for key, value := range fields {
 		for _, name := range []string{
 			"merchantNo", "parentMerchantNo", "orderId", "uniqueOrderNo", "requestNo", "orderNo", "status",
 			"refundRequestId", "uniqueRefundNo", "refundAmount", "orderAmount", "payAmount", "realPayAmount",
 			"realRefundAmount", "cashRefundFee", "returnMerchantFee", "settleRefundAmount",
-			"channelTrxId", "bankOrderId", "bankRefundOrderNo", "isReversed", "fee", "receiveAmount", "debitAmount",
+			"code", "channelTrxId", "bankOrderId", "bankRefundOrderNo", "isReversed", "fee", "receiveAmount", "debitAmount",
 		} {
 			if key != name && strings.EqualFold(key, name) {
 				return false
