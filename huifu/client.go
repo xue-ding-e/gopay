@@ -91,20 +91,27 @@ type Response struct {
 	ProductID  string
 }
 
+func (cfg Config) validateIdentity() error {
+	if strings.TrimSpace(cfg.ProductID) == "" {
+		return errors.New("汇付 ProductID 不能为空")
+	}
+	if strings.TrimSpace(cfg.SysID) == "" {
+		return errors.New("汇付 SysID 不能为空")
+	}
+	if cfg.HuifuID != "" && (strings.TrimSpace(cfg.HuifuID) != cfg.HuifuID || len(cfg.HuifuID) > 32) {
+		return errors.New("汇付商户号无效")
+	}
+	if cfg.SignType != "" && cfg.SignType != SignTypeRSA && cfg.SignType != SignTypeSM2 {
+		return errors.New("汇付签名类型无效")
+	}
+	return nil
+}
+
 // NewClient validates the minimum merchant configuration and creates a client
 // with redirects disabled by default.
 func NewClient(cfg Config) (*Client, error) {
-	if strings.TrimSpace(cfg.ProductID) == "" {
-		return nil, errors.New("汇付 ProductID 不能为空")
-	}
-	if strings.TrimSpace(cfg.SysID) == "" {
-		return nil, errors.New("汇付 SysID 不能为空")
-	}
-	if cfg.HuifuID != "" && (strings.TrimSpace(cfg.HuifuID) != cfg.HuifuID || len(cfg.HuifuID) > 32) {
-		return nil, errors.New("汇付商户号无效")
-	}
-	if cfg.SignType != "" && cfg.SignType != SignTypeRSA && cfg.SignType != SignTypeSM2 {
-		return nil, errors.New("汇付签名类型无效")
+	if err := cfg.validateIdentity(); err != nil {
+		return nil, err
 	}
 	keys, err := newSignKeys(cfg)
 	if err != nil {

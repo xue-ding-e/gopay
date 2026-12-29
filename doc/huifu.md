@@ -126,7 +126,14 @@ result, err := client.QuickpayFrontpay(ctx, huifu.QuickpayFrontpayRequest{
 交易 `notify_url` 的 JSON 正文用 `VerifyCallback`，表单正文用 `VerifyFormCallback`。表单入口只解码一次，限制为 1 MiB。请传入原始 POST 正文，不要合并 URL 参数。两种入口都验证 `resp_data` 的原文和签名内商户号。独立的事件 Webhook 使用另一套终端密钥与协议，不能混用。
 
 ```go
-notify, err := client.VerifyCallback(rawBody)
+verifier, err := huifu.NewVerifier(huifu.Config{
+    SysID: systemID, ProductID: productID, HuifuID: huifuID,
+    RsaHuifuPublicKey: huifuPublicKey,
+})
+if err != nil {
+    return err
+}
+notify, err := verifier.VerifyCallback(rawBody)
 if err != nil {
     return err
 }
@@ -134,6 +141,8 @@ if notify.IsPaySuccess() {
     // 业务层继续核对订单号、金额、原请求日期和本地幂等状态。
 }
 ```
+
+`NewVerifier` 只读取身份、签名类型和平台公钥，不需要商户私钥，不暴露构造请求和网络操作。RSA 和 SM2 均支持。已有完整客户端可直接调用同名验签方法。
 
 `IsPaySuccess` 只判断签名内的业务响应码和 `trans_stat=S`。外层 `resp_code`（例如 `10000`）只作诊断。支付、退款和解冻通知应使用独立入口，并核对本地保存的订单信息。聚合支付通知在业务已可靠接收后按协议返回 `RECV_ORD_ID_` 拼接原请求流水号，SDK 不代发确认。
 

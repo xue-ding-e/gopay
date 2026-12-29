@@ -45,14 +45,10 @@ func newSignKeys(cfg Config) (*signKeys, error) {
 var errSM2Key = errors.New("汇付SM2密钥格式无效")
 
 func newSM2Keys(private, public string) (*signKeys, error) {
-	if len(private) > 64<<10 || len(public) > 64<<10 {
+	if len(private) > 64<<10 {
 		return nil, errSM2Key
 	}
 	priv, err := base64.StdEncoding.DecodeString(strings.TrimSpace(private))
-	if err != nil {
-		return nil, errSM2Key
-	}
-	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(public))
 	if err != nil {
 		return nil, errSM2Key
 	}
@@ -63,25 +59,40 @@ func newSM2Keys(private, public string) (*signKeys, error) {
 		Algorithm  pkix.AlgorithmIdentifier
 		PrivateKey []byte
 	}
-	var pk struct {
-		Algorithm pkix.AlgorithmIdentifier
-		PublicKey asn1.BitString
-	}
 	if rest, e := asn1.Unmarshal(priv, &p8); e != nil || len(rest) != 0 || p8.Version != 0 || !isSM2(p8.Algorithm) {
-		return nil, errSM2Key
-	}
-	if rest, e := asn1.Unmarshal(pub, &pk); e != nil || len(rest) != 0 || !isSM2(pk.Algorithm) {
 		return nil, errSM2Key
 	}
 	sk, err := gmx509.ParsePKCS8PrivateKey(priv, nil)
 	if err != nil || sk == nil || sk.D == nil || sk.D.Sign() <= 0 || sk.X == nil || sk.Y == nil || !sk.Curve.IsOnCurve(sk.X, sk.Y) {
 		return nil, errSM2Key
 	}
+	vk, err := sm2PublicKey(public)
+	if err != nil {
+		return nil, err
+	}
+	return &signKeys{sm2Private: sk, sm2Public: vk}, nil
+}
+
+func sm2PublicKey(public string) (*sm2.PublicKey, error) {
+	if len(public) > 64<<10 {
+		return nil, errSM2Key
+	}
+	pub, err := base64.StdEncoding.DecodeString(strings.TrimSpace(public))
+	if err != nil {
+		return nil, errSM2Key
+	}
+	var pk struct {
+		Algorithm pkix.AlgorithmIdentifier
+		PublicKey asn1.BitString
+	}
+	if rest, e := asn1.Unmarshal(pub, &pk); e != nil || len(rest) != 0 || !isSM2(pk.Algorithm) {
+		return nil, errSM2Key
+	}
 	vk, err := gmx509.ParseSm2PublicKey(pub)
 	if err != nil || vk == nil || vk.X == nil || vk.Y == nil || !vk.Curve.IsOnCurve(vk.X, vk.Y) {
 		return nil, errSM2Key
 	}
-	return &signKeys{sm2Private: sk, sm2Public: vk}, nil
+	return vk, nil
 }
 
 func isSM2(alg pkix.AlgorithmIdentifier) bool {
