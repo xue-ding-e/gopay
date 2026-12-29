@@ -26,8 +26,8 @@ func TestAggregateNotificationFieldOrder(t *testing.T) {
 	}{
 		{"payment", c.VerifyPaymentNotify, `{"r0_Version":"2.6","r1_MerchantNo":"M","r2_OrderNo":"O","r3_Amount":1.00,"r4_Cur":"1","r5_Mp":"a+b%20","r6_Status":100,"r7_TrxNo":"JP","r8_BankOrderNo":"B","r9_BankTrxNo":"W","rj_Fee":"0.01","rk_FrpCode":"ALIPAY_NATIVE","ro_SettleAmount":"0.99"}`, "2.6MO1.001a+b%20100JPBW0.01ALIPAY_NATIVE0.99"},
 		{"refund", c.VerifyRefundNotify, `{"r0_Version":"2.4","r1_MerchantNo":"M","r2_OrderNo":"O","r3_RefundOrderNo":"R","r4_RefundAmount":"1.00","r5_RefundTrxNo":"JR","ra_Status":"100","rb_Code":"100","re_FundsAccount":"SETTLED","rf_RefundDiscountAmount":"0.10"}`, "2.4MOR1.00JR100100SETTLED0.10"},
-		{"funds", c.VerifyUnfreezeNotify, `{"r1_MerchantNo":"M","r2_OrderNo":"O","r3_TrxNo":"J","r4_OrderAmount":"1.00","r8_UnfreezeAmount":"0.90","r9_UnfreezeTime":"T"}`, "MOJ1.000.90T"},
-		{"platformRefund", c.VerifyPlatformRefundNotify, `{"r0_Version":"1.0","r1_MerchantNo":"M","r2_OrderNo":"O","r3_RefundOrderNo":"R","r4_OrderAmount":"1.00","r5_RefundAmount":"0.10","r7_OrderStatus":"101"}`, "1.0MOR1.000.10101"},
+		{"funds", c.VerifyUnfreezeNotify, `{"r1_MerchantNo":"M","r2_OrderNo":"O","r3_TrxNo":"J","r4_OrderAmount":"1.00","r5_Fee":"0.10","r6_FreezeAmount":"0.90","r8_UnfreezeAmount":"0.90","r9_UnfreezeTime":"2026-12-01 12:00:00"}`, "MOJ1.000.100.900.902026-12-01 12:00:00"},
+		{"platformRefund", c.VerifyPlatformRefundNotify, `{"r0_Version":"1.0","r1_MerchantNo":"M","r2_OrderNo":"O","r3_RefundOrderNo":"R","r4_OrderAmount":"1.00","r5_RefundAmount":"0.10","r6_RefundTime":"2026-12-01 13:00:00","r7_OrderStatus":"101"}`, "1.0MOR1.000.102026-12-01 13:00:00101"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := []byte(strings.TrimSuffix(tc.raw, "}") + `,"unexpected":"unknown","hmac":"` + unionFixtureSign(tc.src) + `"}`)

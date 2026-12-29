@@ -42,6 +42,12 @@ err = client.AggregateClose(ctx, orderNo, huiju.TradeType_Unionpay_Cashier)
 
 退款申请的受理结果和最终退款状态分开处理。`AggregateRefundQuery` 用签名查单结果作为最终状态证据。`AggregateClose` 只处理未付款订单，不能用于取消协议支付或退款成功订单。网络超时或受理结果不明确时，业务层应查原订单，不能盲目重发。
 
+### 发货管理资金状态
+
+`QueryFunds(ctx, orderNo)` 保留平台确实返回的字段。`QueryFundsDetail(ctx, orderNo, amount, trxNo)` 要求成功响应包含平台流水、原订单金额和资金状态，已有流水时同时比对。`VerifyUnfreezeNotifyDetail(ctx, raw, orderNo, amount, trxNo)` 验证原支付的解冻通知。平台主动退款通知使用 `VerifyPlatformRefundNotifyDetail(ctx, raw, expected)`，其中 `PlatformRefund` 同时包含原支付号、退款号及两笔金额。
+
+发货管理的 `ra_Status` 或 `r7_OrderStatus` 只表示 `100` 已解冻、`101` 已冻结。普通退款另看退款的状态与返回码。测试见[发货资金字段](../huiju/funds_test.go)。
+
 ### 选择单笔退款版本
 
 | 操作 | 2.3 | 2.4（默认） |

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/url"
 	"slices"
 
 	"github.com/go-pay/gopay/internal/paywire"
@@ -88,44 +87,6 @@ func (c *JoinClient) verifyRefundNotify(ctx context.Context, raw []byte, version
 	}
 	status := n["ra_Status"]
 	if status != RefundQueryStatusSuccess && status != RefundQueryStatusFailed || !validRefundState(status, n["rb_Code"]) {
-		return nil, ErrIdentity
-	}
-	return n, nil
-}
-
-// QueryFunds queries a fulfillment-managed order, independently of its payment state.
-func (c *JoinClient) QueryFunds(ctx context.Context, order string) (OrderQueryEvidence, error) {
-	if c == nil || !aggregateOrder.MatchString(order) {
-		return nil, ErrInput
-	}
-	f := url.Values{"p0_Version": {"1.0"}, "p1_MerchantNo": {c.MerchantNo}, "p2_OrderNo": {order}}
-	n, err := c.verifiedTradeRt(ctx, "queryFundsControlOrder", f, fundsFields)
-	if err != nil {
-		return nil, err
-	}
-	if n["r0_Version"] != "1.0" || n["r2_OrderNo"] != order || n["rb_Code"] == "" {
-		return nil, ErrIdentity
-	}
-	return n, nil
-}
-
-func (c *JoinClient) VerifyUnfreezeNotify(ctx context.Context, raw []byte) (OrderQueryEvidence, error) {
-	n, err := c.notice(ctx, "unfreezeNotify", raw, unfreezeFields)
-	if err != nil {
-		return nil, err
-	}
-	if n["r3_TrxNo"] == "" || aggregateCents(n["r4_OrderAmount"]) == "" || !aggregateYuan.MatchString(n["r8_UnfreezeAmount"]) || n["r9_UnfreezeTime"] == "" {
-		return nil, ErrIdentity
-	}
-	return n, nil
-}
-
-func (c *JoinClient) VerifyPlatformRefundNotify(ctx context.Context, raw []byte) (OrderQueryEvidence, error) {
-	n, err := c.notice(ctx, "platformRefundNotify", raw, platformRefundFields)
-	if err != nil {
-		return nil, err
-	}
-	if n["r0_Version"] != "1.0" || n["r3_RefundOrderNo"] == "" || aggregateCents(n["r4_OrderAmount"]) == "" || aggregateCents(n["r5_RefundAmount"]) == "" || n["r7_OrderStatus"] != "100" && n["r7_OrderStatus"] != "101" {
 		return nil, ErrIdentity
 	}
 	return n, nil
