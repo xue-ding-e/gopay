@@ -89,7 +89,9 @@ func (c *Client) verifyCallback(m map[string]json.RawMessage) (*AsyncNotify, err
 // IsPaySuccess 仅判断已验签业务数据中的响应码和交易状态。
 // 使用前仍需确认通知产品，核对本地请求日期、请求流水号、金额与交易流水。
 func (n *AsyncNotify) IsPaySuccess() bool {
-	return n != nil && successCode(n.Data["resp_code"]) && n.Data["trans_stat"] == "S"
+	return n != nil && successCode(n.Data["resp_code"]) && n.Data["trans_stat"] == "S" &&
+		n.Data["trans_type"] != "QUICK_PAY_APPLY" && n.Data["sms_send_stat"] == nil &&
+		n.Data["order_type"] != "R" && n.Data["cash_amt"] == nil && n.Data["re_exchange"] != "Y"
 }
 
 // DataString 获取通知中的字符串或未损失精度的 JSON 数字。

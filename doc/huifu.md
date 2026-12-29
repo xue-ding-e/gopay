@@ -99,7 +99,7 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 
 ## 快捷支付和绑卡
 
-卡基快捷流程说明用户号、绑卡号、短信申请和确认的关系。优先使用 `V3QuickpaySmsSend`、`VerifyQuickpaySMS` 和 `V3QuickpayPay`，以原交易日期、请求流水、商户、用户、绑卡标识和金额核对签名回执。短信申请成功后仍须验证支付结果。
+[卡基快捷流程](huifu_quickpay.md)说明用户号、绑卡号、短信申请和确认的关系。优先使用 `V3QuickpaySmsSend`、`VerifyQuickpaySMS` 和 `V3QuickpayPay`，以原交易日期、请求流水、商户、用户、绑卡标识和金额核对签名回执。查单使用 `V2QuickpayQueryDetail`。
 
 原 `QuickpayFrontpay` 走托管页，`QuickpaySmsSend`、`QuickpayPay` 是 BSPay 生成模型的直接调用。直接调用不自动核对上一步的凭据。`OnekeyCardbind`、`WithholdApply`、`QuickbuckleUnbind` 和 `QuickbuckleQuery` 分别支持一键绑卡、代扣绑卡、解绑和绑卡查询。模型由 GoPay 导出，无需接入方直接调用汇付依赖库。按各产品协议处理卡要素的单独加密，切勿打印银行卡、绑卡凭证或验证码。
 
