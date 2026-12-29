@@ -190,6 +190,13 @@ gopay huiju refund-info --merchant-no DEMO --order-no PAY_02 --amount 0.01 --ver
 
 ## 七、汇付
 
+```sh
+gopay huifu scanpay-query --sys-id DEMO --product-id PRODUCT --request-date 20261011 --request-no PAY_03 --amount 0.01
+gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-date 20261012 --request-no REF_03 --amount 0.01
+```
+
+使用原支付或原退款的请求日期和流水，保留 `trans_amt` 与 `ord_amt` 的区别。按 `trans_stat` 判定结果。
+
 通用入口仅允许 GoPay 明确列出的路径。传入扁平业务 JSON，不带 `data`、`extend_infos`、签名、凭据或网关地址。示例查询文件与离线命令如下。
 
 ```json
@@ -219,5 +226,6 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
 | `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
+| `huifu payment-notify` | 含 `sign` 和 `resp_data` 的原始 JSON | 签名内的商户、请求号、交易金额和状态 |
 
 只做验证，不回放通知或修改业务数据。详细参数请执行 `gopay help <渠道> <命令>`。开发回归使用 `go test -mod=readonly -count=1 ./cmd/gopay ./internal/gopaycli`，完整验证执行 `go run -mod=readonly ./internal/paycheck ci`。

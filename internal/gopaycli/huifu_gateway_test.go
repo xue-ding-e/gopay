@@ -21,6 +21,9 @@ func TestHuifuSignedGateway(t *testing.T) {
 		exit                    int
 	}{
 		{hfArgs(), hfPayBody, huifu.JSPayPath, `{"req_seq_id":"REQ","huifu_id":"M","trans_stat":"P","trans_amt":"1.00","pay_info":"private-token","hf_seq_id":"H","resp_code":"00000100"}`, "accepted", 0},
+		{strings.Fields("huifu scanpay-query --sys-id M --product-id PROD --request-no REQ --request-date 20261011 --amount 1.00"), "", huifu.ScanpayQueryPath, `{"org_req_seq_id":"REQ","huifu_id":"M","trans_amt":1.00,"org_hf_seq_id":"H","trans_stat":"S","resp_code":"00000000"}`, "succeeded", 0},
+		{strings.Fields("huifu scanpay-refund-query --sys-id M --product-id PROD --request-no REQ --request-date 20261011 --amount 1.00"), "", huifu.ScanpayRefundQueryPath, `{"org_req_seq_id":"REQ","huifu_id":"M","ord_amt":"1.00","org_hf_seq_id":"HF","trans_stat":"F","resp_code":"00000000"}`, "failed", 3},
+		{strings.Fields("huifu scanpay-query --sys-id M --product-id PROD --request-no REQ --request-date 20261011 --amount 1.00"), "", huifu.ScanpayQueryPath, `{"org_req_seq_id":"WRONG","huifu_id":"M","trans_amt":1.00,"org_hf_seq_id":"H","trans_stat":"S","resp_code":"00000000"}`, "unknown", 4},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			res := online(t, tc.args, tc.input, func(r *http.Request) *http.Response {
@@ -47,4 +50,15 @@ func TestHuifuSignedGateway(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHuifuPaymentCallback(t *testing.T) {
+	_, p := gatewayKeys(t, "HUIFU")
+	args := strings.Fields("huifu payment-notify --sys-id M --product-id PROD --request-no R --amount 1.00 --request-file -")
+	const data = `{"huifu_id":"M","req_seq_id":"R","trans_amt":"1.00","trans_stat":"S","hf_seq_id":"H","resp_code":"00000000"}`
+	wire := asJSON(t, map[string]string{"resp_code": "00000000", "resp_data": data, "sign": sign256(t, p, data, base64.StdEncoding)})
+	if res := invoke(t, runner{}, args, wire, 0); res.Sent || res.Outcome != "succeeded" {
+		t.Error("unverified callback")
+	}
+	invoke(t, runner{}, args, strings.Replace(wire, "1.00", "2.00", 1), 4)
 }
