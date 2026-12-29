@@ -20,6 +20,7 @@ type operation string
 const (
 	routed   operation = "by-path"
 	validate operation = "validate"
+	issue    operation = "issue"
 	query    operation = "query"
 	submit   operation = "submit"
 	verify   operation = "verify"
@@ -49,7 +50,8 @@ type call struct {
 	host    string
 	related []reference
 	plan
-	execute func(context.Context, *http.Client) (evidence, error)
+	execute   func(context.Context, *http.Client) (evidence, error)
+	issueFile func(context.Context, *http.Client) (any, error)
 }
 
 // 仅 plan 中的公开字段可进入标准输出。私密参数留在本次调用内。
@@ -192,7 +194,7 @@ func (r runner) run(ctx context.Context, args []string) error {
 	}
 	c.Action = c.kind
 	c.MerchantFingerprint = hash([]byte(c.Provider + "\x00" + c.merchant))[:12]
-	if c.kind != submit && (c.args["confirm"] != "" || c.args["launch-file"] != "") {
+	if c.kind != submit && c.kind != issue && (c.args["confirm"] != "" || c.args["launch-file"] != "") {
 		return r.fail(result{}, invalid("unexpected submission flags"))
 	}
 	if path := c.args["receipt-file"]; path != "" && !safeLaunchPath(path) {
@@ -208,6 +210,9 @@ func (r runner) run(ctx context.Context, args []string) error {
 
 func (cmd command) options() []string {
 	flags := append(strings.Fields(cmd.flags), "profile")
+	if cmd.kind == issue {
+		return append(flags, "issue", "dry-run", "confirm")
+	}
 	if cmd.kind == validate || cmd.kind == verify {
 		return flags
 	}
@@ -230,7 +235,7 @@ func (c *call) parse(args []string) error {
 			c.args[name] = value
 			return nil
 		}
-		if name == "live" || name == "dry-run" {
+		if name == "live" || name == "dry-run" || name == "issue" {
 			fs.BoolFunc(name, "", func(v string) error {
 				if v != "true" {
 					return invalid("invalid switch")
@@ -244,7 +249,7 @@ func (c *call) parse(args []string) error {
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
 		return invalid("invalid, duplicate or unexpected argument, see command --help")
 	}
-	if c.args["live"] != "" && c.args["dry-run"] != "" || c.args["confirm"] != "" && c.args["live"] == "" {
+	if (c.args["live"] != "" || c.args["issue"] != "") && c.args["dry-run"] != "" || c.args["confirm"] != "" && c.args["live"] == "" && c.args["issue"] == "" {
 		return invalid("incompatible execution flags")
 	}
 	c.timeout = 30 * time.Second
@@ -320,6 +325,9 @@ func (r runner) fail(res result, err error) error {
 func (r runner) perform(ctx context.Context, c *call) error {
 	res := result{plan: c.plan, Mode: "dry-run", Valid: true}
 	res.Outcome = "validated"
+	if c.kind == issue {
+		return r.issueMaterial(ctx, c, res)
+	}
 	if c.kind == submit {
 		if c.scope == "" || c.Reference == "" || c.merchant == "" {
 			return r.fail(result{}, invalid("missing submission identity"))
@@ -396,5 +404,38 @@ func (r runner) perform(ctx context.Context, c *call) error {
 		}
 		res.LaunchSaved = true
 	}
+	return r.write(res)
+}
+
+// issueMaterial 只生成需要授权的本地签名材料。禁止发出 HTTP 请求，
+// 在写出文件前按原订单登记，避免并发签出多份可提交材料。
+func (r runner) issueMaterial(ctx context.Context, c *call, res result) error {
+	if c.issueFile == nil || c.args["launch-file"] == "" || c.Reference == "" || c.scope == "" || c.merchant == "" {
+		return r.fail(result{}, invalid("invalid signing request"))
+	}
+	digest := c.digest()
+	if c.args["issue"] == "" {
+		res.Confirmation = digest
+		return r.write(res)
+	}
+	if c.args["confirm"] != digest {
+		res.Outcome = "blocked"
+		return r.fail(res, invalid("use --issue --confirm with the exact dry-run digest"))
+	}
+	res.Mode = "issue"
+	res.Outcome = "not_sent"
+	data, err := c.issueFile(ctx, &http.Client{Transport: newTransport(r, c), Timeout: c.timeout})
+	if err != nil || data == nil || ctx.Err() != nil {
+		return r.fail(res, invalid("cannot sign private material"))
+	}
+	if err := reserve(r.stateDir, c); err != nil {
+		res.Outcome = "blocked"
+		return r.fail(res, &commandError{5, "cannot reserve signed order, check the original reference"})
+	}
+	if ctx.Err() != nil || saveLaunch(c.args["launch-file"], data) != nil {
+		return r.fail(res, &commandError{1, "cannot save private material, check the original reference"})
+	}
+	res.Outcome = "issued"
+	res.LaunchSaved = true
 	return r.write(res)
 }

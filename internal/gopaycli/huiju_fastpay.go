@@ -20,6 +20,7 @@ func fastpayCommands() []command {
 		{"huiju fastpay-refund-submit", submit, "按原支付时间和金额申请快捷退款", submitRefund, prepareFastpayResult},
 		{"huiju fastpay-refund-query", query, "按退款号与申请金额查证快捷退款", refund + " transaction funds-account", prepareFastpayResult},
 		{"huiju fastpay-refund-notify", verify, "验证快捷退款完成通知", verifyRefund, prepareFastpayResult},
+		{"huiju netbank-prepay", issue, "签发汇聚网银待提交表单，仅写入新文件，不访问银行", auth + " order-no request-time amount pay-way-code notify-url page-url product-name callback-param launch-file", prepareNetbankForm},
 		{"huiju netbank-query", query, "按个人或企业网银产品核对订单状态", order + " request-time product", prepareFastpayResult},
 		{"huiju netbank-notify", verify, "验证网银后台通知，核对商户、银行产品、金额和流水", order + " request-file product", prepareFastpayResult},
 		{"huiju netbank-refund-submit", submit, "按原支付时间和金额申请网银退款", submitRefund, prepareFastpayResult},

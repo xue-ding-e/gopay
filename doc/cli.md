@@ -27,7 +27,7 @@ gopay yeepay cashier-order --merchant-no DEMO --order-no DEMO_02 --amount 0.01 -
 
 | 字段 | 如何使用 |
 | --- | --- |
-| `mode`、`action` | `dry-run` 为离线计划，`live` 为联网模式，`verify` 为本地通知验证。操作分别为 `validate`、`query`、`submit` 或 `verify` |
+| `mode`、`action` | `dry-run` 为离线计划，`issue` 为本地签发，`live` 为联网模式，`verify` 为本地通知验证。操作分别为 `validate`、`query`、`submit`、`issue` 或 `verify` |
 | `valid`、`sent` | 前者表示参数通过校验，后者表示已进入 HTTP 传输。服务器可能还没收到请求 |
 | `reference`、`amount`、`unit` | 本次核对的请求标识、期望金额与单位。金额为字符串。首信易使用 `--amount-fen 1`，其他渠道使用 `--amount 0.01` |
 | `environment`、`merchantFingerprint` | 目标环境和商户标识摘要。先核对商户配置，摘要仅供区分配置 |
@@ -75,7 +75,7 @@ flowchart TD
 
 | 退出码 | 结果与处理 |
 | ---: | --- |
-| 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
+| 0 | 帮助、校验、受理或查询完成。可能是 `validated`、`issued`、`accepted`、`pending`、`observed`、`closed` 或 `succeeded` |
 | 1 | 输出或保存调起文件失败。可能已经提交，请查原单 |
 | 2 | 参数、配置、确认值或发送前校验不通过。核对命令帮助和本地配置 |
 | 3 | 受信报文显示失败、拒绝、取消、冲退或批量部分成功。按对应产品规则核查 |
@@ -279,6 +279,16 @@ gopay huiju face-query --merchant-no DEMO --order-no FACE_01 --request-file ./fa
 `face-notify` 通过 `--request-file` 指定含核身流水的原申请文件，通过 `--notify-file` 指定收到的原始签名 JSON。浏览器回跳链接不能用于验签。申请文件和验证结果文件要分开保存，掌握文件不等于取得业务授权。详细时序见[核身手册](huiju_face.md)。
 
 ### 汇聚快捷支付和网银
+
+#### 网银签名表单
+
+```sh
+gopay huiju netbank-prepay --merchant-no DEMO --order-no BANK01 --request-time "2026-12-01 10:11:12" --amount 1.20 --pay-way-code ICBC_NET_B2C --product-name 图书 --notify-url https://merchant.invalid/notify --page-url https://merchant.invalid/return --launch-file ./netbank-form.json
+```
+
+默认只返回计划。核准后沿用完全相同的参数追加 `--issue --confirm <本次计划摘要>`，签发包含 `gatewayUrl` 和 `params` 的私有 JSON。该命令不接受 `--live`，不提交表单，不打开浏览器。`mode=issue`、`outcome=issued`、`sent=false`、`accepted=false` 表示已生成可提交的签名材料。签发前按原订单号登记，禁止因为更换输出文件而重复签发。材料交给受控接入方处理，不写入对话或日志。
+
+#### 网银和快捷查单退款
 
 下单时间必须与原指令一致，使用完整的 `yyyy-MM-dd HH:mm:ss`，不带时区后缀。快捷和网银查单分别核对自己的产品字段。网银查单使用 1.1 报文，签名类型固定为 2。
 

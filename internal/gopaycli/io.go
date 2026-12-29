@@ -168,7 +168,7 @@ func (c *call) digest() string {
 	fields := make(map[string]string, len(c.args))
 	for k, v := range c.args {
 		switch k {
-		case "live", "confirm", "dry-run", "request-file", "timeout":
+		case "live", "issue", "confirm", "dry-run", "request-file", "timeout":
 			continue
 		default:
 			fields[k] = v
@@ -340,7 +340,7 @@ func (t *transport) admit(req *http.Request) error {
 	return nil
 }
 
-func saveLaunch(path string, values map[string]string) error {
+func saveLaunch(path string, values any) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
