@@ -157,61 +157,11 @@ func (c *Client) BaseURL() string {
 	return c.baseURL
 }
 
-// Execute signs and sends one provider request. The request may be a generated
-// Huifu request struct or a map[string]any. The request's extend_infos map is
-// merged into the signed data exactly like the official SDK.
+// Execute 签名、发送并校验一次同步响应。
 func (c *Client) Execute(ctx context.Context, path string, request any) (*Response, error) {
-	if c == nil || c.keys == nil {
-		return nil, errors.New("汇付客户端未初始化")
-	}
-	if ctx == nil {
-		return nil, errors.New("汇付请求context为空")
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if !paywire.Path(path) {
-		return nil, errors.New("汇付请求路径无效")
-	}
-	payload, err := requestMap(request)
+	req, _, err := c.buildRequest(ctx, path, request)
 	if err != nil {
 		return nil, err
-	}
-	signMap := cloneMap(payload)
-	delete(signMap, "extend_infos")
-	if extend, ok := payload["extend_infos"].(map[string]any); ok {
-		for key, value := range extend {
-			if key != "" && value != nil {
-				signMap[key] = value
-			}
-		}
-	}
-	signSource, err := BsPaySdk.FormatSignSrcText(signMap)
-	if err != nil {
-		return nil, fmt.Errorf("汇付请求签名原文构造失败: %w", err)
-	}
-	sign, err := c.signContent(signSource)
-	if err != nil {
-		return nil, fmt.Errorf("汇付请求签名失败: %w", err)
-	}
-	envelope := map[string]any{
-		"sign":       sign,
-		"sys_id":     c.SysID,
-		"product_id": c.ProductID,
-		"data":       signMap,
-	}
-	body, err := BsPaySdk.FormatSignSrcText(envelope)
-	if err != nil {
-		return nil, fmt.Errorf("汇付请求报文构造失败: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader([]byte(body)))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.keys.sm2Private != nil {
-		req.Header.Set("signType", SignTypeSM2)
 	}
 	status, _, raw, err := paywire.DoWithTimeout(c.httpClient, req, MaxResponseBody, requestTimeout)
 	if err != nil {
@@ -221,6 +171,11 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 		return nil, &HTTPError{StatusCode: status}
 	}
 	return c.decodeResponse(status, raw)
+}
+
+// VerifyResponse 验证 HTTP 200 的原始 JSON 应答。独立发送时应先检查 HTTP 状态码。
+func (c *Client) VerifyResponse(raw []byte) (*Response, error) {
+	return c.decodeResponse(http.StatusOK, raw)
 }
 
 func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
@@ -239,12 +194,8 @@ func (c *Client) decodeResponse(status int, raw []byte) (*Response, error) {
 	if !ok || len(dataRaw) == 0 || bytes.Equal(bytes.TrimSpace(dataRaw), []byte("null")) {
 		return nil, &SignatureError{Message: "响应缺少data"}
 	}
-	content := string(dataRaw)
-	content = strings.ReplaceAll(content, "\\u003c", "<")
-	content = strings.ReplaceAll(content, "\\u003e", ">")
-	content = strings.ReplaceAll(content, "\\u0026", "&")
-	if !c.verifyContent(sign, content) {
-		return nil, &SignatureError{Message: "响应data验签失败"}
+	if err := c.VerifyDataSignature(dataRaw, sign); err != nil {
+		return nil, err
 	}
 	var data map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(dataRaw))
@@ -295,8 +246,8 @@ func optionalStringField(fields map[string]json.RawMessage, name string) (string
 	return value, true, nil
 }
 
-// VerifyDataSignature verifies a provider signature over an exact data JSON
-// string. Use this for callback resp_data values without re-marshalling them.
+// VerifyDataSignature 对原始 data 或 resp_data 做验签和 JSON 结构检查。
+// 此方法不核对交易身份，订单请使用 VerifyResponse 或 VerifyCallback。
 func (c *Client) VerifyDataSignature(data []byte, sign string) error {
 	if c == nil || c.keys == nil {
 		return errors.New("汇付客户端未初始化")
@@ -304,52 +255,48 @@ func (c *Client) VerifyDataSignature(data []byte, sign string) error {
 	if strings.TrimSpace(sign) == "" {
 		return &SignatureError{Message: "缺少sign"}
 	}
-	content := string(data)
-	content = strings.ReplaceAll(content, "\\u003c", "<")
-	content = strings.ReplaceAll(content, "\\u003e", ">")
-	content = strings.ReplaceAll(content, "\\u0026", "&")
-	if !c.verifyContent(sign, content) {
-		return &SignatureError{Message: "data验签失败"}
-	}
 	if err := paywire.Object(data, MaxResponseBody); err != nil {
 		return &SignatureError{Message: "data JSON不合法"}
 	}
-	return nil
+	if c.verifyContent(sign, string(data)) {
+		return nil
+	}
+	// BSPay 老版本使用去除 HTML 转义的数据签名。只还原真正的 JSON
+	// 转义，不改动双反斜杠表示的字面量、字段顺序、空格或金额尾零。
+	if text := unescapeHTML(data); !bytes.Equal(text, data) && c.verifyContent(sign, string(text)) {
+		return nil
+	}
+	return &SignatureError{Message: "data验签失败"}
 }
-
-func requestMap(request any) (map[string]any, error) {
-	if request == nil {
-		return nil, errors.New("汇付请求为空")
+func unescapeHTML(raw []byte) []byte {
+	if !bytes.Contains(raw, []byte("\\u00")) {
+		return raw
 	}
-	if m, ok := request.(map[string]any); ok {
-		return cloneMap(m), nil
-	}
-	b, err := json.Marshal(request)
-	if err != nil {
-		return nil, fmt.Errorf("汇付请求序列化失败: %w", err)
-	}
-	var m map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(b))
-	decoder.UseNumber()
-	if err := decoder.Decode(&m); err != nil {
-		return nil, fmt.Errorf("汇付请求解析失败: %w", err)
-	}
-	return m, nil
-}
-
-func cloneMap(src map[string]any) map[string]any {
-	dst := make(map[string]any, len(src))
-	for key, value := range src {
-		switch nested := value.(type) {
-		case map[string]any:
-			dst[key] = cloneMap(nested)
-		case []any:
-			copySlice := make([]any, len(nested))
-			copy(copySlice, nested)
-			dst[key] = copySlice
-		default:
-			dst[key] = value
+	out := make([]byte, 0, len(raw))
+	for len(raw) > 0 {
+		if raw[0] == '\\' && len(raw) >= 2 {
+			if len(raw) >= 6 {
+				switch string(raw[:6]) {
+				case "\\u003c":
+					out = append(out, '<')
+					raw = raw[6:]
+					continue
+				case "\\u003e":
+					out = append(out, '>')
+					raw = raw[6:]
+					continue
+				case "\\u0026":
+					out = append(out, '&')
+					raw = raw[6:]
+					continue
+				}
+			}
+			out = append(out, raw[:2]...)
+			raw = raw[2:]
+			continue
 		}
+		out = append(out, raw[0])
+		raw = raw[1:]
 	}
-	return dst
+	return out
 }

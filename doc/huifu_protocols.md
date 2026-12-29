@@ -36,14 +36,12 @@ GoPay `huifu` 使用汇付官方 BSPay SDK 作为协议依赖，同时自己维�
 sequenceDiagram
     participant B as 业务
     participant H as GoPay huifu
-    participant SDK as 汇付官方协议依赖
     participant P as 汇付平台
     B->>H: 请求日期、请求流水、金额和产品
-    H->>SDK: 构造请求和签名
-    SDK-->>H: envelope
+    H->>H: BuildRequest 合并扩展字段并签名
     H->>P: HTTP 请求
     P-->>H: 原始响应 data 和签名
-    H->>H: 保留 data 原文并验签
+    H->>H: VerifyResponse 保留 data 原文并验签
     H-->>B: 已认证响应证据
 ```
 

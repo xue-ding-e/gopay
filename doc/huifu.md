@@ -28,6 +28,15 @@ RSA 支持单个 PEM、DER 或 Base64 DER，商户私钥可为 PKCS#1 或 PKCS#8
 
 `SetHttpClient` 和 `WithHttpClient` 可以为不同产品设置独立网络策略。请求遵循调用方的 context 和更短的超时，超时上限为 60 秒。每次只发一次，不跟随重定向，成功响应体最大 4 MiB。非 200 响应仅返回 `*huifu.HTTPError` 的状态码，网络和读取错误不会附带地址或报文。可用 `errors.Is` 判断 `context.Canceled` 和 `context.DeadlineExceeded`。
 
+## 分开构造请求和校验响应
+
+`BuildRequest(ctx, path, request)` 返回带签名的 `*http.Request`，不发送网络请求。`VerifyResponse(raw)` 接收 HTTP 200 的完整原始 JSON。需要自有网络层时，请保留请求上下文、体积上限和禁止重试及重定向的策略。常规调用优先使用下方的产品方法或 `Execute`。
+
+- 结构体、`gopay.BodyMap` 和 JSON 对象均经独立副本生成签名，单个请求上限 4 MiB。
+- `ExtendInfos` 可以补充通知地址、产品参数等字段。重复键、大小写别名、覆盖已有字段和从扩展字段注入商户号、金额或签名会在发送前返回错误。
+- 官方 V3 退款和 V2 关单结构只有 `OrgReqDate`，请在 `ExtendInfos` 里传 `org_req_seq_id` 或 `org_hf_seq_id`。不要混用多种原单定位键。
+- 响应优先验证收到的原文。兼容 BSPay 的 HTML 转义时只还原 JSON 内实际转义的 `<`、`>`、`&`，保留字符串内的字面反斜杠。
+
 ## 聚合支付、查单和退款
 
 ```go
