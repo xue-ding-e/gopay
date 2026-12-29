@@ -23,7 +23,7 @@ func (f huifuRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error)
 	return f(req)
 }
 
-func huifuFixtureKeys(t *testing.T) (merchant, platform *rsa.PrivateKey, merchantPriv, merchantPub, platformPriv, platformPub string) {
+func huifuFixtureKeys(t testing.TB) (merchant, platform *rsa.PrivateKey, merchantPriv, merchantPub, platformPriv, platformPub string) {
 	t.Helper()
 	var err error
 	merchant, err = rsa.GenerateKey(rand.Reader, 2048)
