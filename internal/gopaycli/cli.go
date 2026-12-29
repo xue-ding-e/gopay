@@ -47,6 +47,7 @@ type call struct {
 	body    []byte
 	notice  []byte
 	host    string
+	related []reference
 	plan
 	execute func(context.Context, *http.Client) (evidence, error)
 }

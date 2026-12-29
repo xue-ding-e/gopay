@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -189,8 +191,28 @@ func hash(b []byte) string {
 
 // 对相同环境、渠道、商户、业务类型及请求号，只允许首次发出。
 // 请求摘要包含金额和收款资料，去重标识则刻意排除这些可变字段。
-func (c *call) reservationName() string {
-	return hash([]byte(strings.Join([]string{c.Environment, c.Provider, c.merchant, c.scope, c.Reference}, "\x00"))) + ".intent"
+type reference struct{ scope, id string }
+
+func (c *call) reservationName(ref reference) string {
+	return hash([]byte(strings.Join([]string{c.Environment, c.Provider, c.merchant, ref.scope, ref.id}, "\x00"))) + ".intent"
+}
+
+func (c *call) reservationNames() ([]string, error) {
+	if c.Reference == "" || c.scope == "" || c.merchant == "" || c.Provider == "" || c.Environment == "" {
+		return nil, invalid("missing reservation identity")
+	}
+	names := []string{c.reservationName(reference{c.scope, c.Reference})}
+	for _, ref := range c.related {
+		if ref.id == "" || ref.scope == "" {
+			return nil, invalid("missing related order")
+		}
+		names = append(names, c.reservationName(ref))
+	}
+	slices.Sort(names)
+	if len(slices.Compact(names)) != len(names) {
+		return nil, invalid("duplicate related order")
+	}
+	return names, nil
 }
 
 func reserve(dir string, c *call) error {
@@ -219,17 +241,43 @@ func reserve(dir string, c *call) error {
 		return err
 	}
 	defer root.Close()
-	f, err := root.OpenFile(c.reservationName(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	names, err := c.reservationNames()
 	if err != nil {
 		return err
 	}
-	// 即使中途退出也保留占位。结果不明确时只查询，不自动清除记录。
-	_, writeErr := io.WriteString(f, c.digest()+"\n")
-	syncErr := f.Sync()
-	closeErr := f.Close()
-	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
-		return err
+	digest := c.digest() + "\n"
+	type entry struct {
+		name string
+		info os.FileInfo
 	}
+	owned := make([]entry, 0, len(names))
+	for _, name := range names {
+		f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			// 一条明细发生占位冲突时，尚未开始网络请求。只回滚这一次新建、
+			// 文件身份仍然相同的占位。不清理其他调用或历史记录。
+			if errors.Is(err, os.ErrExist) {
+				for _, item := range owned {
+					current, e := root.Lstat(item.name)
+					if e == nil && os.SameFile(current, item.info) {
+						if e := root.Remove(item.name); e != nil {
+							return e
+						}
+					}
+				}
+			}
+			return err
+		}
+		info, statErr := f.Stat()
+		_, writeErr := io.WriteString(f, digest)
+		syncErr := f.Sync()
+		closeErr := f.Close()
+		if err := errors.Join(statErr, writeErr, syncErr, closeErr); err != nil {
+			return err
+		}
+		owned = append(owned, entry{name, info})
+	}
+	// 文件同步完成才允许发送。进程中断、磁盘异常及网络结果不明都保留现有记录。
 	if runtime.GOOS != "windows" {
 		d, err := root.Open(".")
 		if err != nil {
@@ -243,6 +291,7 @@ func reserve(dir string, c *call) error {
 
 // 限制一次命令最多进入一次 RoundTrip，不把敏感信息交给其他地址。
 type transport struct {
+	mu      sync.Mutex
 	base    http.RoundTripper
 	dir     string
 	call    *call
@@ -259,12 +308,21 @@ func newTransport(r runner, c *call) *transport {
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	c := t.call
-	if t.sent || t.blocked != "" || c.kind != query && c.kind != submit || c.args["live"] == "" || req.URL.Scheme != "https" || req.URL.Host != c.host || req.URL.User != nil || req.Context().Err() != nil {
-		if req.Body != nil {
+	if err := t.admit(req); err != nil {
+		if req != nil && req.Body != nil {
 			_ = req.Body.Close()
 		}
-		return nil, paywire.ErrEndpoint
+		return nil, err
+	}
+	return t.base.RoundTrip(req)
+}
+
+func (t *transport) admit(req *http.Request) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	c := t.call
+	if req == nil || req.URL == nil || t.sent || t.blocked != "" || c.kind != query && c.kind != submit || c.args["live"] == "" || req.URL.Scheme != "https" || req.URL.Host != c.host || req.URL.User != nil || req.Context().Err() != nil {
+		return paywire.ErrEndpoint
 	}
 	if c.kind == submit {
 		if err := reserve(t.dir, c); err != nil {
@@ -272,14 +330,14 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			if errors.Is(err, os.ErrExist) {
 				t.blocked = "request already reserved, query the original reference"
 			}
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
-			return nil, paywire.ErrTransport
+			return paywire.ErrTransport
 		}
 	}
+	if err := req.Context().Err(); err != nil {
+		return err
+	}
 	t.sent = true
-	return t.base.RoundTrip(req)
+	return nil
 }
 
 func saveLaunch(path string, values map[string]string) error {
