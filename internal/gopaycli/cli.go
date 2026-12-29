@@ -62,6 +62,7 @@ type plan struct {
 	Amount              string    `json:"amount,omitempty"`
 	Unit                string    `json:"unit,omitempty"`
 	Product             string    `json:"product,omitempty"`
+	ProductTotalFen     string    `json:"productTotalFen,omitempty"`
 	merchant            string
 	scope               string
 }

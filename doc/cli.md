@@ -176,6 +176,40 @@ gopay shouxinyi transfer-query --merchant-id DEMO --request-id OUT_03 --amount-f
 
 按签约场景提供 `bankName`、`branchBankName` 和 `remark`。所有金额都是人民币分。提交同步应答的 `SUCCESS` 只作为受理保存。
 
+### 首信易统一收单
+
+下单命令从标准输入或私有文件读取 `PayOrder` 的商品和付款参数。商户、服务商、请求号、金额由命令参数提供，币种固定 CNY，签名由 SDK 创建。输入文件不要重复传 `merchantId`、`partnerId`、`requestId`、`orderAmount`、`orderCurrency` 或 `hmac`。下面的 IP 和地址仅用于说明格式。
+
+```json
+{
+  "notifyUrl": "https://merchant.invalid/payment-notify",
+  "callbackUrl": "https://merchant.invalid/return",
+  "clientIp": "192.0.2.10",
+  "productDetails": [{"name": "测试商品", "quantity": 2, "amount": "5"}],
+  "payer": {},
+  "timeout": "15"
+}
+```
+
+```sh
+gopay shouxinyi payment-submit --merchant-id DEMO --request-id PAY_06 --amount-fen 10 --request-file ./order.json
+gopay shouxinyi payment-query --merchant-id DEMO --request-id PAY_06 --amount-fen 10
+gopay shouxinyi payment-cancel --merchant-id DEMO --request-id PAY_07
+```
+
+`quantity` 支持正整数和规范的正整数字符串，`amount` 是单价的分字符串。默认复算商品明细，合计应等于 `--amount-fen`。例如商品总额 10 分、优惠后收款 9 分时用 `--product-total-fen 10 --amount-fen 9`。结果分别列出 `productTotalFen` 和 `amount`，实际上送的订单金额始终来自 `--amount-fen`。
+
+需要保存二维码、跳转地址或支付令牌时，在生成计划时就提供 `--launch-file`。下单返回 `REDIRECT` 和 `SUCCESS` 都只表示受理。取消命令使用未完成支付的商户请求号，不核对金额，调用成功后再查原支付状态。
+
+### 首信易原路退款
+
+```sh
+gopay shouxinyi refund-submit --merchant-id DEMO --request-id REF_06 --order-id PAYMENT_SERIAL --amount-fen 1 --notify-url https://merchant.invalid/refund-notify
+gopay shouxinyi refund-query --merchant-id DEMO --request-id REF_06 --amount-fen 1
+```
+
+`--order-id` 必须来自原支付查单或已验签支付通知中的 `serialNumber`。`--request-id` 是新的退款请求号。查询和通知可加 `--transaction` 绑定退款平台流水。需要备注、归集或退回补贴明细时，用可选的 `--request-file` 传 `RefundOrder` 的扩展字段，不重复传身份、金额、原支付流水或通知地址。见[退款协议矩阵](shouxinyi_protocols.md#退款单号和状态)。
+
 ## 六、退款与明细
 
 ```sh
@@ -273,6 +307,6 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
 | `huiju remit-notify` | 原付款资料，另用 `--notify-file` 传原始通知 | 原收款人和金额。两个输入不能同时占用 stdin |
 | `huifu payment-notify` | 含 `sign` 和 `resp_data` 的原始 JSON，表单使用 `--format form` | 只读取平台公钥。核对商户、`--request-date`、`--request-no`、`--amount`、状态与可选 `--transaction` |
-| `shouxinyi payment-notify`、`transfer-notify` | 原始 JSON，加单独的 `encryptKey` 头值 | 原请求号、币种和分金额 |
+| `shouxinyi payment-notify`、`transfer-notify`、`refund-notify` | 原始 JSON，加单独的 `encryptKey` 头值 | 按回调路由和已保存的请求号、币种、分金额及可选平台流水核对。退款和代付的通知结构可能相同 |
 
 只做验证，不回放通知或修改业务数据。详细参数请执行 `gopay help <渠道> <命令>`。开发回归使用 `go test -mod=readonly -count=1 ./cmd/gopay ./internal/gopaycli`，完整验证执行 `go run -mod=readonly ./internal/paycheck ci`。
