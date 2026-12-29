@@ -407,7 +407,7 @@ gopay huifu scanpay-refund-query --sys-id DEMO --product-id PRODUCT --request-da
 | `v4-create` | 订单 JSON，支持 `--launch-file` | 已受理后，调起参数只写入指定的新文件 |
 | `v4-query` | 支付日期、请求号、金额，可选 `--transaction` | 签名内的支付流水和 `trans_amt` |
 | `v4-refund` | 退款 JSON | 提交申请，保存退款请求号和日期 |
-| `v4-refund-query` | 退款日期、退款请求号、申请金额，可选 `--transaction` | 校验 `ord_amt`，不将实际退款金额作为申请金额 |
+| `v4-refund-query` | 退款日期、退款请求号、申请金额，可选 `--transaction` | 校验 `ord_amt`。若回包缺少退款日期，必须提供可匹配的 `--transaction` 退款全局流水 |
 | `v2-close` | 关单 JSON | 只表示关单申请受理 |
 | `v2-close-query` | 新查询号及原支付定位键的 JSON | 关单状态成功时返回 `closed`，原交易状态单独核对 |
 

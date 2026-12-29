@@ -93,6 +93,8 @@ query, err := client.V4ScanpayQuery(ctx, gopay.BodyMap{
 })
 ```
 
+`ScanpayOrder` 保存 `HuifuID`、`ReqDate`、`ReqSeqID`、可选的 `HFSeqID` 和 `Amount`。调用 `V4ScanpayQueryDetail(ctx, original)` 或 `V4ScanpayRefundQueryDetail(ctx, original)` 只向平台发送商户、日期及原请求号，预期金额和平台流水用于本地比对。退款查询中的日期和流水均指本次退款。如果平台省略退款日期，只有与已保存的全局退款流水一致时才可通过明细校验。证据不完整时返回错误。需要查看原始业务响应时，可使用不带 `Detail` 的方法。
+
 支付、退款和关单的请求号含义不同。具体路径、查询参数、渠道条件和时序图见[汇付交易版本矩阵](huifu_protocols.md#聚合交易版本)。旧的 `JSPay`、`ScanpayQuery` 和退款结构体方法保留原版本，不自动升级。
 
 ## 快捷支付和绑卡
@@ -144,7 +146,7 @@ if notify.IsPaySuccess() {
 
 `NewVerifier` 只读取身份、签名类型和平台公钥，不需要商户私钥，不暴露构造请求和网络操作。RSA 和 SM2 均支持。已有完整客户端可直接调用同名验签方法。
 
-`IsPaySuccess` 只判断签名内的业务响应码和 `trans_stat=S`。外层 `resp_code`（例如 `10000`）只作诊断。支付、退款和解冻通知应使用独立入口，并核对本地保存的订单信息。聚合支付通知在业务已可靠接收后按协议返回 `RECV_ORD_ID_` 拼接原请求流水号，SDK 不代发确认。
+先对验签返回的通知调用 `notify.CheckPayment(original)` 核对已保存的支付记录。`IsPaySuccess` 只判断签名内的业务响应码和 `trans_stat=S`。外层 `resp_code`（例如 `10000`）只作诊断。支付、退款和解冻通知应使用独立入口，并核对本地保存的订单信息。聚合支付通知在业务已可靠接收后按协议返回 `RECV_ORD_ID_` 拼接原请求流水号，SDK 不代发确认。
 
 如果业务已经从外层回调中取出了原始 `resp_data` 和 `sign`，可以直接调用 `VerifyDataSignature`。不要把 `resp_data` 解析成 `map[string]any` 后重新序列化再验签。
 

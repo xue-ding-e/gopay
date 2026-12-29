@@ -22,11 +22,11 @@ func prepareHuifuTrade(c *call) error {
 	case "huifu v4-create":
 		path, execute, c.scope = huifu.V4TradePaymentCreatePath, (*huifu.Client).V4TradePaymentCreate, "payment"
 	case "huifu v4-query":
-		path, execute = huifu.V4ScanpayQueryPath, (*huifu.Client).V4ScanpayQuery
+		path = huifu.V4ScanpayQueryPath
 	case "huifu v4-refund":
 		path, execute, c.scope = huifu.V4ScanpayRefundPath, (*huifu.Client).V4ScanpayRefund, "refund"
 	case "huifu v4-refund-query":
-		path, execute = huifu.V4ScanpayRefundQueryPath, (*huifu.Client).V4ScanpayRefundQuery
+		path = huifu.V4ScanpayRefundQueryPath
 	case "huifu v2-close":
 		path, execute, c.scope = huifu.ScanpayClosePath, (*huifu.Client).V2ScanpayClose, "close"
 	case "huifu v2-close-query":
@@ -91,7 +91,16 @@ func prepareHuifuTrade(c *call) error {
 		if err != nil {
 			return evidence{}, err
 		}
-		r, err := execute(client, ctx, bm)
+		var r *huifu.Response
+		original := c.huifuOriginal()
+		switch path {
+		case huifu.V4ScanpayQueryPath:
+			r, err = client.V4ScanpayQueryDetail(ctx, original)
+		case huifu.V4ScanpayRefundQueryPath:
+			r, err = client.V4ScanpayRefundQueryDetail(ctx, original)
+		default:
+			r, err = execute(client, ctx, bm)
+		}
 		if err != nil {
 			return evidence{}, err
 		}

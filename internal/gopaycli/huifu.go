@@ -116,6 +116,9 @@ func prepareHuifu(c *call) error {
 			if err != nil {
 				return evidence{}, err
 			}
+			if err := n.CheckPayment(c.huifuOriginal()); err != nil {
+				return evidence{}, err
+			}
 			return c.huifuEvidence(path, n.Data)
 		}
 		client, err := huifu.NewClient(cfg)
@@ -366,4 +369,8 @@ func (c *call) huifuEvidence(path string, data map[string]any) (evidence, error)
 		ev.Outcome = "pending"
 	}
 	return ev, nil
+}
+
+func (c *call) huifuOriginal() huifu.ScanpayOrder {
+	return huifu.ScanpayOrder{HuifuID: c.merchant, ReqDate: c.args["request-date"], ReqSeqID: c.Reference, HFSeqID: c.args["transaction"], Amount: c.Amount}
 }
