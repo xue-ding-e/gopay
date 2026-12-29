@@ -2,6 +2,7 @@ package gopaycli
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,14 +10,14 @@ import (
 	"github.com/go-pay/gopay/huifu"
 )
 
-const huifuFlags = "sys-id product-id merchant-no environment" + keyFlags
+const huifuFlags = "sys-id product-id merchant-no environment sign-type" + keyFlags
 
 func huifuCommands() []command {
 	return []command{
 		{"huifu request", routed, "按 SDK 固定路径调用汇付接口，写操作按路径识别并单独确认", huifuFlags + " operation path request-file amount confirm launch-file", prepareHuifu},
 		{"huifu scanpay-query", query, "按原支付日期和流水号查询扫码订单", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
 		{"huifu scanpay-refund-query", query, "按退款请求日期和流水号查询退款", huifuFlags + " request-date request-no amount transaction", prepareHuifu},
-		{"huifu payment-notify", verify, "验证汇付支付通知的原始 resp_data", huifuFlags + " request-no amount transaction request-file", prepareHuifu},
+		{"huifu payment-notify", verify, "验证汇付支付通知的原始 resp_data", huifuFlags + " request-date request-no amount transaction request-file format", prepareHuifu},
 	}
 }
 
@@ -62,6 +63,75 @@ func prepareHuifu(c *call) error {
 			path = huifu.ScanpayRefundQueryPath
 		}
 	}
+	if err := c.huifuIdentity(); err != nil {
+		return err
+	}
+	var err error
+	var fields map[string]string
+	if c.kind == verify {
+		if a["format"] != "" && a["format"] != "json" && a["format"] != "form" {
+			return invalid("expected JSON or form callback")
+		}
+		if !date(a["request-date"]) || !validID(a["request-no"], 128) || len(c.body) == 0 || len(a["amount"]) > 14 || !validYuan(a["amount"]) {
+			return invalid("provide the original date, reference, amount and callback")
+		}
+		c.Reference, c.Amount, c.Unit = a["request-no"], a["amount"], "yuan"
+	} else if c.name == "huifu request" {
+		fields, err = c.textFields(huifuRequestFields(path))
+		if err != nil {
+			return err
+		}
+	} else {
+		fields = map[string]string{"huifu_id": c.merchant, "org_req_seq_id": a["request-no"], "org_req_date": a["request-date"]}
+	}
+	if c.kind != verify {
+		if err = c.prepareHuifuFields(path, fields); err != nil {
+			return err
+		}
+	}
+	if v := a["transaction"]; v != "" && !validID(v, 128) {
+		return invalid("invalid transaction")
+	}
+	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
+		cfg, err := c.huifuConfig(h)
+		if err != nil {
+			return evidence{}, err
+		}
+		if c.kind == verify {
+			verifier, err := huifu.NewVerifier(cfg)
+			if err != nil {
+				return evidence{}, err
+			}
+			parse := verifier.VerifyCallback
+			if a["format"] == "form" {
+				parse = verifier.VerifyFormCallback
+			}
+			n, err := parse(c.body)
+			if err != nil {
+				return evidence{}, err
+			}
+			return c.huifuEvidence(path, n.Data)
+		}
+		client, err := huifu.NewClient(cfg)
+		if err != nil {
+			return evidence{}, err
+		}
+		v, err := client.Execute(ctx, path, fields)
+		if err != nil {
+			return evidence{}, err
+		}
+		return c.huifuEvidence(path, v.Data)
+	}
+	return nil
+}
+
+func (c *call) huifuIdentity() error {
+	a := c.args
+	switch a["sign-type"] {
+	case "", huifu.SignTypeRSA, huifu.SignTypeSM2:
+	default:
+		return invalid("Huifu sign type must be RSA or SM2")
+	}
 	c.Environment = a["environment"]
 	if c.Environment == "" {
 		c.Environment = "test"
@@ -87,54 +157,28 @@ func prepareHuifu(c *call) error {
 		return invalid("invalid Huifu merchant, system or product")
 	}
 	c.Product = a["product-id"]
-	var fields map[string]string
-	if c.kind == verify {
-		if c.merchant != a["sys-id"] {
-			return invalid("provide a merchant-bound callback configuration")
-		}
-		if !validID(a["request-no"], 128) || len(c.body) == 0 || !validYuan(a["amount"]) {
-			return invalid("provide the original reference, amount and callback")
-		}
-		c.Reference, c.Amount, c.Unit = a["request-no"], a["amount"], "yuan"
-	} else if c.name == "huifu request" {
-		fields, err = c.textFields(huifuRequestFields(path))
-		if err != nil {
-			return err
-		}
-	} else {
-		fields = map[string]string{"huifu_id": c.merchant, "org_req_seq_id": a["request-no"], "org_req_date": a["request-date"]}
-	}
-	if c.kind != verify {
-		if err = c.prepareHuifuFields(path, fields); err != nil {
-			return err
-		}
-	}
-	if v := a["transaction"]; v != "" && !validID(v, 128) {
-		return invalid("invalid transaction")
-	}
-	c.execute = func(ctx context.Context, h *http.Client) (evidence, error) {
-		private, public, err := c.keys("HUIFU")
-		if err != nil {
-			return evidence{}, err
-		}
-		client, err := huifu.NewClient(huifu.Config{ProductID: c.Product, SysID: a["sys-id"], IsProd: c.Environment == "production", RsaMerchantPrivateKey: private, RsaHuifuPublicKey: public, HTTPClient: h})
-		if err != nil {
-			return evidence{}, err
-		}
-		if c.kind == verify {
-			n, err := client.VerifyCallback(c.body)
-			if err != nil {
-				return evidence{}, err
-			}
-			return c.huifuEvidence(path, n.DataString)
-		}
-		v, err := client.Execute(ctx, path, fields)
-		if err != nil {
-			return evidence{}, err
-		}
-		return c.huifuEvidence(path, v.DataString)
-	}
 	return nil
+}
+
+func (c *call) huifuConfig(h *http.Client) (huifu.Config, error) {
+	cfg := huifu.Config{ProductID: c.Product, SysID: c.args["sys-id"], HuifuID: c.merchant, SignType: c.args["sign-type"], IsProd: c.Environment == "production", HTTPClient: h}
+	public, err := readKey(c.args["platform-public-key-file"], "GOPAY_HUIFU_PLATFORM_PUBLIC_KEY")
+	if err != nil {
+		return huifu.Config{}, err
+	}
+	var private string
+	if c.kind != verify {
+		private, err = readKey(c.args["merchant-private-key-file"], "GOPAY_HUIFU_MERCHANT_PRIVATE_KEY")
+		if err != nil {
+			return huifu.Config{}, err
+		}
+	}
+	if cfg.SignType == huifu.SignTypeSM2 {
+		cfg.Sm2MerchantPrivateKey, cfg.Sm2HuifuPublicKey = private, public
+	} else {
+		cfg.RsaMerchantPrivateKey, cfg.RsaHuifuPublicKey = private, public
+	}
+	return cfg, nil
 }
 
 func huifuRequestFields(path string) string {
@@ -244,7 +288,26 @@ func (c *call) prepareHuifuFields(path string, b map[string]string) error {
 	return nil
 }
 
-func (c *call) huifuEvidence(path string, field func(string) string) (evidence, error) {
+func (c *call) huifuEvidence(path string, data map[string]any) (evidence, error) {
+	for _, key := range strings.Fields("resp_code huifu_id req_seq_id req_date hf_seq_id org_req_seq_id org_req_date org_hf_seq_id trans_stat") {
+		if value, present := data[key]; present {
+			if _, ok := value.(string); !ok {
+				return evidence{}, invalid("invalid Huifu evidence field")
+			}
+		}
+	}
+	field := func(k string) string {
+		if k == "trans_amt" || k == "ord_amt" {
+			if number, ok := data[k].(json.Number); ok {
+				return string(number)
+			}
+		}
+		text, _ := data[k].(string)
+		return text
+	}
+	if c.kind == verify && field("req_date") != c.args["request-date"] {
+		return evidence{}, invalid("mismatched original date")
+	}
 	code := field("resp_code")
 	if code != "00000000" && code != "00000" && code != "00000100" || field("huifu_id") != c.merchant {
 		return evidence{}, invalid("unconfirmed response")
@@ -252,12 +315,6 @@ func (c *call) huifuEvidence(path string, field func(string) string) (evidence, 
 	seq, tx, amount := field("req_seq_id"), field("hf_seq_id"), field("trans_amt")
 	if c.kind == query && path != huifu.QuickbuckleQueryPath {
 		seq, tx = field("org_req_seq_id"), field("org_hf_seq_id")
-		if seq == "" {
-			seq = field("req_seq_id")
-		}
-		if tx == "" {
-			tx = field("hf_seq_id")
-		}
 	}
 	if path == huifu.ScanpayRefundQueryPath || path == huifu.ScanpayRefundPath {
 		amount = field("ord_amt")
