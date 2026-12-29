@@ -600,6 +600,60 @@ gopay huifu bind-cardinfo-query --sys-id DEMO --product-id PRODUCT --merchant-no
 gopay huifu bank-query --sys-id DEMO --product-id PRODUCT --merchant-no DEMO --request-file ./bank-query.json
 ```
 
+示例文件 `card-bind.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"BIND01","out_cust_id":"DEMO_USER","card_no":"DEMO_CARD","card_name":"DEMO_NAME","cert_no":"DEMO_ID","cert_validity_type":"1","cert_begin_date":"20200101","mobile_no":"13800000000"}
+```
+
+示例文件 `card-confirm.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"CONFIRM01","org_req_seq_id":"BIND01","org_req_date":"20261201","verify_code":"000000"}
+```
+
+示例文件 `card-query.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"QUERY01","out_cust_id":"DEMO_USER"}
+```
+
+示例文件 `card-unbind.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"UNBIND01","out_cust_id":"DEMO_USER","token_no":"DEMO_TOKEN"}
+```
+
+示例文件 `withhold-bind.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"WITHHOLD01","return_url":"https://shop.invalid/return","out_cust_id":"DEMO_USER","order_id":"ORDER01","order_date":"20261201","card_id":"DEMO_CARD","card_name":"DEMO_NAME","cert_type":"01","cert_id":"DEMO_ID","card_mp":"13800000000","cert_validity_type":"1","cert_begin_date":"20200101","dc_type":"D"}
+```
+
+示例文件 `withhold-page.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"PAGE01","order_id":"ORDER01","order_date":"20261201"}
+```
+
+示例文件 `withhold-query.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"WQUERY01","out_cust_id":"DEMO_USER","order_id":"ORDER01","order_date":"20261201"}
+```
+
+示例文件 `bind-cardinfo-query.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"INFO01","product_id":"PRODUCT","card_name":"DEMO_NAME","cert_type":"01","cert_no":"DEMO_ID","card_mobile":"13800000000","notify_url":"https://shop.invalid/card"}
+```
+
+示例文件 `bank-query.json`
+
+```json
+{"huifu_id":"DEMO","req_date":"20261201","req_seq_id":"BANK01","biz_type":"QUICK_PAY","dc_type":"D"}
+```
+
 `card-confirm` 和 `withhold-page` 不能用一次性拼接命令自动完成用户授权。请求超时或返回不完整时保留原请求号，先查 `card-query` 或 `withhold-query`，不要更换请求号重发。
 
 ### V4 聚合支付与 V2 关单
