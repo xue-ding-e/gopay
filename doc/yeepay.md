@@ -39,7 +39,7 @@ if err = json.Unmarshal(result, &row); err != nil {
 |---|---|---|
 | `CashierOrder`、`AggregatePrepay`、`TradeOrder` | `Order` 中的原始单号、十进制元金额、商品名、HTTPS 通知地址 | 收银台链接、预支付串或直连令牌只用于调起 |
 | `FirstPay`、`BindPay`、`SendSMS`、`ConfirmPayment` | 一键支付的 token、version、原 recordId 及步骤所需字段 | 只按商户开通场景调用，支付终态另查 |
-| `CloseTrade`、`CloseAggregate` | 按下单产品选择关单接口 | 统一订单超过 32 字符时使用已核实的 uniqueOrderNo，不截断原单 |
+| `CloseTrade`、`CloseCombinedTrade`、`CloseAggregate`、`CloseAggregateByUniqueOrderNo` | [按下单产品选择关单接口](yeepay_protocols.md#关单产品选择) | 交易关单 32 位，聚合关单 64 位。使用已核实的订单标识，不截断原单 |
 | `Refund`、`QueryRefund` | 商户原收款号和退款请求号，退款申请含金额 | `OPR00000` 表示受理，`PROCESSING` 仍需查单 |
 | `CreatePayoutContext`、`QueryPayoutVerifiedContext` | 保存唯一请求号、金额、收款人和银行标识 | `UA00000` 只表示受理或查询成功 |
 | `CreateIndividualPayoutContext`、`CreateDFDFPayoutContext`、`QueryDFDFPayoutContext` | 个体产品使用 supplierId，代付代发按原 batchNo、orderId、product 查询 | 必须校验具体明细的收款人及状态 |

@@ -12,8 +12,8 @@
 | 订单查询 | `/rest/v1.0/trade/order/query` | `QueryOrderVerified`、`QueryOrderDetail` | 平台签名、商户、原单、订单金额、状态 |
 | 申请退款 | `/rest/v1.0/trade/refund` | `Refund` | `OPR00000` 只代表受理，仍需查询 |
 | 退款查询 | `/rest/v1.0/trade/refund/query` | `QueryRefund`、`QueryRefundDetail` | 平台签名、原单、退款请求号、金额、状态 |
-| 收银台关单 | `/rest/v1.0/trade/order/close` | `CloseTrade` | 使用已核实的 `uniqueOrderNo`，不截断原单 |
-| 聚合关单 | `/rest/v1.0/aggpay/close-order` | `CloseAggregate` | 只对聚合原单使用，随后查单 |
+| 交易关单 | `/rest/v1.0/trade/order/close` | `CloseTrade`、`CloseCombinedTrade` | 成功码 `OPR00000`，两个定位字段均不超过 32 位，合单只关闭主单 |
+| 聚合关单 | `/rest/v1.0/aggpay/close-order` | `CloseAggregate`、`CloseAggregateByUniqueOrderNo` | 成功码 `00000`，两个定位字段限 64 位，二选一 |
 | 企业付款 | `/rest/v1.0/account/pay/order` | `CreatePayout` | `UA00000` 与原请求号，只记录受理 |
 | 企业付款查询 | `/rest/v1.0/account/pay/system/query` | `QueryPayoutVerifiedContext` | 原请求号、商户和付款状态 |
 | 银行卡 BIN | `/rest/v1.0/frontcashier/getcardbin` | `QueryCardBIN` | 只返回银行和卡种，不返回完整卡号 |
@@ -180,3 +180,25 @@ YJZF 结果码 `CAS00000` 只表示该次步骤被接受。SDK 会拒绝回显�
 | 企业付款通知 | 商户、请求号、付款订单号、金额、状态和 `isReversed` |
 
 通知成功的文本应答不能替代入账前的业务幂等和金额核对。
+
+
+## 关单产品选择
+
+- [交易关闭订单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__trade__order__close) 处理未支付订单。非合单传 `merchantNo`，合单不能上送该字段，关闭主单时使用发起方商编。商户收款请求号超过 32 位时，请使用签名查单已核实且符合长度的易宝单号。平台对微信、支付宝、云闪付交易建议在下单 5 分钟后关单，SDK 不负责等待。
+- [聚合关单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__aggpay__close-order) 限微信、支付宝，排除微信直连 B2B、银联和数字人民币。商户请求号与易宝订单号选择其一。仅返回 `code` 与 `message` 时缺少订单回显。
+- [查询订单](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__trade__order__query) 使用原商户订单号。交易状态 `CLOSE` 表示已关闭。关单返回的成功码单独不能证明原单终态。收到超时、回显不符或不完整响应时，请先按原单查询，SDK 不自动重发。
+
+```mermaid
+flowchart TD
+    A[从已保存的原订单选择产品] --> B{下单接口}
+    B -->|交易或收银台| C[交易关单 OPR00000]
+    B -->|合单主单| D[交易关单且省略 merchantNo]
+    B -->|聚合支付| E[核实支持的渠道并使用聚合关单 00000]
+    C --> F[验签并核对已回显的订单字段]
+    D --> F
+    E --> F
+    F --> G[使用原商户订单号查证状态]
+    G --> H{状态为 CLOSE}
+    H -->|是| I[确认关闭]
+    H -->|其他| J[按实际查询结果处理]
+```

@@ -288,6 +288,10 @@ func (c *Client) checkResult(route string, input map[string]string, raw json.Raw
 		return nil, err
 	}
 	switch route {
+	case aggregateClosePath, tradeClosePath:
+		if err := checkCloseResult(raw); err != nil {
+			return nil, err
+		}
 	case cashierPath, aggregatePath, orderPath, yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest", yjzfRoot + "sendsms", yjzfRoot + "paymentconfirm":
 		if err := checkOrderResult(route, input, raw); err != nil {
 			return nil, err
@@ -334,11 +338,11 @@ func resultCode(route string, f resultFields) error {
 	expected := ""
 	code, message := f.Code, f.Message
 	switch route {
-	case orderPath, orderQueryPath, refundPath, refundQueryPath, tradeClosePath, aggregateClosePath:
+	case orderPath, orderQueryPath, refundPath, refundQueryPath, tradeClosePath:
 		expected = "OPR00000"
 	case "/rest/v1.0/balance/transfer_send", "/rest/v1.0/balance/transfer_query":
 		expected, code, message = "BAC001", f.ErrorCode, f.ErrorMsg
-	case cashierPath, aggregatePath:
+	case cashierPath, aggregatePath, aggregateClosePath:
 		expected = YeepaySuccessCode
 	case yjzfRoot + "firstpayrequest", yjzfRoot + "bindpayrequest", yjzfRoot + "sendsms", yjzfRoot + "paymentconfirm":
 		expected = "CAS00000"

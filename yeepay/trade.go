@@ -96,29 +96,6 @@ func (c *Client) TradeOrder(ctx context.Context, r Order) (json.RawMessage, erro
 	return c.order(ctx, orderPath, r)
 }
 
-// CloseTrade submits an unpaid trade order close. Use a signed query's
-// uniqueOrderNo instead of shortening long merchant IDs.
-func (c *Client) CloseTrade(ctx context.Context, orderID, uniqueOrderNo string) (json.RawMessage, error) {
-	if c == nil {
-		return nil, ErrConfig
-	}
-	if orderID == "" && uniqueOrderNo == "" || orderID != "" && (!orderIDPattern.MatchString(orderID) || len(orderID) > 32) || uniqueOrderNo != "" && !tokenID.MatchString(uniqueOrderNo) {
-		return nil, ErrInput
-	}
-	return c.PostFormContext(ctx, tradeClosePath, map[string]string{"merchantNo": c.MerchantNo, "orderId": orderID, "uniqueOrderNo": uniqueOrderNo})
-}
-
-// CloseAggregate uses only the aggregate endpoint. Query the original order afterwards.
-func (c *Client) CloseAggregate(ctx context.Context, orderID string) (json.RawMessage, error) {
-	if c == nil {
-		return nil, ErrConfig
-	}
-	if !orderIDPattern.MatchString(orderID) {
-		return nil, ErrInput
-	}
-	return c.PostFormContext(ctx, aggregateClosePath, map[string]string{"merchantNo": c.MerchantNo, "orderId": orderID})
-}
-
 // RefundRequest 保留原支付标识与独立退款请求号。Amount 为保留两位小数的元金额。
 type RefundRequest struct {
 	OrderID, UniqueOrderNo, RefundRequestID, Amount, Reason, NotifyURL string
