@@ -2,11 +2,8 @@ package huiju
 
 import (
 	"context"
-	"reflect"
 	"regexp"
 	"strings"
-
-	"github.com/go-pay/gopay/internal/paywire"
 )
 
 // 网银产品 API V1.15 §4。产品文档版本和报文版本分别维护。
@@ -72,10 +69,6 @@ func (c *FastpayClient) NetbankPrePayParams(req NetbankPrePayReq) (*NetbankPrePa
 	params, err := c.seal(c.context(), MethodNetbankPrePay, "1.0", biz, nil)
 	if err != nil {
 		return nil, err
-	}
-	var data map[string]any
-	if paywire.DecodeObject([]byte(params["data"]), maxGatewayBody, &data) != nil || !reflect.DeepEqual(data, biz) || len(params) != 7 || params["sec_key"] != "" {
-		return nil, ErrIdentity
 	}
 	return &NetbankPrePayResult{GatewayURL: c.baseURL + fastpayPathNetpay, Params: params}, nil
 }

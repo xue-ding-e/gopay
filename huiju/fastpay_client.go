@@ -229,6 +229,9 @@ func (c *FastpayClient) DoRequestContext(ctx context.Context, path, method, vers
 		return nil, ErrInput
 	}
 	if secKeyPlain != "" {
+		if checkPrivateFields(method, bizData, true) != nil {
+			return nil, ErrInput
+		}
 		if c.security != nil {
 			return nil, ErrInput
 		}
@@ -285,6 +288,9 @@ func (c *FastpayClient) seal(ctx context.Context, method, version string, biz ma
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if err := checkSealedData(params, biz, sensitive); err != nil {
+		return nil, err
 	}
 	return params, nil
 }
@@ -391,7 +397,7 @@ func (c *FastpayClient) verified(ctx context.Context, raw []byte) (*FastpayResp,
 	if params["mch_no"] != c.MchNo || params["sign_type"] != c.signatureType() || params["sign"] == "" || params["biz_code"] == "" {
 		return nil, ErrIdentity
 	}
-	if err := c.keyService().VerifyFastpay(ctx, params); err != nil {
+	if err := c.keyService().VerifyFastpay(ctx, maps.Clone(params)); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

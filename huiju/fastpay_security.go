@@ -151,7 +151,7 @@ func (c *FastpayClient) DecryptFields(ctx context.Context, wire []byte, fields .
 
 func validateProduct(method string, data map[string]any, private map[string]string) error {
 	// 顶层加密接口不能安全处理批量付款的嵌套收款字段。
-	if method == MethodBatchRemit {
+	if method == MethodBatchRemit || checkPrivateFields(method, data, false) != nil {
 		return ErrInput
 	}
 	text := func(k string) string { v, _ := data[k].(string); return v }
@@ -205,6 +205,14 @@ func validateProduct(method string, data map[string]any, private map[string]stri
 	}
 	var keys string
 	switch method {
+	case MethodRemitQuery:
+		keys = "merchant_order_no"
+	case MethodRemit:
+		keys = "merchant_order_no product_code receiver_account_type paid_amount paid_desc paid_use is_checked receiver_account_no receiver_name"
+	case MethodFaceApply:
+		keys = "mch_order_no name id_no return_url"
+	case MethodFaceQuery:
+		keys = "mch_order_no"
 	case MethodDirectPaySms:
 		keys = "mch_order_no order_amount mch_req_time order_desc callback_url payer_name id_type id_no bank_card_no mobile_no"
 	case MethodDirectSmsPay, MethodAgreementSmsPay:
