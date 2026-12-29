@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"unicode/utf8"
 )
 
 const (
@@ -18,6 +17,7 @@ const (
 // RemitRequest uses the net amount in yuan. The account and name are sealed
 // by the configured key service. Review is explicitly required.
 type RemitRequest struct {
+	ProductCode, FirstProductCode                                     string
 	OrderNo, Amount                                                   string
 	AccountNo                                                         string `json:"-"`
 	Name                                                              string `json:"-"`
@@ -45,15 +45,12 @@ func (e *RemitError) Error() string { return "joinpay: remit request not confirm
 func ValidateRemit(request RemitRequest) error { return request.validate() }
 
 func (r RemitRequest) validate() error {
-	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !requestAmount.MatchString(r.Amount) || len(r.Amount) > 13 || aggregateCents(r.Amount) == "" || r.AccountNo == "" || r.Name == "" {
+	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !validRemitAmount(r.Amount) ||
+		!validRemitProduct(r.ProductCode, r.FirstProductCode) || !remitText(r.TradeMerchant, 15, false) {
 		return ErrInput
 	}
-	if r.AccountType != "201" && r.AccountType != "204" || r.AccountType == "204" && r.Branch == "" || len(r.Branch) > 15 || r.Description == "" || utf8.RuneCountInString(r.Description) > 30 {
-		return ErrInput
-	}
-	switch r.Use {
-	case "201", "202", "203", "204", "205", "206", "207", "208", "209", "210", "211":
-	default:
+	if r.AccountType != "201" && r.AccountType != "204" || !remitText(r.Branch, 15, r.AccountType == "204") ||
+		!remitText(r.AccountNo, 0, true) || !remitText(r.Name, 0, true) || !remitText(r.Description, 30, true) || !validRemitUse(r.Use) {
 		return ErrInput
 	}
 	if r.CallbackURL != "" {
@@ -70,10 +67,11 @@ func (c *FastpayClient) SubmitRemit(ctx context.Context, x RemitRequest) (*Remit
 	if err := x.validate(); err != nil {
 		return nil, err
 	}
-	data := map[string]any{"merchant_order_no": x.OrderNo, "product_code": ProductCodeDailyOrder, "receiver_account_type": x.AccountType,
+	data := map[string]any{"merchant_order_no": x.OrderNo, "product_code": remitProduct(x.ProductCode), "receiver_account_type": x.AccountType,
 		"paid_amount": x.Amount, "is_checked": "201", "paid_desc": x.Description, "paid_use": x.Use}
 	putIf(data, "trade_merchant_no", x.TradeMerchant)
 	putIf(data, "callback_url", x.CallbackURL)
+	putIf(data, "first_product_code", x.FirstProductCode)
 	putIf(data, "receiver_bank_channel_no", x.Branch)
 	r, err := c.protected(ctx, remitPath, MethodRemit, "2.0", data, map[string]string{"receiver_name": x.Name, "receiver_account_no": x.AccountNo})
 	if err != nil {

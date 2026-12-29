@@ -22,8 +22,8 @@ var batchRemitOrder = aggregateOrder
 type BatchRemitDetail struct {
 	TradeMerchantNo       string
 	MerchantOrderNo       string
-	ReceiverAccountNo     string
-	ReceiverName          string
+	ReceiverAccountNo     string `json:"-"`
+	ReceiverName          string `json:"-"`
 	ReceiverAccountType   string
 	ReceiverBankChannelNo string
 	PaidAmount            string
@@ -34,6 +34,7 @@ type BatchRemitDetail struct {
 
 // BatchRemitRequest describes one immutable batch submission.
 type BatchRemitRequest struct {
+	ProductCode      string
 	MerchantBatchNo  string
 	CallbackURL      string
 	FirstProductCode string
@@ -77,6 +78,9 @@ type BatchRemitResult struct {
 	Details         []BatchRemitDetailResult `json:"details"`
 }
 
+// ValidateBatchRemit 在签名和发送前检查批次、产品、收款人和金额。
+func ValidateBatchRemit(r BatchRemitRequest) error { return r.validate() }
+
 func (r BatchRemitRequest) validate() error {
 	if !batchRemitOrder.MatchString(r.MerchantBatchNo) || len(r.MerchantBatchNo) > 30 || len(r.Details) == 0 || len(r.Details) > 200 {
 		return ErrInput
@@ -84,7 +88,7 @@ func (r BatchRemitRequest) validate() error {
 	if r.CallbackURL != "" && (utf8.RuneCountInString(r.CallbackURL) > 140 || !validOrderURL(r.CallbackURL)) {
 		return ErrInput
 	}
-	if r.FirstProductCode != "" && r.FirstProductCode != ProductCodeDailyOrder && r.FirstProductCode != ProductCodeMatEndowmentOrder {
+	if !validRemitProduct(r.ProductCode, r.FirstProductCode) {
 		return ErrInput
 	}
 	seen := make(map[string]struct{}, len(r.Details))
@@ -101,26 +105,16 @@ func (r BatchRemitRequest) validate() error {
 }
 
 func (d BatchRemitDetail) validate() error {
-	whole, _, _ := strings.Cut(d.PaidAmount, ".")
-	if !batchRemitOrder.MatchString(d.MerchantOrderNo) || len(d.MerchantOrderNo) > 30 || d.ReceiverAccountNo == "" || d.ReceiverName == "" || !requestAmount.MatchString(d.PaidAmount) || len(whole) > 10 || aggregateCents(d.PaidAmount) == "" {
+	if !remitDetailOrder.MatchString(d.MerchantOrderNo) || !remitText(d.ReceiverAccountNo, 0, true) || !remitText(d.ReceiverName, 0, true) || !validRemitAmount(d.PaidAmount) {
 		return ErrInput
 	}
-	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || d.ReceiverAccountType == "204" && d.ReceiverBankChannelNo == "" {
+	if d.ReceiverAccountType != "201" && d.ReceiverAccountType != "204" || !remitText(d.ReceiverBankChannelNo, 15, d.ReceiverAccountType == "204") {
 		return ErrInput
 	}
-	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || d.PaidDesc == "" || utf8.RuneCountInString(d.PaidDesc) > 30 || len(d.TradeMerchantNo) > 15 || len(d.ReceiverBankChannelNo) > 15 {
+	if d.IsChecked != "201" && d.IsChecked != "202" || !validRemitUse(d.PaidUse) || !remitText(d.PaidDesc, 30, true) || !remitText(d.TradeMerchantNo, 15, false) {
 		return ErrInput
 	}
 	return nil
-}
-
-func validRemitUse(value string) bool {
-	switch value {
-	case "201", "202", "203", "204", "205", "206", "207", "208", "209", "210", "211":
-		return true
-	default:
-		return false
-	}
 }
 
 // SubmitBatchRemit submits a V2.0 batch. It requires local RSA/AES keys
@@ -226,7 +220,7 @@ func (c *FastpayClient) batchRemitData(req BatchRemitRequest, key string) (map[s
 		putIf(item, "receiver_bank_channel_no", d.ReceiverBankChannelNo)
 		details = append(details, item)
 	}
-	data := map[string]any{"product_code": ProductCodeDailyOrder, "merchant_batch_no": req.MerchantBatchNo, "details": details}
+	data := map[string]any{"product_code": remitProduct(req.ProductCode), "merchant_batch_no": req.MerchantBatchNo, "details": details}
 	putIf(data, "callback_url", req.CallbackURL)
 	putIf(data, "first_product_code", req.FirstProductCode)
 	return data, nil

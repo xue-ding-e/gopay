@@ -179,6 +179,17 @@ SDK 会验证响应签名和商户、订单或批次。返回的原始字节可�
 
 ## 委托付款 V2.0.1
 
+根据 PDF 第 12–13、18–19、37–38 页，`RemitRequest` 和 `BatchRemitRequest` 可通过 `ProductCode` 选择付款产品。`ValidateRemit` 与 `ValidateBatchRemit` 不发起网络请求。交易金额为元字符串，正数、整数部分最多十位、固定两位小数。单笔请求号和批次号允许下划线，批内订单号限字母和数字，最长均为 30 位。批量请求的普通 JSON 序列化会省略明文收款账户和姓名，保存原始指令时应由接入方在受控系统单独保管。
+
+| 产品 | GoPay 常量 | 约束 |
+| --- | --- | --- |
+| P | `ProductCodeOrdinaryOrder` | 结算账户余额，工作日 8:30–17:30 |
+| Z | `ProductCodeDailyOrder` | 默认值，结算账户余额，全天 |
+| R | `ProductCodeMatEndowmentOrder` | 收款账户余额，全天 |
+| 组合付 | `ProductCodeComposeOrder` | 必须用 `FirstProductCode` 指定 Z 或 R，余额不足时按协议切换 |
+
+普通产品不传 `FirstProductCode`。单笔提交固定 `is_checked=201`，批量请求逐笔指定是否复核。产品可用时间及余额仍以签约账户为准。
+
 此版走 `/remit`，报文版本为 `2.0`。用 `FastpayClient.SubmitRemit(ctx, instruction)` 提交一次，`201` 仅表示受理。`QueryRemit` 和 `VerifyRemitNotify` 均传入已冻结的同一份指令。查单请求只发送原订单标识和可选报备商户号。终态核对加密收款人、卡号、金额和平台流水，不把明文带回结果。通过 `WithTransport` 为此产品设置独立网络出口，不允许失败后换出口补发。调用示例见 [remit_test.go](../huiju/remit_test.go)。
 
 批量委托付款使用 `SubmitBatchRemit`、`QueryBatchRemit` 和 `VerifyBatchRemitNotify`。`details` 最多 200 条，批量提交同步应答的 `201` 只表示批次已受理。SDK 会把原始请求的笔数和金额与受理应答绑定，并在查询或通知中核对受理汇总、成功/失败/处理中汇总和逐笔明细。批量明细包含收款账户和收款人加密字段，因此批量提交要求本地 RSA/AES 客户端，远程 `FastpaySecurity` 客户端会明确拒绝该能力。
