@@ -125,6 +125,22 @@ go run ./cmd/gopay huiju aggregate-query \
 
 The CLI only returns a whitelist of authenticated evidence fields. It does not print the provider response body or signing key.
 
+### 汇聚委托付款
+
+Single-remit submit and query use the frozen original order and receiver fields. Submit is dry-run by default.
+
+```bash
+go run ./cmd/gopay huiju remit-submit \
+  --merchant-no MERCHANT_NO \
+  --order-no TEST_REMIT_001 \
+  --amount 0.01 \
+  --account-no RECEIVER_ACCOUNT \
+  --name test \
+  --description test
+```
+
+Live remit submit requires `--live --confirm LIVE` plus the merchant private key and platform public key files. Query requires `--live` and the same frozen receiver and amount fields. The CLI does not expose the receiver account in its JSON result.
+
 ### 汇付
 
 `huifu request` accepts one JSON object and an explicit operation. Dry-run reads and validates the object without keys or network access. Query is the only read-only operation. `submit`, `refund`, and `close` require `--live --confirm LIVE`.

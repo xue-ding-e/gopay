@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/go-pay/gopay/huifu"
+	"github.com/go-pay/gopay/huiju"
 	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi"
 )
@@ -315,4 +316,97 @@ func parseRSAPublicKey(raw string) (*rsa.PublicKey, error) {
 		}
 	}
 	return nil, errors.New("public key is not a supported RSA key")
+}
+
+type remitOptions struct {
+	merchantNo          string
+	merchantPrivateFile string
+	platformPublicFile  string
+	baseURL             string
+	orderNo             string
+	amount              string
+	accountNo           string
+	name                string
+	accountType         string
+	branch              string
+	description         string
+	use                 string
+	callbackURL         string
+	tradeMerchant       string
+	live                bool
+	confirm             string
+	timeout             time.Duration
+}
+
+func (c *cli) huijuRemit(args []string, submit bool) error {
+	var opt remitOptions
+	flags := flag.NewFlagSet("gopay huiju remit", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&opt.merchantNo, "merchant-no", "", "merchant number")
+	flags.StringVar(&opt.merchantPrivateFile, "merchant-private-key-file", "", "merchant RSA private key file")
+	flags.StringVar(&opt.platformPublicFile, "platform-public-key-file", "", "JoinPay RSA public key file")
+	flags.StringVar(&opt.baseURL, "base-url", "", "JoinPay API origin")
+	flags.StringVar(&opt.orderNo, "order-no", "", "immutable merchant order number")
+	flags.StringVar(&opt.amount, "amount", "", "amount in yuan with two decimals")
+	flags.StringVar(&opt.accountNo, "account-no", "", "receiver account")
+	flags.StringVar(&opt.name, "name", "", "receiver name")
+	flags.StringVar(&opt.accountType, "account-type", "201", "201 private or 204 corporate")
+	flags.StringVar(&opt.branch, "branch", "", "corporate bank branch code")
+	flags.StringVar(&opt.description, "description", "", "remit description")
+	flags.StringVar(&opt.use, "use", "204", "remit use code")
+	flags.StringVar(&opt.callbackURL, "callback-url", "", "HTTPS callback URL")
+	flags.StringVar(&opt.tradeMerchant, "trade-merchant-no", "", "registered trade merchant")
+	flags.BoolVar(&opt.live, "live", false, "allow one real network operation")
+	flags.StringVar(&opt.confirm, "confirm", "", "must equal LIVE for a financial submit")
+	flags.DurationVar(&opt.timeout, "timeout", 30*time.Second, "operation timeout")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("unexpected positional arguments")
+	}
+	if opt.merchantNo == "" || opt.orderNo == "" {
+		return errors.New("--merchant-no and --order-no are required")
+	}
+	request := huiju.RemitRequest{OrderNo: opt.orderNo, Amount: opt.amount, AccountNo: opt.accountNo, Name: opt.name, AccountType: opt.accountType, Branch: opt.branch, Description: opt.description, Use: opt.use, CallbackURL: opt.callbackURL, TradeMerchant: opt.tradeMerchant}
+	if err := huiju.ValidateRemit(request); err != nil {
+		return fmt.Errorf("remit validation failed: %w", err)
+	}
+	if !submit && !opt.live {
+		return c.writeJSON(commandResult{Command: "huiju remit-query", Provider: "huiju", Mode: "dry-run", MerchantNo: opt.merchantNo, OrderNo: opt.orderNo, Amount: opt.amount, Accepted: true})
+	}
+	if submit && !opt.live {
+		return c.writeJSON(commandResult{Command: "huiju remit-submit", Provider: "huiju", Mode: "dry-run", MerchantNo: opt.merchantNo, RequestNo: opt.orderNo, Amount: opt.amount, Accepted: true})
+	}
+	if submit && opt.confirm != "LIVE" {
+		return errors.New("real Huiju remit requires --live --confirm LIVE")
+	}
+	privateKey, err := readSecretFile(opt.merchantPrivateFile, "GOPAY_HUIJU_MERCHANT_PRIVATE_KEY")
+	if err != nil {
+		return err
+	}
+	platformKey, err := readSecretFile(opt.platformPublicFile, "GOPAY_HUIJU_PLATFORM_PUBLIC_KEY")
+	if err != nil {
+		return err
+	}
+	client, err := huiju.NewFastpayClient(opt.merchantNo, privateKey, platformKey, opt.baseURL)
+	if err != nil {
+		return fmt.Errorf("create Huiju remit client: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, opt.timeout)
+	defer cancel()
+	var result *huiju.RemitResult
+	if submit {
+		result, err = client.SubmitRemit(ctx, request)
+	} else {
+		result, err = client.QueryRemit(ctx, request)
+	}
+	if err != nil {
+		return c.reportOperationError(commandResult{Command: "huiju remit", Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: opt.orderNo, Amount: opt.amount}, fmt.Errorf("Huiju remit is not confirmed: %w", err))
+	}
+	command := "huiju remit-query"
+	if submit {
+		command = "huiju remit-submit"
+	}
+	return c.writeJSON(commandResult{Command: command, Provider: "huiju", Mode: "live", Live: true, MerchantNo: opt.merchantNo, RequestNo: result.OrderNo, Amount: result.Amount.String(), Status: result.Status.String(), ReturnCode: result.ErrorCode, Accepted: result.Status == "201" || result.Status == "205"})
 }

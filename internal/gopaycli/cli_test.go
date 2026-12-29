@@ -95,6 +95,16 @@ func TestHuifuAndShouxinyiDryRunCommands(t *testing.T) {
 	}
 }
 
+func TestHuijuRemitDryRun(t *testing.T) {
+	result := runJSON(t, "huiju", "remit-submit", "--merchant-no", "MERCHANT", "--order-no", "ORDER", "--amount", "1.00", "--account-no", "ACCOUNT", "--name", "test", "--description", "test")
+	if result["command"] != "huiju remit-submit" || result["mode"] != "dry-run" || result["accepted"] != true {
+		t.Fatalf("unexpected Huiju remit plan %#v", result)
+	}
+	if strings.Contains(string(mustJSON(t, result)), "ACCOUNT") {
+		t.Fatal("Huiju dry-run exposed receiver account")
+	}
+}
+
 func mustJSON(t *testing.T, value any) []byte {
 	t.Helper()
 	b, err := json.Marshal(value)

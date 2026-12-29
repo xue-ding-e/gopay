@@ -137,6 +137,10 @@ func (c *cli) runHuiju(args []string) error {
 		return c.huijuAggregate(args[1:], false)
 	case "aggregate-prepay":
 		return c.huijuAggregate(args[1:], true)
+	case "remit-submit":
+		return c.huijuRemit(args[1:], true)
+	case "remit-query":
+		return c.huijuRemit(args[1:], false)
 	default:
 		return fmt.Errorf("unknown huiju command %q", args[0])
 	}
@@ -396,7 +400,7 @@ func selectEvidence(input map[string]string, keys ...string) map[string]string {
 }
 
 func (c *cli) writeHelp() error {
-	_, err := fmt.Fprintln(c.out, `{"name":"gopay","commands":["version","yeepay payout-validate","yeepay payout-submit","yeepay payout-query","huiju aggregate-query","huiju aggregate-prepay","huifu request","shouxinyi transfer-submit","shouxinyi transfer-query"],"safety":"network and financial commands are dry-run by default; live submits require --live --confirm LIVE"}`)
+	_, err := fmt.Fprintln(c.out, `{"name":"gopay","commands":["version","yeepay payout-validate","yeepay payout-submit","yeepay payout-query","huiju aggregate-query","huiju aggregate-prepay","huiju remit-submit","huiju remit-query","huifu request","shouxinyi transfer-submit","shouxinyi transfer-query"],"safety":"network and financial commands are dry-run by default; live submits require --live --confirm LIVE"}`)
 	return err
 }
 

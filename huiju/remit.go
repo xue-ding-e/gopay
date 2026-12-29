@@ -40,6 +40,10 @@ type RemitError struct{ ResponseCode, BusinessCode string }
 
 func (e *RemitError) Error() string { return "joinpay: remit request not confirmed" }
 
+// ValidateRemit validates one V2 remit instruction without signing or sending
+// a request. It is intended for offline tools and CI checks.
+func ValidateRemit(request RemitRequest) error { return request.validate() }
+
 func (r RemitRequest) validate() error {
 	if !aggregateOrder.MatchString(r.OrderNo) || len(r.OrderNo) > 30 || !requestAmount.MatchString(r.Amount) || len(r.Amount) > 13 || aggregateCents(r.Amount) == "" || r.AccountNo == "" || r.Name == "" {
 		return ErrInput
