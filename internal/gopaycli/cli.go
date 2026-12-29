@@ -122,7 +122,7 @@ func ExitCode(err error) int {
 func invalid(message string) error { return &commandError{2, message} }
 
 func commands() []command {
-	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), faceCommands(), huifuCommands(), shouxinyiCommands())
+	return slices.Concat(yeepayCommands(), huijuCommands(), fastpayCommands(), faceCommands(), agreementCommands(), huifuCommands(), shouxinyiCommands())
 }
 
 // Run 向标准输出写一份 JSON。错误不包含输入原文、密钥、上游报文或文件路径。

@@ -278,6 +278,19 @@ gopay huiju face-query --merchant-no DEMO --order-no FACE_01 --request-file ./fa
 
 `face-notify` 通过 `--request-file` 指定含核身流水的原申请文件，通过 `--notify-file` 指定收到的原始签名 JSON。浏览器回跳链接不能用于验签。申请文件和验证结果文件要分开保存，掌握文件不等于取得业务授权。详细时序见[核身手册](huiju_face.md)。
 
+### 汇聚网关签约与解约
+
+```sh
+gopay huiju agreement-gw-sign --merchant-no DEMO --order-no SIGN01 --return-url https://merchant.invalid/return --model POST --request-file ./identity.json --launch-file ./bank-launch.json
+gopay huiju agreement-query --merchant-no DEMO --order-no SIGN01 --operation sign --receipt-file ./agreement.json
+gopay huiju agreement-unsign --merchant-no DEMO --order-no END01 --request-time "2026-12-01 10:11:12" --request-file ./agreement.json
+gopay huiju agreement-query --merchant-no DEMO --order-no END01 --operation unsign
+```
+
+网关签约文件使用 `payer_name`、`id_type`、`id_no`、`bank_card_type` 和 `bank_code`。确认提交后，`--launch-file` 只保存 `REDIRECT` 地址或 `POST` 所需的地址与字段。用户完成银行侧操作后，查询 `--operation sign` 或接收 `agreement-notify`。只有成功签约并收到签约号时，`--receipt-file` 才会保存绑定商户、申请号和平台流水的凭据。该文件含支付凭据，限制读取权限并妥善保管。
+
+解约申请使用新的商户订单号。可以使用上述凭据文件，或在私有输入里只提供 `sign_no` 或 `bank_card_no` 之一。解约提交受理后，用解约订单号查询 `--operation unsign`，不能用签约成功代替解约成功。
+
 ### 汇聚快捷支付和网银
 
 #### 网银签名表单
@@ -386,6 +399,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 | --- | --- | --- |
 | `yeepay order-notify`、`refund-notify`、`payout-notify` | 原始 YOP 表单 | 原商户及父商户，支付号、退款号或付款请求号，元金额 |
 | `huiju aggregate-notify`、`refund-notify` | 原始表单、查询串或 JSON | 原订单、金额、产品或退款号及协议版本 |
+| `huiju agreement-notify` | 原始 JSON 加原商户签约号和 `--transaction` | 核对原始网关申请流水，成功后可用 `--receipt-file` 私密保存签约号 |
 | `huiju face-notify` | 原申请文件与 `--notify-file` 后台通知 | 原商户、申请单号、核身流水、认证状态与使用状态 |
 | `huiju fastpay-notify`、`netbank-notify` | 原始签名 JSON | 原单和金额。快捷支付另核对可选 `--trade-merchant-no`，网银要求 `--product NET_B2C` 或 `NET_B2B` |
 | `huiju fastpay-refund-notify`、`netbank-refund-notify` | 原始签名 JSON | 退款号、金额、终态和可选的退款流水、资金账户 |
