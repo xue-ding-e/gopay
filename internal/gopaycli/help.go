@@ -189,6 +189,8 @@ func (h *commandHelp) describe(provider string) {
 		add("--transaction 是平台支付单号，--refund-transaction 是平台退款单号。")
 	case "huiju legacy-close":
 		add("使用 V1.2 附录列出的原支付产品码。签名应答不回显原单，请按原支付协议查证。")
+	case "huiju legacy-payout-query", "huiju legacy-payout-notify":
+		add("仅限 104/105 旧代付。商户订单号为 12 至 25 位字母数字。214 为未查到，保留原号继续查证。")
 	case "huiju refund-submit":
 		add("默认 2.4，--version 2.3 必须提供 --notify-url。指定 --refunded-amount 时还需 --original-amount。")
 	case "huiju refund-query", "huiju refund-notify":

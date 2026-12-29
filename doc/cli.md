@@ -223,6 +223,20 @@ gopay yeepay payout-query --profile ./yeepay.json --request-no OUT_01 --amount 0
 
 `payout-validate` 仅校验，真正提交的确认摘要由 `payout-submit` 的离线计划提供。付款查询核对的是申请付款金额。若银行后续冲退，`isReversed=true` 优先于曾经的 `SUCCESS`，结果标记为 `reversed`。
 
+### 汇聚旧单笔代付查证
+
+示例文件 `legacy-payout.json`
+
+```json
+{"tradeMerchantNo":"SHOP","receiverAccountNoEnc":"DEMO_ACCOUNT","receiverNameEnc":"DEMO_HOLDER"}
+```
+
+```sh
+gopay huiju legacy-payout-query --merchant-no DEMO --order-no DEMOORDER001 --amount 1.20 --request-file ./legacy-payout.json
+```
+
+仅适用于旧 104/105 代付。原指令有报备商户时用相同的 `tradeMerchantNo`，已知平台流水时加 `--transaction`。收款资料只用于本地比对，联网查询不发送这些字段。平台返回 214 时保留为未确认，不重发付款。通知与回写方式见[旧代付手册](huiju_legacy_payout.md)。
+
 ### 汇聚账户余额
 
 ```sh
@@ -621,6 +635,7 @@ gopay huifu request --operation query --path /v3/trade/payment/scanpay/query --s
 
 | 命令 | `--request-file` 与原始资料 | 本地核对 |
 | --- | --- | --- |
+| `huiju legacy-payout-notify` | 旧代付原收款资料，另用 `--notify-file` 指定 104 号通知的原始 JSON | 商户、报备号、订单、平台流水、收款人和金额。验签命令不自动发送接收应答 |
 | `huifu settlement-notify` | JSON 或 `--format form`，只需汇付平台公钥 | 原产品、商户、日期、流水、金额、消息类型和退汇状态。平台未返回商户时必须有匹配的原平台出金号 |
 | `huifu quickpay-sms-notify`、`quickpay-notify` | 原始签名 JSON 或 `--format form`，另用 `--sms-file` 传原申请回执 | 平台公钥、商户、日期、流水、订单类型、金额。`--transaction` 按命令分别使用短信或支付流水 |
 | `shouxinyi withdraw-notify` | 原始提现通知 JSON 和单独的 `encryptKey` 头值 | 原请求号、提现金额、可选的 `--transaction`、`--received-fen` 和 `--account-file`，只接受 `SUCCESS` 或 `FAIL` 终态 |

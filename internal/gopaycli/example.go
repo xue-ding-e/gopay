@@ -33,6 +33,10 @@ func (h *commandHelp) example(cmd command) {
 	for _, k := range inputs {
 		v := demoArguments[k]
 		switch k {
+		case "order-no":
+			if strings.HasPrefix(cmd.name, "huiju legacy-payout-") {
+				v = "DEMOORDER001"
+			}
 		case "product":
 			if strings.HasPrefix(cmd.name, "huiju netbank-") {
 				v = "NET_B2C"
@@ -67,6 +71,8 @@ func (h *commandHelp) example(cmd command) {
 func exampleBody(command string) json.RawMessage {
 	var s string
 	switch command {
+	case "huiju legacy-payout-query", "huiju legacy-payout-notify":
+		s = `{"receiverAccountNoEnc":"DEMO_ACCOUNT","receiverNameEnc":"DEMO_HOLDER"}`
 	case "huifu encashment-submit":
 		s = `{"token_no":"DEMO_CARD"}`
 	case "huifu surrogate-submit":

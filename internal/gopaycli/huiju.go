@@ -9,12 +9,15 @@ import (
 
 func huijuCommands() []command {
 	const balance = "merchant-no api-key-file sign-type"
+	const legacyPayout = balance + " order-no amount transaction request-file"
 	const batch = "merchant-no batch-no amount request-file sign-type product first-product" + keyFlags
 	const auth = "merchant-no api-key-file sign-type" + keyFlags
 	const order = auth + " order-no amount"
 	const refund = auth + " refund-no amount version"
 	const remit = "merchant-no order-no amount request-file sign-type product first-product" + keyFlags
 	return []command{
+		{"huiju legacy-payout-query", query, "按原收款资料核对汇聚旧单笔代付，105 号接口", legacyPayout, prepareLegacyPayout},
+		{"huiju legacy-payout-notify", verify, "验证旧单笔代付 104 号通知与原账户和金额", legacyPayout + " notify-file", prepareLegacyPayout},
 		{"huiju aggregate-prepay", submit, "聚合预支付，按产品保存调起参数", order + " product product-name product-desc trade-merchant-no notify-url request-file launch-file", prepareAggregate},
 		{"huiju aggregate-query", query, "查原支付订单并核对金额及可选产品", order + " product transaction", prepareAggregate},
 		{"huiju aggregate-notify", verify, "按 2.6 验签聚合支付原始通知", order + " product transaction request-file", prepareAggregate},
