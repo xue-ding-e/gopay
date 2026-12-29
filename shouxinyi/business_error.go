@@ -10,6 +10,7 @@ import (
 // BusinessError is a documented ERROR response, not a verified payment or refund terminal result.
 // Error responses may omit hmac; successful responses still require a valid provider signature.
 type BusinessError struct {
+	Verified   bool   `json:"verified"`
 	Code       string `json:"code"`
 	Message    string `json:"message"`
 	MerchantID string `json:"merchantId"`
@@ -40,10 +41,10 @@ func businessResponseError(data, merchantID, partnerID, requestID string) error 
 		return errors.New("首信易异常响应订单号不一致")
 	}
 	code := strings.TrimSpace(response.Code)
-	if code == "" {
+	if !errorCode.MatchString(code) || code != response.Code {
 		return errors.New("首信易异常响应缺少错误码")
 	}
 	// Provider descriptions and causes may contain submitted personal or bank
 	// fields. Keep only the documented code in the public error string.
-	return &BusinessError{Code: code, Message: "渠道返回业务异常", MerchantID: response.MerchantID, RequestID: response.RequestID}
+	return &BusinessError{Verified: response.Hmac != "", Code: code, Message: "渠道返回业务异常", MerchantID: response.MerchantID, RequestID: response.RequestID}
 }

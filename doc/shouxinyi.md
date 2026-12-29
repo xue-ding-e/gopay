@@ -20,7 +20,9 @@ client.SetHTTPClient(&http.Client{Timeout: 30 * time.Second})
 
 私钥和平台公钥以已经解析的 `*rsa.PrivateKey`、`*rsa.PublicKey` 传入。`baseURL` 可用于受控联调环境。生产环境应使用官方 HTTPS 地址，并保持证书校验开启。
 
-`NewClient` 和 `SetBaseURL` 会拒绝带查询串、片段、用户信息或路径穿越的网关地址。`ExecuteRequestContext` 只接受固定 API 路径。成功响应在 hmac 验证后还要绑定商户号和原请求号，跨商户、跨请求或重复 JSON 字段会被拒绝。平台 `ERROR` 报文可以按协议缺少 hmac，但公开错误只保留稳定业务码，不返回平台描述或 `cause` 原文。
+`NewClient` 拒绝带查询串、片段、用户信息或路径穿越的网关地址。旧版 `SetBaseURL` 接收非法非空地址后会阻止发送，直到改为有效地址。`ExecuteRequestContext` 只接受固定 API 路径。成功响应在 hmac 验证后绑定商户号和原请求号，拒绝跨商户、跨请求或重复 JSON 字段。平台 `ERROR` 报文可以按协议缺少 hmac，`BusinessError.Verified` 标记是否验签，未验签错误仅供诊断。
+
+需要拆分请求与响应时可分别调用 `BuildRequest(ctx, path, req)` 与 `VerifyResponse(body, encryptKey, requestID, dst)`。前者不发送网络请求，重用同一请求对象时会忽略旧签名，原对象保持不变。后者必须传入本地保存的请求号和响应中唯一的 `encryptKey` 值。仅成功时替换目标对象，遇到错误时不得读取先前的结果作为本次凭证。
 
 商户号和服务商号会进入 HTTP header，初始化和每次请求都会拒绝空白、控制字符、无效 UTF-8 和过长身份值。
 
@@ -31,9 +33,14 @@ pay := &shouxinyi.PayOrder{
     MerchantId:    merchantID,
     PartnerId:     partnerID,
     RequestId:     orderID,
-    OrderAmount:   "0.01",
+    OrderAmount:   "1", // 单位为分
     OrderCurrency: "CNY",
     NotifyUrl:     notifyURL,
+    CallbackUrl:   returnURL,
+    ClientIp:      clientIP,
+    ProductDetails: []shouxinyi.ProductDetail{
+        {Name: "商品", Quantity: 1, Amount: "1"},
+    },
 }
 var response shouxinyi.PayOrderBacks
 if err := client.ExecuteRequestContext(ctx, shouxinyi.Pay, pay, &response); err != nil {

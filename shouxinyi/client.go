@@ -1,24 +1,32 @@
+// Package shouxinyi 封装首信易支付的加密请求、签名响应和异步通知。
 package shouxinyi
 
 import (
 	"context"
 	"crypto/rsa"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
-	"time"
-	"unicode/utf8"
 
+	"github.com/go-pay/gopay"
 	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
-const maxResponseBody = 1 << 20
+const maxResponseBody = paywire.Limit
+
+// ErrIdentity 表示商户、服务商、请求号或金额与本次操作不符。
+var ErrIdentity = errors.New("首信易订单身份不一致")
+
+// ErrInput 表示请求格式或产品参数错误。
+var ErrInput = errors.New("首信易请求参数无效")
+
+var headerID = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+var errorCode = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 // HTTPError reports a failed gateway HTTP response without exposing its body.
 type HTTPError struct {
@@ -33,11 +41,9 @@ func (e *HTTPError) Error() string {
 }
 
 type Client struct {
-	// 基础配置
-	MerchantID string //商户号ID
-	PartnerID  string //
+	MerchantID string
+	PartnerID  string
 
-	// 证书相关
 	privateKey *rsa.PrivateKey
 	publicKey  *rsa.PublicKey
 	httpClient *http.Client
@@ -47,7 +53,7 @@ type Client struct {
 // SetHTTPClient configures transport before the client is used.
 func (c *Client) SetHTTPClient(client *http.Client) {
 	if c != nil && client != nil {
-		c.httpClient = shouxinyiHTTPClient(client)
+		c.httpClient = paywire.Client(client)
 	}
 }
 
@@ -57,29 +63,11 @@ func (c *Client) WithHTTPClient(client *http.Client) (*Client, error) {
 		return nil, errors.New("首信易HTTP客户端配置为空")
 	}
 	copyClient := *c
-	copyClient.httpClient = shouxinyiHTTPClient(client)
+	copyClient.httpClient = paywire.Client(client)
 	return &copyClient, nil
 }
 
-func shouxinyiHTTPClient(input *http.Client) *http.Client {
-	var client http.Client
-	if input != nil {
-		client = *input
-	}
-	if client.Timeout <= 0 || client.Timeout > 30*time.Second {
-		client.Timeout = 30 * time.Second
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &client
-}
-
-func (c *Client) transport() *http.Client {
-	if c.httpClient != nil {
-		return c.httpClient
-	}
-	return shouxinyiHTTPClient(nil)
-}
-
+// New 保留旧版初始化入口。新接入请调用 NewClient，在初始化时检查配置。
 func (c *Client) New(MerchantID, PartnerID string, privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey) {
 	c.MerchantID = MerchantID
 	c.PartnerID = PartnerID
@@ -93,9 +81,9 @@ func (c *Client) New(MerchantID, PartnerID string, privateKey *rsa.PrivateKey, p
 // NewClient is the idiomatic constructor for a configured 首信易 client.
 func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey, baseURL string) (*Client, error) {
 	if !validHeaderIdentity(merchantID, true) || !validHeaderIdentity(partnerID, false) {
-		return nil, errors.New("首信易商户号不能为空")
+		return nil, ErrInput
 	}
-	if privateKey == nil || publicKey == nil {
+	if !validKeys(privateKey, publicKey) || privateKey.Validate() != nil {
 		return nil, errors.New("首信易RSA密钥不能为空")
 	}
 	if strings.TrimSpace(baseURL) == "" {
@@ -110,9 +98,7 @@ func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicK
 		privateKey: privateKey,
 		publicKey:  publicKey,
 		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}},
+		httpClient: paywire.Client(nil),
 	}, nil
 }
 
@@ -120,7 +106,11 @@ func NewClient(merchantID, partnerID string, privateKey *rsa.PrivateKey, publicK
 // environment. Production should keep the official HTTPS origin.
 func (c *Client) SetBaseURL(baseURL string) {
 	baseURL = strings.TrimSpace(baseURL)
-	if c != nil && baseURL != "" && paywire.BaseURL(baseURL) {
+	if c != nil && baseURL != "" {
+		if !paywire.BaseURL(baseURL) {
+			c.baseURL = "invalid:"
+			return
+		}
 		c.baseURL = strings.TrimRight(baseURL, "/")
 	}
 }
@@ -143,213 +133,17 @@ func (c *Client) GetPublicKey() *rsa.PublicKey {
 	return c.publicKey
 }
 
-func (c *Client) signRequest(req Request) (hmac string, err error) {
-	// 序列化请求数据
-	orderData, err := json.Marshal(req)
-	if err != nil {
-		return
-	}
-
-	// 排序JSON字段
-	sortData, err := utils.GetMapSortJson(string(orderData))
-	if err != nil {
-		return
-	}
-
-	// 生成SHA1哈希
-	hm := utils.Sha1(sortData)
-	hmac, err = utils.Sign(hm, c.privateKey)
-	if err != nil {
-		return
-	}
-	return
+func validHeaderIdentity(value string, required bool) bool {
+	return !required && value == "" || headerID.MatchString(value)
 }
 
-// 发送HTTP请求
-func (c *Client) doProdPost(path string, req Request) (string, error) {
-	return c.doProdPostContext(context.Background(), path, req)
+func (c *Client) configured() bool {
+	return c != nil && validKeys(c.privateKey, c.publicKey) && validHeaderIdentity(c.MerchantID, true) && validHeaderIdentity(c.PartnerID, false)
 }
 
-func (c *Client) doProdPostContext(ctx context.Context, path string, req Request) (string, error) {
-	// 序列化请求数据
-	orderJson, err := json.Marshal(req)
-	if err != nil {
-		return "", fmt.Errorf("序列化请求失败: %v", err)
-	}
-
-	// 生成AES密钥
-	aesKeyValue, err := utils.GenerateRandomString(AesKeyLength)
-	if err != nil {
-		return "", fmt.Errorf("生成AES密钥失败: %w", err)
-	}
-
-	encryptKey, err := utils.PublicEncrypt(aesKeyValue, c.publicKey)
-	if err != nil {
-		return "", fmt.Errorf("公钥加密失败: %v", err)
-	}
-
-	// 使用AES加密请求数据
-	aesData, err := utils.AesECBEncrypt(string(orderJson), aesKeyValue)
-	if err != nil {
-		return "", fmt.Errorf("AES加密失败: %v", err)
-	}
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL()+path, strings.NewReader(aesData))
-	if err != nil {
-		return "", err
-	}
-
-	request.Header.Add("Content-Type", ContentType)
-	request.Header.Add("encryptKey", encryptKey)
-	request.Header.Add("merchantId", c.MerchantID)
-	request.Header.Add("requestId", req.ReqID())
-	request.Header.Add("partnerId", c.PartnerID)
-	resp, err := c.transport().Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", &HTTPError{StatusCode: resp.StatusCode, RequestID: req.ReqID(), Code: "HTTP_ERROR", Message: "gateway rejected request"}
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody+1))
-	if err != nil {
-		return "", fmt.Errorf("读取响应失败: %w", err)
-	}
-	if len(body) > maxResponseBody {
-		return "", errors.New("首信易响应超过1MiB限制")
-	}
-	responseEncryptKey := strings.TrimSpace(resp.Header.Get("encryptKey"))
-	if responseEncryptKey == "" {
-		return "", errors.New("首信易响应缺少encryptKey")
-	}
-	aesKey, err := utils.PrivateDecrypt(responseEncryptKey, c.privateKey)
-	if err != nil {
-		return "", fmt.Errorf("解密响应密钥失败: %w", err)
-	}
-	var wrapper struct {
-		ResponseBack
-		Error json.RawMessage `json:"error"`
-		Code  string          `json:"code"`
-	}
-	if err := paywire.DecodeObject(body, maxResponseBody, &wrapper); err != nil {
-		return "", fmt.Errorf("解析响应封装失败: %w", err)
-	}
-	if wrapper.Code != "" || (len(wrapper.Error) != 0 && string(wrapper.Error) != "null" && string(wrapper.Error) != `""`) {
-		return "", errors.New("首信易响应封装报告错误")
-	}
-	if wrapper.Data == "" {
-		return "", errors.New("首信易响应缺少data")
-	}
-	ret, err := decryptResponseData(wrapper.Data, aesKey)
-	if err != nil {
-		return "", fmt.Errorf("解密响应数据失败: %w", err)
-	}
-	return ret, nil
-}
-
-func decryptResponseData(data, key string) (plain string, err error) {
-	ciphertext, err := base64.StdEncoding.DecodeString(data)
-	if err != nil || len(ciphertext) == 0 || len(ciphertext)%16 != 0 {
-		return "", errors.New("响应AES密文无效")
-	}
-	defer func() {
-		if recover() != nil {
-			plain, err = "", errors.New("响应AES填充无效")
-		}
-	}()
-	return utils.AesECBDecrypt(data, key)
-}
-
-func (c *Client) verifyResponse(response, rhmac string) error {
-	if rhmac == "" {
-		return nil // 无签名时跳过验证
-	}
-
-	// 删除响应中的hmac字段
-	sortDelData, err := utils.GetDelJson(response, "hmac")
-	if err != nil {
-		return fmt.Errorf("删除hmac字段失败: %v", err)
-	}
-
-	signHm := utils.Sha1(sortDelData)
-	if err := utils.VerifySign(signHm, c.publicKey, rhmac); err != nil {
-		return fmt.Errorf("签名验证失败: %v", err)
-	}
-
-	return nil
-}
-
-// 通用响应处理函数
-func (c *Client) processResponse(responseData string, resPtr Response) error {
-	// 解析响应
-	if err := paywire.Object([]byte(responseData), maxResponseBody); err != nil {
-		return fmt.Errorf("解析响应失败: %w", err)
-	}
-	if err := json.Unmarshal([]byte(responseData), resPtr); err != nil {
-		return fmt.Errorf("解析响应失败: %v", err)
-	}
-
-	if err := c.verifyResponse(responseData, resPtr.GetHmac()); err != nil {
-		return fmt.Errorf("验证响应签名失败: %v", err)
-	}
-
-	return nil
-}
-
-// 通用请求处理函数
-func (c *Client) ExecuteRequest(apiPath string, req Request, resPtr Response) error {
-	return c.ExecuteRequestContext(context.Background(), apiPath, req, resPtr)
-}
-
-// ExecuteRequestContext sends a signed request and verifies the signed response.
-func (c *Client) ExecuteRequestContext(ctx context.Context, apiPath string, req Request, resPtr Response) error {
-	if c == nil || c.privateKey == nil || c.publicKey == nil || !validHeaderIdentity(c.MerchantID, true) || !validHeaderIdentity(c.PartnerID, false) {
-		return errors.New("首信易客户端或密钥未配置")
-	}
-	if ctx == nil || isNilValue(req) || isNilValue(resPtr) {
-		return errors.New("首信易请求参数为空")
-	}
-	if !paywire.Path(apiPath) {
-		return errors.New("首信易请求路径无效")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	// 生成签名
-	hmac, err := c.signRequest(req)
-	if err != nil {
-		return fmt.Errorf("签名失败: %v", err)
-	}
-
-	// 设置签名
-	req.SetHmac(hmac)
-
-	// 发送请求
-	responseData, err := c.doProdPostContext(ctx, apiPath, req)
-	if err != nil {
-		return err
-	}
-
-	// 处理响应
-	if err := c.processResponse(responseData, resPtr); err != nil {
-		return err
-	}
-	if strings.TrimSpace(resPtr.GetHmac()) == "" {
-		if err := businessResponseError(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
-			return err
-		}
-		return errors.New("首信易成功响应缺少签名")
-	}
-	if err := bindResponseIdentity(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
-		return err
-	}
-	// 官方异常协议的 ERROR 可以无 hmac；先保留业务错误，不把它误报成成功响应缺签。
-	// processResponse 已验证所有非空签名，因此带有无效签名的 ERROR 也不能通过。
-	if err := businessResponseError(responseData, c.MerchantID, c.PartnerID, req.ReqID()); err != nil {
-		return err
-	}
-	return nil
+func validKeys(privateKey *rsa.PrivateKey, publicKey *rsa.PublicKey) bool {
+	return privateKey != nil && privateKey.N != nil && privateKey.D != nil && len(privateKey.Primes) >= 2 &&
+		publicKey != nil && publicKey.N != nil && publicKey.N.Sign() > 0 && publicKey.E >= 3
 }
 
 func isNilValue(value any) bool {
@@ -359,36 +153,144 @@ func isNilValue(value any) bool {
 	switch v := reflect.ValueOf(value); v.Kind() {
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
 		return v.IsNil()
-	default:
-		return false
 	}
+	return false
 }
 
-func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
-	var response struct {
-		MerchantID string `json:"merchantId"`
-		PartnerID  string `json:"partnerId"`
-		RequestID  string `json:"requestId"`
-		Status     string `json:"status"`
+// BuildRequest 生成一次完整加密请求，不修改调用方对象，不发起网络调用。
+func (c *Client) BuildRequest(ctx context.Context, path string, req Request) (*http.Request, error) {
+	if !c.configured() || ctx == nil || isNilValue(req) {
+		return nil, ErrInput
 	}
-	if err := paywire.DecodeObject([]byte(raw), maxResponseBody, &response); err != nil {
-		return fmt.Errorf("首信易响应身份解析失败: %w", err)
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if response.MerchantID != merchantID || response.PartnerID != "" && response.PartnerID != partnerID {
-		return errors.New("首信易响应商户身份不一致")
+	if !paywire.Path(path) || !paywire.BaseURL(c.BaseURL()) {
+		return nil, paywire.ErrEndpoint
 	}
-	if response.RequestID != "" && response.RequestID != requestID {
-		return errors.New("首信易响应订单号不一致")
+	id := req.ReqID()
+	if !validHeaderIdentity(id, true) || len(id) > 50 {
+		return nil, ErrInput
 	}
-	if response.Status != TransferStatusError && response.RequestID == "" {
-		return errors.New("首信易成功响应缺少requestId")
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return nil, ErrInput
 	}
+	var fields map[string]json.RawMessage
+	if paywire.DecodeObject(raw, maxResponseBody, &fields) != nil || !validWireNames(fields) {
+		return nil, ErrInput
+	}
+	var identity struct{ MerchantID, PartnerID, RequestID string }
+	if json.Unmarshal(raw, &identity) != nil || identity.RequestID != id ||
+		(fields["merchantId"] != nil && identity.MerchantID != c.MerchantID) ||
+		(fields["partnerId"] != nil && identity.PartnerID != c.PartnerID) {
+		return nil, ErrIdentity
+	}
+	// 先冻结序列化结果，再排除旧 hmac。签名和加密使用这同一份字段。
+	signature, err := c.signJSON(raw)
+	if err != nil {
+		return nil, gopay.SignatureErr
+	}
+	fields["hmac"], err = json.Marshal(signature)
+	if err != nil {
+		return nil, gopay.SignatureErr
+	}
+	plain, err := json.Marshal(fields)
+	if err != nil || len(plain) > maxResponseBody {
+		return nil, ErrInput
+	}
+	key, err := utils.GenerateRandomString(AesKeyLength)
+	if err != nil {
+		return nil, gopay.SignatureErr
+	}
+	encryptedKey, err := utils.PublicEncrypt(key, c.publicKey)
+	if err != nil {
+		return nil, gopay.SignatureErr
+	}
+	encryptedBody, err := utils.AesECBEncrypt(string(plain), key)
+	if err != nil {
+		return nil, gopay.SignatureErr
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL()+path, strings.NewReader(encryptedBody))
+	if err != nil {
+		return nil, paywire.ErrEndpoint
+	}
+	r.Header.Set("Content-Type", ContentType)
+	r.Header.Set("encryptKey", encryptedKey)
+	r.Header.Set("merchantId", c.MerchantID)
+	r.Header.Set("requestId", id)
+	if c.PartnerID != "" {
+		r.Header.Set("partnerId", c.PartnerID)
+	}
+	return r, nil
+}
+
+// ExecuteRequest 保留无 context 的请求入口。
+func (c *Client) ExecuteRequest(path string, req Request, dst Response) error {
+	return c.ExecuteRequestContext(context.Background(), path, req, dst)
+}
+
+// ExecuteRequestContext 发送一次请求。只把验签和身份核对通过的数据交给调用方。
+func (c *Client) ExecuteRequestContext(ctx context.Context, path string, req Request, dst Response) error {
+	if isNilValue(dst) || reflect.ValueOf(dst).Kind() != reflect.Pointer {
+		return ErrInput
+	}
+	r, err := c.BuildRequest(ctx, path, req)
+	if err != nil {
+		return err
+	}
+	id := r.Header.Get("requestId")
+	status, header, body, err := paywire.Do(c.httpClient, r, maxResponseBody)
+	if errors.Is(err, paywire.ErrTooLarge) {
+		return fmt.Errorf("首信易响应超过1MiB限制: %w", err)
+	}
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return &HTTPError{StatusCode: status, RequestID: id, Code: "HTTP_ERROR", Message: "gateway rejected request"}
+	}
+	if len(header.Values("encryptKey")) != 1 {
+		return errors.New("首信易响应缺少encryptKey或包含重复值")
+	}
+	return c.VerifyResponse(body, header.Get("encryptKey"), id, dst)
+}
+
+// VerifyResponse 解密并验证原始同步响应。ERROR 可缺签，只作为诊断错误返回。
+func (c *Client) VerifyResponse(body []byte, encryptKey, requestID string, dst Response) error {
+	if !c.configured() || !validHeaderIdentity(requestID, true) || isNilValue(dst) || reflect.ValueOf(dst).Kind() != reflect.Pointer {
+		return ErrInput
+	}
+	raw, err := c.openEnvelope(body, encryptKey)
+	if err != nil {
+		return err
+	}
+	if err = c.authenticate(raw, true); err != nil {
+		return err
+	}
+	if err = businessResponseError(string(raw), c.MerchantID, c.PartnerID, requestID); err != nil {
+		return err
+	}
+	if err = bindResponseIdentity(string(raw), c.MerchantID, c.PartnerID, requestID); err != nil {
+		return err
+	}
+	// 解到新对象中，防止复用 dst 时残留上次响应中的可选字段。
+	target := reflect.ValueOf(dst).Elem()
+	next := reflect.New(target.Type())
+	if err := json.Unmarshal(raw, next.Interface()); err != nil {
+		return paywire.ErrMessage
+	}
+	target.Set(next.Elem())
 	return nil
 }
 
-func validHeaderIdentity(value string, required bool) bool {
-	if !utf8.ValidString(value) || value != strings.TrimSpace(value) || strings.ContainsAny(value, "\x00\r\n") || len(value) > 128 {
-		return false
+func bindResponseIdentity(raw, merchantID, partnerID, requestID string) error {
+	var response struct{ MerchantID, PartnerID, RequestID, Status string }
+	if err := paywire.DecodeObject([]byte(raw), maxResponseBody, &response); err != nil {
+		return err
 	}
-	return required && value != "" || !required
+	if response.MerchantID != merchantID || response.PartnerID != "" && response.PartnerID != partnerID || response.RequestID != requestID || response.Status == "" {
+		return ErrIdentity
+	}
+	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
@@ -97,7 +98,7 @@ func TestNewClientUsesConfiguredBaseURLAndDoesNotMutateTransferInput(t *testing.
 	client.SetHTTPClient(&http.Client{Transport: shouxinyiRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("fixture stop")
 	})})
-	if _, err := client.SingleTransfer(request); err == nil || !strings.Contains(err.Error(), "fixture stop") {
+	if _, err := client.SingleTransfer(request); !errors.Is(err, paywire.ErrTransport) || strings.Contains(err.Error(), "fixture stop") {
 		t.Fatalf("unexpected transfer error: %v", err)
 	}
 	if request.MerchantId != "" || request.PartnerId != "" {

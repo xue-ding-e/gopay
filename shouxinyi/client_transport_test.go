@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-pay/gopay/internal/paywire"
 	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
@@ -293,8 +294,7 @@ func TestExecuteRequestRejectsUnsafePath(t *testing.T) {
 
 func TestShouxinyiRejectsDuplicateResponseAndWrongIdentity(t *testing.T) {
 	client := &Client{MerchantID: "merchant", PartnerID: "partner"}
-	var response ResponseObject
-	if err := client.processResponse(`{"status":"SUCCESS","status":"FAILED"}`, &response); err == nil {
+	if err := client.authenticate([]byte(`{"status":"SUCCESS","status":"FAILED"}`), false); !errors.Is(err, paywire.ErrMessage) {
 		t.Fatal("duplicate response field was accepted")
 	}
 	if err := bindResponseIdentity(`{"status":"SUCCESS","merchantId":"other","requestId":"test-request"}`, "merchant", "partner", "test-request"); err == nil {

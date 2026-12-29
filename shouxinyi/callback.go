@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/shouxinyi/utils"
 )
 
 // CallbackEnvelope is the encrypted callback outer body.
@@ -54,41 +51,12 @@ func (c *Client) VerifyTransferCallback(body []byte, encryptKey string) (*Transf
 }
 
 func (c *Client) decryptAndVerifyCallback(body []byte, encryptKey string) ([]byte, error) {
-	if c == nil || c.privateKey == nil || c.publicKey == nil {
-		return nil, errors.New("首信易客户端或密钥未配置")
-	}
-	if strings.TrimSpace(encryptKey) == "" {
-		return nil, errors.New("首信易回调缺少encryptKey")
-	}
-	var envelope CallbackEnvelope
-	if err := paywire.DecodeObject(body, maxResponseBody, &envelope); err != nil {
-		return nil, fmt.Errorf("首信易回调外层JSON解析失败: %w", err)
-	}
-	if envelope.Data == "" {
-		return nil, errors.New("首信易回调缺少data")
-	}
-	aesKey, err := utils.PrivateDecrypt(encryptKey, c.privateKey)
+	raw, err := c.openEnvelope(body, encryptKey)
 	if err != nil {
-		return nil, fmt.Errorf("首信易回调AES密钥解密失败: %w", err)
+		return nil, err
 	}
-	plain, err := utils.AesECBDecrypt(envelope.Data, aesKey)
-	if err != nil {
-		return nil, fmt.Errorf("首信易回调数据解密失败: %w", err)
+	if err = c.authenticate(raw, false); err != nil {
+		return nil, err
 	}
-	var fields map[string]json.RawMessage
-	if err := paywire.DecodeObject([]byte(plain), maxResponseBody, &fields); err != nil {
-		return nil, fmt.Errorf("首信易回调明文JSON解析失败: %w", err)
-	}
-	var sign string
-	if err := json.Unmarshal(fields["hmac"], &sign); err != nil || strings.TrimSpace(sign) == "" {
-		return nil, errors.New("首信易回调缺少hmac")
-	}
-	sorted, err := utils.GetDelJson(plain, "hmac")
-	if err != nil {
-		return nil, fmt.Errorf("首信易回调签名原文构造失败: %w", err)
-	}
-	if err := utils.VerifySign(utils.Sha1(sorted), c.publicKey, sign); err != nil {
-		return nil, errors.New("首信易回调签名验证失败")
-	}
-	return []byte(plain), nil
+	return raw, nil
 }

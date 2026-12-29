@@ -11,7 +11,7 @@ import (
 )
 
 // 首信易「银行卡快捷支付(BANK_CARD-EXPRESS)」请求 = 统一收单 PayOrder + Payer 卡信息。
-// 验证带卡信息的 PayOrder 走 signRequest(Marshal→字段排序→SHA1→RSA私钥签名) 能签出，
+// 验证带卡信息的 PayOrder 走 signJSON(Marshal→字段排序→SHA1→RSA私钥签名) 能签出，
 // 且签名用公钥可验通过(往返一致)；篡改金额后验签必失败(签名确实保护金额+卡信息)。
 // CI 安全：测试内现生成 RSA 密钥，无需真商户证书(满足"无 key 也能跑通")。
 func TestShouxinyiCardPayOrderSignRoundTrip(t *testing.T) {
@@ -36,7 +36,11 @@ func TestShouxinyiCardPayOrderSignRoundTrip(t *testing.T) {
 		},
 	}
 
-	hmac, err := c.signRequest(order)
+	encoded, err := json.Marshal(order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hmac, err := c.signJSON(encoded)
 	if err != nil {
 		t.Fatalf("签名失败: %v", err)
 	}
@@ -44,7 +48,7 @@ func TestShouxinyiCardPayOrderSignRoundTrip(t *testing.T) {
 		t.Fatalf("签名结果为空")
 	}
 
-	// 复现签名数据并验签：Marshal → 排序(与 signRequest 同一 GetMapSortJson) → SHA1 → 公钥验签
+	// 复现签名数据并验签：Marshal → 排序(与 signJSON 同一 GetMapSortJson) → SHA1 → 公钥验签
 	raw, err := json.Marshal(order)
 	if err != nil {
 		t.Fatalf("序列化失败: %v", err)
