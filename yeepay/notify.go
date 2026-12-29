@@ -29,6 +29,13 @@ type PaymentNotification struct {
 type RefundNotification struct {
 	MerchantNo, ParentMerchantNo, OrderID, UniqueOrderNo, RefundRequestID, UniqueRefundNo, Status string
 	RefundAmount                                                                                  json.Number
+	RealRefundAmount                                                                              json.Number
+	CashRefundFee                                                                                 json.Number
+	ReturnMerchantFee                                                                             json.Number
+	SettleRefundAmount                                                                            json.Number
+	RefundSuccessDate                                                                             string
+	RefundRequestDate                                                                             string
+	BankRefundOrderNo                                                                             string
 }
 
 func (c *Client) DecryptNotify(envelope string) ([]byte, error) {
@@ -78,18 +85,43 @@ func (c *Client) notification(ctx context.Context, form []byte, dst any) error {
 	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, dst) != nil {
 		return paywire.ErrMessage
 	}
+	if !canonicalNoticeFields(fields) {
+		return paywire.ErrMessage
+	}
 	if _, payout := dst.(*PayoutResult); payout {
-		if fields["orderId"] != nil || fields["refundRequestId"] != nil || fields["requestNo"] == nil {
+		if fields["orderId"] != nil || fields["refundRequestId"] != nil || fields["refundAmount"] != nil || fields["requestNo"] == nil {
 			return ErrIdentity
 		}
 	} else {
 		_, refund := dst.(*RefundNotification)
-		if fields["orderId"] == nil || fields["requestNo"] != nil || (fields["refundRequestId"] != nil) != refund {
+		if fields["orderId"] == nil || fields["requestNo"] != nil || (fields["refundRequestId"] != nil) != refund || (fields["refundAmount"] != nil) != refund || (fields["uniqueRefundNo"] != nil) != refund {
 			return ErrIdentity
 		}
 	}
 	return nil
 }
+
+// JSON 解码结构体允许大小写别名。通知中的身份、状态和金额须使用产品原字段名。
+func canonicalNoticeFields(fields map[string]json.RawMessage) bool {
+	for key, value := range fields {
+		for _, name := range []string{
+			"merchantNo", "parentMerchantNo", "orderId", "uniqueOrderNo", "requestNo", "orderNo", "status",
+			"refundRequestId", "uniqueRefundNo", "refundAmount", "orderAmount", "payAmount", "realPayAmount",
+			"realRefundAmount", "cashRefundFee", "returnMerchantFee", "settleRefundAmount",
+			"channelTrxId", "bankOrderId", "bankRefundOrderNo", "isReversed", "fee", "receiveAmount", "debitAmount",
+		} {
+			if key != name && strings.EqualFold(key, name) {
+				return false
+			}
+		}
+		if key == "isReversed" && string(value) == "null" {
+			return false
+		}
+	}
+	return true
+}
+
+func validNoticeID(id string) bool { return len(id) <= 32 && tokenID.MatchString(id) }
 
 // VerifyPaymentNotify consumes the original application/x-www-form-urlencoded body.
 func (c *Client) VerifyPaymentNotify(ctx context.Context, form []byte) (*PaymentNotification, error) {
@@ -97,11 +129,18 @@ func (c *Client) VerifyPaymentNotify(ctx context.Context, form []byte) (*Payment
 	if err := c.notification(ctx, form, &p); err != nil {
 		return nil, err
 	}
-	if p.ParentMerchantNo != c.ParentMerchantNo || !tokenID.MatchString(p.OrderID) || p.Status == "" || !validAmount(p.OrderAmount.String()) {
+	if p.ParentMerchantNo != c.ParentMerchantNo || !orderIDPattern.MatchString(p.OrderID) || !validNoticeID(p.UniqueOrderNo) ||
+		!validAmount(p.OrderAmount.String()) || p.PayAmount == "" || !validOptionalAmounts(p.PayAmount, p.RealPayAmount) {
 		return nil, ErrIdentity
 	}
-	if p.Status == "SUCCESS" && (p.UniqueOrderNo == "" || !validAmount(p.PayAmount.String())) {
-		return nil, paywire.ErrMessage
+	switch p.Status {
+	case "SUCCESS":
+		if !validAmount(p.PayAmount.String()) {
+			return nil, paywire.ErrMessage
+		}
+	case "FAIL", "TIME_OUT":
+	default:
+		return nil, ErrIdentity
 	}
 	return &p, nil
 }
@@ -111,10 +150,16 @@ func (c *Client) VerifyRefundNotify(ctx context.Context, form []byte) (*RefundNo
 	if err := c.notification(ctx, form, &p); err != nil {
 		return nil, err
 	}
-	if p.ParentMerchantNo != c.ParentMerchantNo || !tokenID.MatchString(p.OrderID) || !tokenID.MatchString(p.RefundRequestID) || p.Status == "" || p.UniqueOrderNo == "" || p.UniqueRefundNo == "" || !validAmount(p.RefundAmount.String()) {
+	if p.ParentMerchantNo != c.ParentMerchantNo || !orderIDPattern.MatchString(p.OrderID) || !orderIDPattern.MatchString(p.RefundRequestID) ||
+		!validNoticeID(p.UniqueOrderNo) || !validNoticeID(p.UniqueRefundNo) || !validAmount(p.RefundAmount.String()) ||
+		!validOptionalAmounts(p.CashRefundFee, p.RealRefundAmount, p.ReturnMerchantFee, p.SettleRefundAmount) {
 		return nil, ErrIdentity
 	}
-	return &p, nil
+	switch p.Status {
+	case "SUCCESS", "FAILED", "CANCEL":
+		return &p, nil
+	}
+	return nil, ErrIdentity
 }
 
 func (c *Client) VerifyPayoutNotify(ctx context.Context, form []byte) (*PayoutResult, error) {

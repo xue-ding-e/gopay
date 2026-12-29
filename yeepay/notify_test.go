@@ -79,7 +79,7 @@ func TestNotificationContract(t *testing.T) {
 	m, p := testKeys(t)
 	c := signedYOPFixture(t, m, p, "{}")
 	const pay = `{"orderId":"O","uniqueOrderNo":"Y","merchantNo":"M","parentMerchantNo":"P","orderAmount":"1.00","payAmount":"1.00","realPayAmount":"0.90","status":"SUCCESS","memo":"a$b","channelTrxId":"W","bankOrderId":"B"}`
-	const refund = `{"orderId":"O","uniqueOrderNo":"Y","merchantNo":"M","parentMerchantNo":"P","refundRequestId":"R","uniqueRefundNo":"YR","refundAmount":1.00,"status":"PROCESSING"}`
+	const refund = `{"orderId":"O","uniqueOrderNo":"Y","merchantNo":"M","parentMerchantNo":"P","refundRequestId":"R","uniqueRefundNo":"YR","refundAmount":1.00,"cashRefundFee":"0.90","realRefundAmount":"1.10","returnMerchantFee":"0.10","status":"SUCCESS"}`
 	const payout = `{"requestNo":"P1","orderNo":"YP","merchantNo":"M","orderAmount":"1.00","isReversed":true,"status":"SUCCESS"}`
 	body := func(data string) []byte {
 		return []byte(url.Values{"customerIdentification": {"app_demo"}, "response": {notice(t, &m.PublicKey, p, data, "")}}.Encode())
@@ -91,7 +91,7 @@ func TestNotificationContract(t *testing.T) {
 		t.Fatalf("payment shape %v", err)
 	}
 	b, err := c.VerifyRefundNotify(ctx, ret)
-	if err != nil || b.RefundRequestID != "R" || b.RefundAmount != "1.00" || b.Status != "PROCESSING" {
+	if err != nil || b.RefundRequestID != "R" || b.RefundAmount != "1.00" || b.Status != "SUCCESS" || b.RealRefundAmount != "1.10" || b.CashRefundFee != "0.90" || b.ReturnMerchantFee != "0.10" {
 		t.Fatalf("refund shape %v", err)
 	}
 	d, err := c.VerifyPayoutNotify(ctx, transfer)

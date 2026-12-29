@@ -179,6 +179,10 @@ YJZF 结果码 `CAS00000` 只表示该次步骤被接受。SDK 会拒绝回显�
 | 退款通知 | 商户、父商户、原订单、退款请求号、退款唯一流水、退款金额和状态 |
 | 企业付款通知 | 商户、请求号、付款订单号、金额、状态和 `isReversed` |
 
+- [收银台统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__cashier__unified__order)和[聚合支付统一下单](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__aggpay__pre-pay)的通知表只接受 `SUCCESS`、`FAIL`、`TIME_OUT`。订单号和易宝收款单号必填。分别保留订单金额 `orderAmount`、支付金额 `payAmount` 与可选的用户实际支付金额 `realPayAmount`，手续费或优惠可以使三者不同。
+- [申请退款](https://open.yeepay.com/docs/products/fwssfk/api/post__rest__v1.0__trade__refund)的结果通知只接受 `SUCCESS`、`FAILED`、`CANCEL`。原订单号、平台支付流水、退款请求号、平台退款流水和金额均须存在。[查询退款](https://open.yeepay.com/docs/products/fwssfk/api/get__rest__v1.0__trade__refund__query)另有 `PROCESSING`、`SUSPEND`，只能作为查询状态处理。
+- 用 `RefundAmount` 核对本次申请金额。`CashRefundFee`、`RealRefundAmount`、`ReturnMerchantFee`、`SettleRefundAmount` 各自表示扣除优惠后的实退金额、含退费的实际退款金额、退还商户的手续费和应结算退款额。不要用任意一个字段回填另一个缺失的金额。
+
 通知成功的文本应答不能替代入账前的业务幂等和金额核对。
 
 
