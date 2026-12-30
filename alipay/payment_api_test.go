@@ -179,7 +179,7 @@ func TestClient_TradeWapPay(t *testing.T) {
 	bm := make(gopay.BodyMap)
 	bm.Set("subject", "手机网站测试支付").
 		Set("out_trade_no", "GZ201909081743431443").
-		Set("quit_url", "https://www.fmm.ink").
+		Set("quit_url", "https://merchant.invalid").
 		Set("total_amount", "100.00").
 		Set("product_code", "QUICK_WAP_WAY")
 

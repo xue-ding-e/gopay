@@ -78,7 +78,7 @@ bm.Set("sp_appid", "sp_appid").
     Set("description", "测试Jsapi支付商品").
     Set("out_trade_no", tradeNo).
     Set("time_expire", expire).
-    Set("notify_url", "https://www.fmm.ink").
+    Set("notify_url", "https://merchant.invalid").
     SetBodyMap("amount", func(bm gopay.BodyMap) {
         bm.Set("total", 1).
             Set("currency", "CNY")

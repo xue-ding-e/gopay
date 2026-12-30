@@ -30,7 +30,7 @@ func Refund() {
 		Set("out_refund_no", s).
 		Set("total_fee", 1).
 		Set("refund_fee", 1).
-		Set("notify_url", "https://www.fmm.ink")
+		Set("notify_url", "https://merchant.invalid")
 
 	//请求申请退款（沙箱环境下，证书路径参数可传空）
 	//    body：参数Body
