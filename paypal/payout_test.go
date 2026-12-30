@@ -1,5 +1,5 @@
 /*
-@Author: wzy
+@Author: GoPay contributors
 @Time: 2022/6/8
 */
 package paypal
@@ -13,7 +13,7 @@ import (
 )
 
 func TestCreateBatchPayout(t *testing.T) {
-	receiver := "test-email@testemail.com"
+	receiver := "recipient@example.invalid"
 	bm := make(gopay.BodyMap)
 	bm.SetBodyMap("sender_batch_header", func(bm gopay.BodyMap) {
 		bm.Set("sender_batch_id", "2022060811140003").

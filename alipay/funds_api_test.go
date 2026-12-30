@@ -14,7 +14,7 @@ func TestFundTransUniTransfer(t *testing.T) {
 		Set("biz_scene", "DIRECT_TRANSFER").
 		Set("product_code", "TRANS_ACCOUNT_NO_PWD").
 		SetBodyMap("payee_info", func(bm gopay.BodyMap) {
-			bm.Set("identity", "85411418@qq.com")
+			bm.Set("identity", "test-user@example.invalid")
 			bm.Set("identity_type", "ALIPAY_LOGON_ID")
 		})
 
@@ -93,7 +93,7 @@ func TestClient_FundTransPagePay(t *testing.T) {
 		SetBodyMap("payee_info", func(b gopay.BodyMap) {
 			b.Set("identity", "208812*****41234").
 				Set("identity_type", "ALIPAY_USER_ID").
-				Set("name", "黄龙国际有限公司")
+				Set("name", "示例收款方")
 		})
 
 	aliRsp, err := client.FundTransPagePay(ctx, bm)

@@ -1,6 +1,6 @@
 // Package paypal
 // Copyright 2025 Giga Inc. All Rights Reserved
-// Author: Stuart <stuartjing@sina.com>
+// Author: GoPay contributors
 // Date: 2025/3/4
 /*
    DESCRIPTION: xx
