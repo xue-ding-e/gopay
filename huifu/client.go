@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xue-ding-e/gopay/internal/paywire"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 const (
@@ -59,8 +59,11 @@ type Config struct {
 
 // Client is a Huifu protocol client. Configure it before concurrent use.
 type Client struct {
-	ProductID        string
-	SysID            string
+	ProductID string
+	SysID     string
+	// Msc is a deprecated test/facade compatibility field. Production callers
+	// must use Config and MerchantID instead of reading key material.
+	Msc              *MerchSysConfig
 	baseURL          string
 	huifuID          string
 	responseSignMode string
@@ -68,6 +71,18 @@ type Client struct {
 	keys       *signKeys
 	httpClient *http.Client
 }
+
+// MerchSysConfig is retained only for source compatibility with isolated
+// business tests during migration. Runtime code must not read key material.
+type MerchSysConfig struct {
+	ProductId          string
+	SysId              string
+	RsaMerchPrivateKey string
+	RsaHuifuPublicKey  string
+}
+
+// BsPay is a deprecated alias used by migration tests. New code uses Client.
+type BsPay = Client
 
 // HTTPError identifies a non-successful gateway response without copying the
 // response body into an error string.
@@ -210,7 +225,7 @@ func (c *Client) Execute(ctx context.Context, path string, request any) (*Respon
 // VerifyDataSignature 对原始 data 或 resp_data 做验签和 JSON 结构检查。
 // 此方法不核对交易身份，订单请使用 VerifyResponse 或 VerifyCallback。
 func (c *Client) VerifyDataSignature(data []byte, sign string) error {
-	if c == nil || c.keys == nil {
+	if err := c.ensureLegacyClient(); err != nil {
 		return errors.New("汇付客户端未初始化")
 	}
 	if strings.TrimSpace(sign) == "" {
