@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 func TestHuifuRoutePolicy(t *testing.T) {

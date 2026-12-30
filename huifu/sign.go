@@ -3,7 +3,7 @@ package huifu
 import (
 	"encoding/json"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // sortedResponse 按斗拱 V2 指南只排列 data 第一层。数值保留原小数位，

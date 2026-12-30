@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // 创建小程序订单

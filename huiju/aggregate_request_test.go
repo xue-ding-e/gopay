@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 func TestAlipayH5SignedForm(t *testing.T) {

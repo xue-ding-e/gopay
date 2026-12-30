@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // LegacyPayoutNotifySuccess 仅用于 104 号旧代付通知，验签并可靠接收后返回这份 JSON。

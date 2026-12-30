@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/go-pay/gopay/pkg/jwt"
+	"github.com/xue-ding-e/gopay/pkg/jwt"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 func TestPaymentMethodFields(t *testing.T) {

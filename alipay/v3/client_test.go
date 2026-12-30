@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/alipay/cert"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/alipay/cert"
 	"github.com/go-pay/util"
 	"github.com/go-pay/util/js"
 	"github.com/go-pay/xlog"

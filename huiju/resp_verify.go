@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // Signature positions from JoinPay payment APIs 104–108. The batch detail

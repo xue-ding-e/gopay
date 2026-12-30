@@ -8,7 +8,7 @@ import (
 
 func TestReportRequiresExecutedPassingTests(t *testing.T) {
 	line := func(action, name string) string {
-		return `{"Package":"github.com/go-pay/gopay/sample","Action":"` + action + `","Test":"` + name + `"}` + "\n"
+		return `{"Package":"github.com/xue-ding-e/gopay/sample","Action":"` + action + `","Test":"` + name + `"}` + "\n"
 	}
 	ran, pass, end := line("run", "TestPay"), line("pass", "TestPay"), line("pass", "")
 	for _, tc := range []struct {
@@ -35,8 +35,8 @@ func TestPackagePaths(t *testing.T) {
 		goPath     string
 		importPath string
 	}{
-		{name: "root", path: ".", goPath: ".", importPath: "github.com/go-pay/gopay"},
-		{name: "provider", path: "huiju", goPath: "./huiju", importPath: "github.com/go-pay/gopay/huiju"},
+		{name: "root", path: ".", goPath: ".", importPath: "github.com/xue-ding-e/gopay"},
+		{name: "provider", path: "huiju", goPath: "./huiju", importPath: "github.com/xue-ding-e/gopay/huiju"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

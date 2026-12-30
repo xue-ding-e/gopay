@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 var errQuickbuckleRequest = errors.New("汇付快捷绑卡请求无效")

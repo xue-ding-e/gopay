@@ -2,7 +2,7 @@
 
 > 抖音支付 SDK 面向直连商户，覆盖基础支付、账单、分账、转账及相关回调通知。
 
-- 已实现API列表附录：[API 列表附录](https://github.com/go-pay/gopay/blob/main/doc/douyin.md#%E9%99%84%E5%BD%95)
+- 已实现API列表附录：[API 列表附录](https://github.com/xue-ding-e/gopay/blob/main/doc/douyin.md#%E9%99%84%E5%BD%95)
 
 - 抖音官方文档入口：[抖音支付开放平台](https://pay.douyinpay.com/wiki/)
 
@@ -19,8 +19,8 @@
 ```go
 import (
     "github.com/go-pay/xlog"
-    "github.com/go-pay/gopay"
-    "github.com/go-pay/gopay/douyin"
+    "github.com/xue-ding-e/gopay"
+    "github.com/xue-ding-e/gopay/douyin"
 )
 
 // NewClient 初始化抖音支付客户端

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 func testKeys(t testing.TB) (*rsa.PrivateKey, *rsa.PrivateKey) {

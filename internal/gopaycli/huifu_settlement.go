@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 func prepareSettlement(c *call) error {

@@ -15,8 +15,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/pkg/xhttp"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/pkg/xhttp"
 	"github.com/go-pay/util"
 	"golang.org/x/crypto/pkcs12"
 )

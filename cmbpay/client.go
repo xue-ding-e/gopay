@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/go-pay/crypto/sm2"
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"github.com/go-pay/xlog"
 )
 

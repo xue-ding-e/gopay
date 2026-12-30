@@ -3,8 +3,8 @@ package wechat
 import (
 	"net/http"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/wechat"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/wechat"
 	"github.com/go-pay/util"
 	"github.com/go-pay/xlog"
 )

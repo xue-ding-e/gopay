@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 const (

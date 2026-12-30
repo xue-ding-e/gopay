@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/go-pay/gopay/examples/cmbpay/config"
+	"github.com/xue-ding-e/gopay/examples/cmbpay/config"
 )
 
 // orderStore 是一个演示用的内存幂等存储。生产环境应替换为数据库，

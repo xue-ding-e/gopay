@@ -3,7 +3,7 @@ package huifu
 import (
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // Verifier 只持有汇付平台公钥和期望的系统、产品、商户号，不提供签名和发送能力。

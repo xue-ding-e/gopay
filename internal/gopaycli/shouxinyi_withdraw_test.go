@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 const withdrawArgs = "shouxinyi withdraw-submit --merchant-id M --request-id R --amount-fen 100 --notify-url https://shop.invalid/withdraw"

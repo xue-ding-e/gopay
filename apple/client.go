@@ -5,8 +5,8 @@ import (
 	"crypto/ecdsa"
 	"net/http"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/pkg/xhttp"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/pkg/xhttp"
 )
 
 // Client AppleClient

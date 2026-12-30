@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // ValidateRefund 校验退款申请。OrderId 是原支付的 serialNumber，RequestId 是新退款请求号。

@@ -3,7 +3,7 @@ package huifu
 import (
 	"context"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // CheckQuickpaySMS 仅核对已验签的短信异步通知，不判断交易扣款状态。

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/internal/paytest"
-	"github.com/go-pay/gopay/yeepay"
+	"github.com/xue-ding-e/gopay/internal/paytest"
+	"github.com/xue-ding-e/gopay/yeepay"
 )
 
 func ExampleValidateCashierOrder() {

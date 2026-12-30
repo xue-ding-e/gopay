@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-pay/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi"
 )
 
 func prepareShouxinyiBalance(c *call) error {

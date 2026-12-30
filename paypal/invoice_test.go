@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 func TestClient_InvoiceCreate(t *testing.T) {

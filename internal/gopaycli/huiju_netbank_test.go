@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 func TestIssueSignedNetbankFormWithoutSending(t *testing.T) {

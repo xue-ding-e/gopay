@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 const hfSettlementAck = `{"resp_code":"00000000","req_date":"20261201","req_seq_id":"REQ","hf_seq_id":"OUT","trans_stat":"S"}`

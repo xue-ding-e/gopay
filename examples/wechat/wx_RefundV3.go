@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"github.com/go-pay/xlog"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/wechat/v3"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/wechat/v3"
 	"github.com/go-pay/util"
 )
 

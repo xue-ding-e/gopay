@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huiju"
-	"github.com/go-pay/gopay/internal/paytest"
+	"github.com/xue-ding-e/gopay/huiju"
+	"github.com/xue-ding-e/gopay/internal/paytest"
 )
 
 func ExampleAggregateOrder_Validate() {

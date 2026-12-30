@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/shouxinyi"
 )
 
 func shouxinyiCommands() []command {

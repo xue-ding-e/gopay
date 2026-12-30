@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/go-pay/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi"
 )
 
 func (c *call) prepareWithdraw() error {

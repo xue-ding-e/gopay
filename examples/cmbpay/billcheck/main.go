@@ -6,8 +6,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/go-pay/gopay/cmbpay"
-	"github.com/go-pay/gopay/examples/cmbpay/config"
+	"github.com/xue-ding-e/gopay/cmbpay"
+	"github.com/xue-ding-e/gopay/examples/cmbpay/config"
 )
 
 func main() {

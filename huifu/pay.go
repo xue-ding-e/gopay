@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 const (

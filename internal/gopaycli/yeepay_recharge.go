@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/go-pay/gopay/yeepay"
+	"github.com/xue-ding-e/gopay/yeepay"
 )
 
 func prepareRecharge(c *call) error {

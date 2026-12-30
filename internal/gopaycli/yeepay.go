@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/go-pay/gopay/yeepay"
+	"github.com/xue-ding-e/gopay/yeepay"
 )
 
 func yeepayCommands() []command {

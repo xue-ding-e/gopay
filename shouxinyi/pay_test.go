@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 func samplePay() PayOrder {

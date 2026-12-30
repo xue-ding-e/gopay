@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // RefundRequest 保留原支付的已知定位键和独立退款请求号，Amount 使用两位小数的元字符串。

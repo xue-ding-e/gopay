@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 type merchantFixture struct {

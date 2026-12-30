@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 func smsCommands() []command {

@@ -12,7 +12,7 @@ import (
 	"reflect"
 
 	"github.com/go-pay/crypto/xpem"
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // EncryptText 敏感字段加密（RSA/PKCS1v15）

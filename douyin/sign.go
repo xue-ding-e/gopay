@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"github.com/go-pay/util"
 	"github.com/go-pay/util/convert"
 )

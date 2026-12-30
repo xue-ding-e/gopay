@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 func challengeBody(t *testing.T, p *rsa.PrivateKey, code, data string) string {

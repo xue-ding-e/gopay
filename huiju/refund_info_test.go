@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // 列表子字段是合成值，不假定汇聚未公布的行模型。故意保留空白、顺序及尾零。

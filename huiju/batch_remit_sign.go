@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // BatchRemitSigner 是 FastpaySecurity 的可选扩展。实现方在同一可信边界内

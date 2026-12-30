@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // 官方 QueryRefundInfoExample.java 读取 r3 至 r7 和 rb、rc。按聚合协议的

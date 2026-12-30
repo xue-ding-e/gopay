@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/go-pay/gopay/huiju"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/huiju"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // 摘要中不包含姓名、账户、单笔订单号、失败原因或可解密的密文。

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 const transferReturnFixture = `{"merchantId":"M","partnerId":"P","requestId":"R","serialNumber":"TX","amount":"100","currency":"CNY","status":"SUCCESS","reason":"returned"}`

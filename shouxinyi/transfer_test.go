@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 func (f *merchantFixture) withReply(t *testing.T, path, raw, source string, inspect func(map[string]json.RawMessage)) *Client {

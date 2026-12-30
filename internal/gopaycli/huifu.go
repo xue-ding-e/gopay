@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 const huifuFlags = "sys-id product-id merchant-no environment sign-type response-sign-mode" + keyFlags

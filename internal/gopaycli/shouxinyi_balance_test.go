@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay/shouxinyi"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 func TestShouxinyiBalances(t *testing.T) {

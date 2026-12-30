@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 const cardBINPath = "/rest/v1.0/frontcashier/getcardbin"

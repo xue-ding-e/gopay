@@ -1,4 +1,4 @@
-module github.com/go-pay/gopay
+module github.com/xue-ding-e/gopay
 
 go 1.25.0
 

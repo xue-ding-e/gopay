@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // BankReturn 是银行退票通知。SUCCESS 表示退票成功。代付使用 SerialNumber，提现使用 OrderId。

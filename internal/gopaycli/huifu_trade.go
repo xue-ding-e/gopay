@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/huifu"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/huifu"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 type huifuTrade func(*huifu.Client, context.Context, gopay.BodyMap) (*huifu.Response, error)
