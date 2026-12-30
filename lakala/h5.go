@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // 创建H5支付单

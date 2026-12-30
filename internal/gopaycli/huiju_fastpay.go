@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 func fastpayCommands() []command {

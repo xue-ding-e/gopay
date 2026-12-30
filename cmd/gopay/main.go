@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/go-pay/gopay/internal/gopaycli"
+	"github.com/xue-ding-e/gopay/internal/gopaycli"
 )
 
 var exitProcess = os.Exit

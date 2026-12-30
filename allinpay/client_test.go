@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay/allinpay/cert"
+	"github.com/xue-ding-e/gopay/allinpay/cert"
 	"github.com/go-pay/xlog"
 )
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/douyin"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/douyin"
 	"github.com/go-pay/util"
 	"github.com/go-pay/xlog"
 )

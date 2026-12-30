@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // alipay.data.bill.balance.query(支付宝商家账户当前余额查询)

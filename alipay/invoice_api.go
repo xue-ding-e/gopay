@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // alipay.commerce.ec.industryinvoice.invoiceapply.create(支付开票开票申请创建)

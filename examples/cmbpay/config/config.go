@@ -16,7 +16,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/go-pay/gopay/cmbpay"
+	"github.com/xue-ding-e/gopay/cmbpay"
 )
 
 // 接口文档附录 1 提供的联调环境示例参数（仅用于本地体验，非真实生产凭证）。

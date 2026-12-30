@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"net/http"
 )
 

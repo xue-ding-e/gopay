@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 var invoiceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)

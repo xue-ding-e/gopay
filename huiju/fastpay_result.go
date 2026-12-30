@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // FastpayError 保存通过平台验签的受理码与业务码。异常文本不含网关原文。

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"github.com/go-pay/util/js"
 )
 

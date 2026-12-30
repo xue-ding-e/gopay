@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 func TestInjectedHTTPClientDisablesRedirects(t *testing.T) {

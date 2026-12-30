@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
 )
 

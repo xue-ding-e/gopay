@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 func loadUsage(t *testing.T, filter ...string) []commandHelp {

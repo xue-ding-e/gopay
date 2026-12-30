@@ -1,7 +1,7 @@
 package alipay
 
 import (
-	"github.com/go-pay/gopay/alipay"
+	"github.com/xue-ding-e/gopay/alipay"
 	"github.com/go-pay/xlog"
 )
 

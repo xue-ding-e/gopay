@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 // 示例只使用合成标识和保留域名，不含执行开关、真实密钥或可消费的验证码。

@@ -17,7 +17,7 @@ import (
 
 	"github.com/go-pay/xlog"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 type RequestIdHandler interface {

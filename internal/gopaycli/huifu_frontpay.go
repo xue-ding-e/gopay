@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/huifu"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 func prepareHuifuFrontpay(c *call) error {

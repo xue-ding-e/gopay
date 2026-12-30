@@ -10,7 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 var errRSAInput = errors.New("首信易 RSA 密钥或数据无效")

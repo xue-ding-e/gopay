@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 	"github.com/yop-platform/yop-go-sdk/yop/utils"
 )
 

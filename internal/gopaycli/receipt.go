@@ -6,7 +6,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // 指令摘要与回执摘要分开保存，核对由原请求提供、平台未必回显的字段。

@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const prefix = "github.com/go-pay/gopay/"
+const prefix = "github.com/xue-ding-e/gopay/"
 
 var packages = []string{".", "yeepay", "huiju", "huifu", "shouxinyi", "shouxinyi/utils", "cmd/gopay", "internal/gopaycli", "internal/paycheck", "internal/paytest", "internal/paywire"}
 var stages = []string{"mod-verify", "fmt-check", "vet", "build", "test", "race"}

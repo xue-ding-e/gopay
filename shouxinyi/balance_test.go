@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 const balanceWhen = "2026-11-05 16:02:03"

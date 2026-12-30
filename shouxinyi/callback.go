@@ -3,7 +3,7 @@ package shouxinyi
 import (
 	"encoding/json"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // CallbackEnvelope is the encrypted callback outer body.

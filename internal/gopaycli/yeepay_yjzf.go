@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/yeepay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/yeepay"
 )
 
 func prepareYeeYJZF(c *call) error {

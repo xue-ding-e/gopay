@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // SettlementAck 保留同步回执。TransStat 是受理接口的 trans_stat，不能作为到账证明。

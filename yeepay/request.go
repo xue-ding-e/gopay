@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // BuildJSONRequest 按 YOP v3 对 JSON 正文字节签名，不联网。body 必须是一份完整的 JSON 对象。

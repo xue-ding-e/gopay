@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huifu"
-	"github.com/go-pay/gopay/internal/paytest"
+	"github.com/xue-ding-e/gopay/huifu"
+	"github.com/xue-ding-e/gopay/internal/paytest"
 )
 
 func ExampleScanpayOrder_Validate() {

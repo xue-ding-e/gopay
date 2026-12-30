@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/go-pay/gopay/internal/paywire"
-	"github.com/go-pay/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/shouxinyi"
 )
 
 func (c *call) shouxinyiPayment(order *shouxinyi.PayOrder) error {

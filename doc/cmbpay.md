@@ -41,7 +41,7 @@
 ## 安装
 
 ```bash
-go get github.com/go-pay/gopay/cmbpay
+go get github.com/xue-ding-e/gopay/cmbpay
 ```
 
 国密算法（SM2 / SM3 / SM4）由 gopay 自有的 `github.com/go-pay/crypto` 提供，
@@ -57,7 +57,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/go-pay/gopay/cmbpay"
+	"github.com/xue-ding-e/gopay/cmbpay"
 )
 
 func main() {

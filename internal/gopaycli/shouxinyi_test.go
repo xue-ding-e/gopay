@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi"
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 func payEaseEnvelope[T any](t *testing.T, m, p *rsa.PrivateKey, fields map[string]T, source string) (string, string) {

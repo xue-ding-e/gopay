@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // V2.0.1 §4.3.4 的 status 是提交受理状态。§4.3.5 和 §4.4.3 的

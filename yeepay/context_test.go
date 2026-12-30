@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-pay/gopay"
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 func contextTestClient(t *testing.T, serverURL string) *Client {

@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // 允许进行 sn 提取的证书签名算法

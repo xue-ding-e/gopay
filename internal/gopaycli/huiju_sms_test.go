@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/huiju"
+	"github.com/xue-ding-e/gopay/huiju"
 )
 
 const cardInput = `{"payer_name":"private-name","id_type":"1","id_no":"private-account","bank_card_no":"private-account","mobile_no":"private-account"}`

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // loadProfile 只读取当前渠道的身份和密钥路径。配置文件不能决定动作、切换为联网或批准提交。

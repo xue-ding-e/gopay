@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/go-pay/gopay/internal/paywire"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // VerifyResponse 验证 HTTP 200 的原始 JSON 响应。独立发送时应先检查 HTTP 状态码。

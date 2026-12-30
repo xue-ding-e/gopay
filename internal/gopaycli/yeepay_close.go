@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/go-pay/gopay/yeepay"
+	"github.com/xue-ding-e/gopay/yeepay"
 )
 
 // 商户订单号是本地防重复和响应比对的依据。指定 transaction 后只把平台单号作为网关定位键。

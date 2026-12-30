@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-pay/gopay/shouxinyi/utils"
+	"github.com/xue-ding-e/gopay/shouxinyi/utils"
 )
 
 // 首信易「银行卡快捷支付(BANK_CARD-EXPRESS)」请求 = 统一收单 PayOrder + Payer 卡信息。

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/go-pay/gopay"
+	"github.com/xue-ding-e/gopay"
 )
 
 // ErrIdentity 表示已验签数据不足以证明指定交易的结果。
