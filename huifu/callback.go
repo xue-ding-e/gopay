@@ -43,6 +43,9 @@ func (c *Client) callbackMerchant() string {
 
 // signedCallback 只验证信封及原文签名。产品入口必须另行核对商户与原始交易。
 func (c *Client) signedCallback(raw []byte, form bool) (*AsyncNotify, error) {
+	if err := c.ensureLegacyClient(); err != nil {
+		return nil, err
+	}
 	if form {
 		m, err := callbackForm(raw)
 		if err != nil {
