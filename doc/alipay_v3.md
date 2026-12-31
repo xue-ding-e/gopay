@@ -34,7 +34,7 @@ import (
 // appid：应用ID
 // privateKey：应用私钥，支持PKCS1和PKCS8
 // isProd：是否是正式环境，沙箱环境请选择新版沙箱应用。
-client, err := alipay.NewClientV3("APP_ID_REQUIRED4382", privateKey, false)
+client, err := alipay.NewClientV3("2016091200494382", privateKey, false)
 if err != nil {
     xlog.Error(err)
     return

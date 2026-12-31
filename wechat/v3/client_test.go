@@ -21,7 +21,34 @@ var (
 	MchId             = ""
 	APIv3Key          = ""
 	SerialNo          = ""
-	PrivateKeyContent = ""
+	PrivateKeyContent = `-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC4mfL8EmLG9Qo9
+EHo17xL8pW3dxRPS3xjUnvt4FKobzqXgO/6FFs23yMisw5GGKQcp0iLJ3nUmuex3
+5S8puGbzd5Ce5gCLOk44DInMmFUHqJAbl+O8CqpfC4j5PP+uCkDBj5wkvoeLMnjk
+gzayft5LZYV4qFMplOqv0jDbq27dmU8EqHlR8kgNp1OBEISCmWq4xCPXpntmuu+T
+Z23SEcopXpQTi8LxQQgxbAM2xexCezuikjhAz5g/TgyUTXL4wSKOCTY05fUCiCLM
+JtZ8IAs972LxwtFNbsh/9AVvARSDUZprlWGtlEow4xOkoPvFAcv+ibYYVbcCinRT
+qvNQjGJ7AgMBAAECggEAXOtA35jxl2voR2xv144LZJhwgNyeadpaSUvtEDh2l6Cg
+5gnMx3j++69ZM30NVxZ3wJlBYZNULLYRTRhTcRCc4Zghd5oWU/55OMU254EV69Dx
+GLKPsys7LrRDshD+McB/b+61jdlJqMszBvL1KUuq4RCs6lrv4VJP/0gxx6C3IVsa
+2lxfAF/YGED6ch0ma8QbyxV074P1wBe4nQ3hbHCglFAJDUT0sKdP8ODWyZqKJjgd
+e4erURiuH7JFKrdFlbwF8wwt5eXbNyNkdExCkxvM6cBNYKIHNv/m+Ba5EatK2pMg
+3FDhVl+5R5HlN8hqDPBvq7ZyEyHYHxNF98SpYedUoQKBgQDi6wcfwMKsabNJIePt
+MENKGR+VjWn6BB5BS0uRl9ZgEu8xwCH7JcfS/q2QKH0AcCNu2g7F+NyLwZA8mfuw
+ObA17F53RISzDYo49/5wJMStA0d/sFPRVvK8ktikvtm8vopRCrBQ3alFaoXfWKtX
+berkIc/dudKncmngv+Huc679TwKBgQDQQoySjb/S1OXFf14RNwANcjggnMzO1WR1
+gCaM5fAxVhi8hcczT3ZY7PTWPuquSpSc25hYqnHEQSUsmSfiHyCaUQEglGfUbz6T
+gSWlVFvFfhGXUhOVY5pEDKnBqLNt8uwDYk8nKvxfo5qZMyz5keTcp7DEZa7ltjhQ
+sKofqav1FQKBgCqdoRThiq3+m+EcMEYXTkvYNApOKJz/sP7qOSL6tRQN+kYJo1gb
+XE/P7KCqOe+fH8htw2CCwEiu7Xu0H4SVEPbPkV4szA8kd9UDHhHJlfY4K3FbmCI0
+hhnMKkumXBYKYsedjkdhmayjuMidSnB9ACQgBX3KrDkuT5wZ7UBvEWoZAoGAWKfr
+5buYLG1bPz8gUV3DlPXJtQBrI6Wt9WNPhe2g2a/YKfEdQteR/vsoo0f3aajwKPJG
+oYA1nCFLbPfqBZXQsEDJpQ/oP4P39J0m5IHL63/mhy92jMLw+gUWAw4JDEY8eJhS
+L89ZznD8MDmb7MZR0ilE0+ahlMKEqLz8Pyxgup0CgYEAk9EvewHhcuFwAStTN4zf
+EqHfxkPdjGs4EXGTXXXhwPtu9Kp180jAIiges4etmsNbznkzposez+K+iG186g+V
+mkgKgkvSfxgtMrbnJUjwFrJGcu3HxDGrPy/uUV6hFHuY25u7jlR5oyw1f8DAUolU
+CuVW0u9PIpT8cOLhv5URzCg=
+-----END PRIVATE KEY-----`
 )
 
 func TestMain(m *testing.M) {
@@ -122,7 +149,7 @@ func TestV3Jsapi(t *testing.T) {
 		Set("description", "测试Jsapi支付商品").
 		Set("out_trade_no", tradeNo).
 		Set("time_expire", expire).
-		Set("notify_url", "https://merchant.invalid").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(bm gopay.BodyMap) {
 			bm.Set("total", 1).
 				Set("currency", "CNY")
@@ -161,7 +188,7 @@ func TestV3PartnerJsapi(t *testing.T) {
 		Set("description", "测试Jsapi支付商品").
 		Set("out_trade_no", tradeNo).
 		Set("time_expire", expire).
-		Set("notify_url", "https://merchant.invalid").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(bm gopay.BodyMap) {
 			bm.Set("total", 1).
 				Set("currency", "CNY")
@@ -198,7 +225,7 @@ func TestV3Native(t *testing.T) {
 		Set("description", "测试Native支付商品").
 		Set("out_trade_no", tradeNo).
 		Set("time_expire", expire).
-		Set("notify_url", "https://merchant.invalid").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(bm gopay.BodyMap) {
 			bm.Set("total", 1).
 				Set("currency", "CNY")
@@ -228,8 +255,8 @@ func TestV3PartnerNative(t *testing.T) {
 		Set("out_trade_no", tradeNo).
 		Set("description", "测试Native支付商品").
 		Set("time_expire", expire).
-		//Set("notify_url", "https://merchant.invalid/api/v1/wechat/callback").
-		Set("notify_url", "https://merchant.invalid").
+		//Set("notify_url", "https://api.fmm.ink/api/v1/wechat/callback").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(bm gopay.BodyMap) {
 			bm.Set("total", 1).
 				Set("currency", "CNY")
@@ -257,7 +284,7 @@ func TestV3TransactionH5(t *testing.T) {
 		Set("description", "Image形象店-深圳腾大-QQ公仔").
 		Set("out_trade_no", number).
 		Set("time_expire", "2018-06-08T10:34:56+08:00").
-		Set("notify_url", "https://merchant.invalid").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(b gopay.BodyMap) {
 			b.Set("total", 1).
 				Set("currency", "CNY")

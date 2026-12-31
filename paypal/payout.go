@@ -1,5 +1,5 @@
 /*
-@Author: GoPay contributors
+@Author: wzy
 @Time: 2022/6/7
 */
 package paypal

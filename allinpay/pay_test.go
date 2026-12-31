@@ -123,5 +123,5 @@ func TestClient_QueryConfirm(t *testing.T) {
 	}
 
 	// Output:
-	// &{RspBase:{RetCode:SUCCESS RetMsg: Sign:*** Cusid:** Appid:***} Trxid:260626128079233486 ChnlTrxId: Reqsn:nativelarry01 TrxStatus:3045 Acct:opn0buM4VhGG17vZWkMLip9v1CNU TrxCode:VSP501 FinTime:20260626105619 ErrMsg:订单置关闭 RandomStr:045082197576 TrxAmt:1 Cmid:TEST_CUS_ID Chnlid: InitAmt:1 Fee: ChnlData: AcctType:99}
+	// &{RspBase:{RetCode:SUCCESS RetMsg: Sign:*** Cusid:** Appid:***} Trxid:260626128079233486 ChnlTrxId: Reqsn:nativelarry01 TrxStatus:3045 Acct:opn0buM4VhGG17vZWkMLip9v1CNU TrxCode:VSP501 FinTime:20260626105619 ErrMsg:订单置关闭 RandomStr:045082197576 TrxAmt:1 Cmid:990361082416001 Chnlid: InitAmt:1 Fee: ChnlData: AcctType:99}
 }

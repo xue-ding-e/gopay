@@ -45,8 +45,8 @@ func TestMain(m *testing.M) {
 	client.SetCharset("utf-8").
 		SetSignType(RSA2).
 		// SetAppAuthToken("")
-		SetReturnUrl("https://merchant.invalid").
-		SetNotifyUrl("https://merchant.invalid")
+		SetReturnUrl("https://www.fmm.ink").
+		SetNotifyUrl("https://www.fmm.ink")
 
 	// 设置biz_content加密KEY，设置此参数默认开启加密（目前不可用，设置后会报错）
 	//client.SetAESKey("KvKUTqSVZX2fUgmxnFyMaQ==")

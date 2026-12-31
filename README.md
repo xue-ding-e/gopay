@@ -127,9 +127,24 @@ go run -mod=readonly ./cmd/gopay huiju aggregate-query --merchant-no DEMO --orde
 
 ---
 
-## 问题沟通
+## 赞赏多少是您的心意，感谢支持！
 
-请通过 GitHub Issues 或 Pull Requests 提交问题和改进建议，避免在仓库中公开个人联系方式或支付凭据。
+微信赞赏码： <img width="200" height="200" src=".github/zanshang.png"/>
+&nbsp;&nbsp;&nbsp;&nbsp;
+支付宝赞助码： <img width="200" height="200" src=".github/zanshang_zfb.png"/>
+
+---
+
+## 问题沟通（非必要不用加微信）
+> 微信: **[85411418](.github/wechat_jerry.png)**（加个人微信备注清楚来意，谢谢）。
+
+[//]: # (关注抖音：)
+
+[//]: # (<img width="240" height="240" src=".github/douyin_jerry.png"/>)
+
+[//]: # (&nbsp;&nbsp;&nbsp;&nbsp;QQ群：)
+
+[//]: # (<img width="240" height="240" src=".github/wx_gopay.png"/>)
 
 ---
 

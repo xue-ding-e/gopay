@@ -71,12 +71,12 @@ func RefundV3() {
 		Set("out_refund_no", orderNo).
 		// 选填 退款描述
 		Set("reason", "这是一退款操作").
-		Set("notify_url", "https://merchant.invalid").
+		Set("notify_url", "https://www.fmm.ink").
 		SetBodyMap("amount", func(bm gopay.BodyMap) {
 			// 退款金额:单位是分
 			bm.Set("refund", "1"). //实际退款金额
-						Set("total", "1"). // 折扣前总金额（不是实际退款数）
-						Set("currency", "CNY")
+				Set("total", "1"). // 折扣前总金额（不是实际退款数）
+				Set("currency", "CNY")
 		})
 	//请求申请退款（沙箱环境下，证书路径参数可传空）
 	//    body：参数Body

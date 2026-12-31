@@ -1,6 +1,6 @@
 // Package paypal
 // Copyright 2025 Giga Inc. All Rights Reserved
-// Author: GoPay contributors
+// Author: Stuart <stuartjing@sina.com>
 // Date: 2025/3/17
 /*
    DESCRIPTION: xx
@@ -51,7 +51,7 @@ func TestClient_InvoiceCreate(t *testing.T) {
 						"postal_code":    "98765",
 						"country_code":   "US",
 					},
-					"email_address": "business@example.invalid",
+					"email_address": "xxxx@business.example.com",
 				},
 				"items": []map[string]any{map[string]any{
 					"name": "product vip member 1",
@@ -74,7 +74,7 @@ func TestClient_InvoiceCreate(t *testing.T) {
 							"postal_code":    "98765",
 							"country_code":   "US",
 						},
-						"email_address":         "recipient@example.invalid",
+						"email_address":         "vvvv@personal.example.com",
 						"additional_info_value": "add-info",
 					},
 					"shipping_info": map[string]any{
@@ -121,7 +121,7 @@ func TestClient_InvoiceCreate(t *testing.T) {
 						"postal_code":    "98765",
 						"country_code":   "US",
 					},
-					"email_address": "business@example.invalid",
+					"email_address": "xxxx@business.example.com",
 				},
 				"items": []map[string]any{map[string]any{
 					"name": "product vip member 1",
@@ -144,7 +144,7 @@ func TestClient_InvoiceCreate(t *testing.T) {
 							"postal_code":    "98765",
 							"country_code":   "US",
 						},
-						"email_address":         "recipient@example.invalid",
+						"email_address":         "vvvv@personal.example.com",
 						"additional_info_value": "add-info",
 					},
 					"shipping_info": map[string]any{

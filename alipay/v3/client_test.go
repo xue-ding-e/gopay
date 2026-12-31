@@ -96,9 +96,9 @@ func TestClientV3_Transfer(t *testing.T) {
 		Name         string `json:"name"`          // 可选
 	}
 	payeeInfo := &PayeeInfo{
-		Identity:     "test-user@example.invalid",
+		Identity:     "sjrngj9819@sandbox.com",
 		IdentityType: "ALIPAY_LOGON_ID",
-		Name:         "test-user",
+		Name:         "sjrngj9819",
 	}
 
 	bm.Set("out_biz_no", util.RandomString(32)).
