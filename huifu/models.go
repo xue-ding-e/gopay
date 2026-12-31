@@ -30,26 +30,6 @@ type QuickbuckleQueryRequest = BsPaySdk.V2QuickbuckleQueryRequest
 type QuickbuckleApplyRequest = BsPaySdk.V3QuickbuckleApplyRequest
 type QuickbuckleConfirmRequest = BsPaySdk.V3QuickbuckleConfirmRequest
 type IndividualBasicDataRequest = BsPaySdk.V2UserBasicdataIndvRequest
-type BusiOpenRequest = BsPaySdk.V2UserBusiOpenRequest
-type AccountBalanceQueryRequest = BsPaySdk.V2TradeAcctpaymentBalanceQueryRequest
-
-// Compatibility type names for the business migration from bspay-go-sdk.
-type V2TradePaymentJspayRequest = JSPayRequest
-type V3TradePaymentScanpayQueryRequest = ScanpayQueryRequest
-type V3TradePaymentScanpayRefundRequest = ScanpayRefundRequest
-type V3TradePaymentScanpayRefundqueryRequest = ScanpayRefundQueryRequest
-type V2TradePaymentScanpayCloseRequest = ScanpayCloseRequest
-type V2TradeOnlinepaymentQueryRequest = OnlinePaymentQueryRequest
-type V2TradeOnlinepaymentQuickpayFrontpayRequest = QuickpayFrontpayRequest
-type V2QuickbuckleOnekeyCardbindRequest = OnekeyCardbindRequest
-type V2QuickbuckleUnbindRequest = QuickbuckleUnbindRequest
-type V2QuickbuckleQueryRequest = QuickbuckleQueryRequest
-type V2QuickbuckleWithholdApplyRequest = WithholdApplyRequest
-type V3TradeOnlinepaymentQuickpaySmssendRequest = QuickpaySmsSendRequest
-type V3TradeOnlinepaymentQuickpayPayRequest = QuickpayPayRequest
-type V2UserBasicdataIndvRequest = IndividualBasicDataRequest
-type V2UserBusiOpenRequest = BusiOpenRequest
-type V2TradeAcctpaymentBalanceQueryRequest = AccountBalanceQueryRequest
 
 const (
 	JSPayPath               = BsPaySdk.V2_TRADE_PAYMENT_JSPAY
@@ -73,17 +53,6 @@ const (
 	QuickbuckleApplyPath    = BsPaySdk.V3_QUICKBUCKLE_APPLY
 	QuickbuckleConfirmPath  = BsPaySdk.V3_QUICKBUCKLE_CONFIRM
 	IndividualBasicDataPath = BsPaySdk.V2_USER_BASICDATA_INDV
-	BusiOpenPath            = BsPaySdk.V2_USER_BUSI_OPEN
-	AccountBalanceQueryPath = BsPaySdk.V2_TRADE_ACCTPAYMENT_BALANCE_QUERY
-
-	// Compatibility names for business facades migrating from bspay-go-sdk.
-	V2_TRADE_PAYMENT_JSPAY                   = JSPayPath
-	V3_TRADE_PAYMENT_SCANPAY_QUERY           = ScanpayQueryPath
-	V3_TRADE_PAYMENT_SCANPAY_REFUND          = ScanpayRefundPath
-	V3_TRADE_PAYMENT_SCANPAY_REFUNDQUERY     = ScanpayRefundQueryPath
-	V2_TRADE_PAYMENT_SCANPAY_CLOSE           = ScanpayClosePath
-	V2_TRADE_ONLINEPAYMENT_QUERY             = OnlinePaymentQueryPath
-	V2_TRADE_ONLINEPAYMENT_QUICKPAY_FRONTPAY = QuickpayFrontpayPath
 )
 
 // IsAccepted reports Huifu's normal successful response code in the decoded

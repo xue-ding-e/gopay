@@ -22,9 +22,6 @@ func (c *Client) BuildRequest(ctx context.Context, path string, request any) (*h
 }
 
 func (c *Client) buildRequest(ctx context.Context, path string, request any) (*http.Request, map[string]any, error) {
-	if err := c.ensureLegacyClient(); err != nil {
-		return nil, nil, err
-	}
 	if c == nil || c.keys == nil {
 		return nil, nil, errors.New("汇付客户端未初始化")
 	}
