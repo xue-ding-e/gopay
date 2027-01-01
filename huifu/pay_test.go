@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xue-ding-e/gopay"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay"
 )
 
 func TestVersionedTradeRoutes(t *testing.T) {

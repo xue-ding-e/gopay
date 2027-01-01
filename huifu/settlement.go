@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/xue-ding-e/gopay"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay"
 )
 
 const (

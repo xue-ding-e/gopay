@@ -7,8 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/xue-ding-e/gopay"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay"
 )
 
 const V2SettlementEncashmentPath = BsPaySdk.V2_TRADE_SETTLEMENT_ENCASHMENT

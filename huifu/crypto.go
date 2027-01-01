@@ -14,9 +14,9 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/xue-ding-e/gopay/internal/paywire"
 	"github.com/tjfoc/gmsm/sm2"
 	gmx509 "github.com/tjfoc/gmsm/x509"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 // 密钥仅在初始化时解析。签验过程不引用 BSPay 的全局日志或全局商户配置。

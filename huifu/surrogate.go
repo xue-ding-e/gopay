@@ -7,8 +7,8 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	"github.com/xue-ding-e/gopay"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay"
 )
 
 const V2SettlementSurrogatePath = BsPaySdk.V2_TRADE_SETTLEMENT_SURROGATE

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xue-ding-e/gopay/huifu"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay/huifu"
 )
 
 func TestHuifuSignedGateway(t *testing.T) {

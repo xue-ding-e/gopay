@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/xue-ding-e/gopay/internal/paywire"
 	"github.com/huifurepo/bspay-go-sdk/BsPaySdk"
+	"github.com/xue-ding-e/gopay/internal/paywire"
 )
 
 func sampleSurrogate() SurrogateRequest {
