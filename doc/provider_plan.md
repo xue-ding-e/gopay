@@ -2,7 +2,7 @@
 
 ## 1. 目标和范围
 
-当前私有开发分支版本为 `v1.5.136`。四家 Provider 和 `cmd/gopay` 已通过本地门禁，命令行帮助目录当前包含 122 条操作。能力矩阵记录的是 SDK 已实现并有离线测试的协议边界，商户是否开通产品仍需按商户合同确认。
+当前维护版本为 `v1.5.137`，命令行帮助目录包含 122 条操作。能力矩阵记录 SDK 已实现并有离线测试的协议边界，商户是否开通产品仍需按商户合同确认。
 
 本仓库负责支付协议 SDK。业务订单、资金流水、重试策略、回调幂等、账务状态和渠道选路由业务层负责。
 
@@ -134,7 +134,7 @@ go run -mod=readonly ./internal/paycheck ci
 
 ### 阶段五，本地和内网 CI
 
-本地门禁稳定后，在专用打包机上准备 Go 工具链和模块缓存，使用锁文件和禁网构建验证。CNB 或 GitHub 的仓库管理、私有仓库可见性和后续流程验收单独处理，不把云端构建当成日常单测依赖。
+本地门禁稳定后，在专用打包机上准备 Go 工具链和模块缓存，使用锁文件和禁网构建验证。日常单测独立于代码托管平台，云端构建另行验收。
 
 ### 阶段六，长期维护
 
@@ -142,9 +142,9 @@ go run -mod=readonly ./internal/paycheck ci
 
 ## 8. 上游审查结论
 
-审查基线为 2026-12-28。官方 `go-pay/gopay` 的 `origin/main` 当前核实提交为 `68245f4`，版本仍为 `v1.5.123`，没有 `yeepay`、`huiju`、`huifu` 或 `shouxinyi` provider 目录。当前私有分支在保留官方 `origin` 的同时维护更高版本号和四家 Provider。
+上游审查基线为 [go-pay/gopay 的 68245f4](https://github.com/go-pay/gopay/commit/68245f430d6b5dfce6aa3117233611ada90f404f)，版本为 `v1.5.123`。该提交没有 `yeepay`、`huiju`、`huifu` 或 `shouxinyi` 目录。同步上游与验证后的稳定分支分别维护，接入方固定经过验证的模块版本。
 
-官方汇聚支持 Issue [#518](https://github.com/xue-ding-e/gopay/issues/518) 的维护者回复是暂时没有计划支持类似的聚合供应商。官方仓库当前没有与这四家 Provider 对应的公开 PR。这个结论支持先在私有 CNB fork 中维护协议实现，再决定是否向上游提交可公开的通用改进。
+汇聚支持需求见 [Issue #518](https://github.com/go-pay/gopay/issues/518)。维护者当时回复暂时没有支持类似聚合供应商的计划。四家 Provider 的上游提案见 [PR #566](https://github.com/go-pay/gopay/pull/566)，是否合入以上游的审查结果为准。
 
 汇聚官方公开资料 [hj-payment-skills](https://github.com/Joinpay-Official/hj-payment-skills) 提供了产品线、接口路径、版本和发布检查清单。GoPay 借鉴其中的能力矩阵和协议边界组织方式，保留 GoPay 自己的 Provider 目录和 API 风格。第三方实现只能作为交叉核对材料，不能替代支付机构正式文档和真实签名规则。
 
