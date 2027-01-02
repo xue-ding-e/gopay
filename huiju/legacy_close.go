@@ -2,13 +2,33 @@ package huiju
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"strings"
 	"unicode"
 
 	"github.com/xue-ding-e/gopay/internal/paywire"
 )
+
+// LegacyCloseError contains only short numeric codes from an already
+// authenticated and merchant-bound close response. The provider message and
+// raw response are deliberately excluded from the error.
+type LegacyCloseError struct {
+	Status string
+	Code   string
+}
+
+func (e *LegacyCloseError) Error() string { return "joinpay: legacy close not confirmed" }
+
+// RequiresQuery is true for every legacy close error. The V1.2 close response
+// cannot establish the original order's final state, including code 10083003.
+func (*LegacyCloseError) RequiresQuery() bool { return true }
+
+func legacyCloseCode(value string) string {
+	if aggregateResponseCode.MatchString(value) {
+		return value
+	}
+	return ""
+}
 
 // ValidateLegacyClose 按旧关单 V1.2 附表核验原交易产品。
 // 不将新版本的 APP3 和 H5_PLUS 替换为其他渠道码。
@@ -49,7 +69,10 @@ func (c *JoinClient) LegacyClose(ctx context.Context, order, product, trx string
 		return nil, err
 	}
 	if r["ra_Status"] != "100" || r["rb_Code"] != "100" {
-		return nil, errors.New("joinpay: legacy close not confirmed")
+		return nil, &LegacyCloseError{
+			Status: legacyCloseCode(r["ra_Status"]),
+			Code:   legacyCloseCode(r["rb_Code"]),
+		}
 	}
 	return r, nil
 }

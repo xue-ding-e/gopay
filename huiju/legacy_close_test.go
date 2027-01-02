@@ -31,6 +31,29 @@ func TestLegacyCloseConflictingCodes(t *testing.T) {
 		if (err == nil) != tc.ok || (result != nil) != tc.ok {
 			t.Error("wrong signed close response", tc.status, tc.code)
 		}
+		if !tc.ok {
+			var closeErr *LegacyCloseError
+			if !errors.As(err, &closeErr) || closeErr.Status != tc.status || closeErr.Code != tc.code || !closeErr.RequiresQuery() {
+				t.Fatalf("missing redacted close codes: %#v", err)
+			}
+		}
+	}
+}
+
+func TestLegacyCloseErrorRedactsMessageAndInvalidCodes(t *testing.T) {
+	client := New("M", "fixture-secret", true)
+	client.SetHTTPClient(&http.Client{Transport: queryFixtureTransport(func(r *http.Request) (*http.Response, error) {
+		sig := unionFixtureSign("M101<script>10083003private fixture message")
+		body := `{"r1_MerchantNo":"M","ra_Status":"101<script>","rb_Code":"10083003","rc_CodeMsg":"private fixture message","hmac":"` + sig + `"}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})})
+	_, err := client.LegacyClose(t.Context(), "O", "ALIPAY_H5", "")
+	var closeErr *LegacyCloseError
+	if !errors.As(err, &closeErr) || closeErr.Status != "" || closeErr.Code != "10083003" || !closeErr.RequiresQuery() {
+		t.Fatalf("unexpected redacted close error: %#v", err)
+	}
+	if strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "fixture") || strings.Contains(err.Error(), "script") {
+		t.Fatalf("provider message leaked through error: %q", err.Error())
 	}
 }
 
